@@ -4981,6 +4981,7 @@ const area = bg && s.pts.length > 1 ? `<path class="ar" fill="currentColor" fill
 out += `<g class="${cls(s.r)}${i ? ' k2' : ''}"><path class="ln" pathLength="1" d="${d}"/><g class="fx">${area}<circle class="dt" cx="${f1(X(z[0]))}" cy="${f1(Y(z[1]))}" r="${bg ? 2.2 : 3}"/></g></g>`;
 });
 ixSvg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+ixSvg.dataset.ax = f1(xR + padX);
 ixSvg.innerHTML = out;
 ixLast = { S, X, END, W };
 const L = S[0], now = kst(new Date()), today = now ? now.date : null;     // a line of an earlier day (before the open, weekends) says its date
@@ -13144,8 +13145,30 @@ walk(st);
 if (parts.length) out.stat = Object.assign(out.stat || {}, { parts });
 }
 out.ix = readIxLine();
-const mk = currentMarket();
-if (out.ix && (mk === 'K' || mk === 'Q' || mk === 'ALL') && !document.querySelector('#crumbs .back')) {
+const mk = currentMarket(), isRoot = !document.querySelector('#crumbs .back');
+if (isRoot && (mk === 'K' || mk === 'Q')) {
+if (out.ix && out.ix.rows.length === 1 && (out.ix.rows[0].val || out.ix.rows[0].pct)) {
+const r0 = out.ix.rows[0];
+out.titleIx = { val: /\d/.test(r0.val || '') ? r0.val : '', pct: r0.pct, color: r0.color, dir: r0.dir };
+out.ix.hideLeft = true;
+} else if (has('index') && !(has('replay') && KH.replay())) {
+const ixObj = KH.index(), x = ixObj && ixObj[mk === 'K' ? 'KOSPI' : 'KOSDAQ'];
+if (x && isFinite(+x.value) && +x.value > 0) {
+const r = isFinite(+x.ratio) ? +x.ratio : null;
+out.titleIx = {
+val: (+x.value).toLocaleString('ko-KR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }),
+pct: r != null && has('fmt') ? KH.fmt.pct(r) : '',
+color: IMG.muted,
+dir: r == null ? null : r > 0 ? 1 : r < 0 ? -1 : 0,
+};
+}
+}
+} else if (isRoot && mk === 'ALL' && out.ix && out.ix.rows.length > 1) {
+out.title = (KH.MKT_NAME && KH.MKT_NAME.ALL) || '전체';
+out.ix.topLegend = true;
+out.ix.hideLeft = true;
+}
+if ((out.ix || out.titleIx) && (mk === 'K' || mk === 'Q' || mk === 'ALL') && isRoot) {
 let ms = null;
 try { ms = has('mapStat') ? KH.mapStat() : null; } catch (e) { ms = null; }
 out.stat = ms && ms.n ? { parts: [{ t: ms.text }] } : null;
@@ -13165,47 +13188,88 @@ if (!ln) continue;
 g.push({ d: ln.getAttribute('d'), color: getComputedStyle(ln).stroke, k2: grp.classList.contains('k2'), dot: dt ? [+dt.getAttribute('cx'), +dt.getAttribute('cy')] : null });
 }
 const bl = svg.querySelector('line.bl');
+const axAttr = +(svg.dataset && svg.dataset.ax), blX2 = bl ? +bl.getAttribute('x2') : 0;
+const axW = axAttr > 20 ? Math.min(vb.width, axAttr) : (blX2 > 20 && blX2 < vb.width - 1 ? Math.min(vb.width, blX2 + 3) : vb.width);
+const dirOf = n => (n && n.classList ? (n.classList.contains('up') ? 1 : n.classList.contains('dn') ? -1 : n.classList.contains('flat') ? 0 : null) : null);
 const rows = [];
 const multi = el.querySelectorAll('.ixv .ixr');
-if (multi.length) multi.forEach(r => { const sp = r.querySelectorAll(':scope > span'), pc = sp[sp.length - 1]; rows.push({ name: (r.querySelector('i') || {}).textContent || '', val: (r.querySelector('b') || {}).textContent || '', pct: pc ? pc.textContent : '', color: pc ? rgbOf(pc) : IMG.fg }); });
-else { const v = el.querySelector('.ixv'); if (v) { const b = v.querySelector(':scope > b'), sp = v.querySelectorAll(':scope > span'), pc = sp[sp.length - 1]; rows.push({ name: '', val: b ? b.textContent : '', pct: pc ? pc.textContent : '', color: pc ? rgbOf(pc) : IMG.fg }); } }
+if (multi.length) multi.forEach(r => { const sp = r.querySelectorAll(':scope > span'), pc = sp[sp.length - 1]; rows.push({ name: (r.querySelector('i') || {}).textContent || '', val: (r.querySelector('b') || {}).textContent || '', pct: pc ? pc.textContent : '', color: pc ? rgbOf(pc) : IMG.fg, dir: dirOf(pc) }); });
+else { const v = el.querySelector('.ixv'); if (v) { const b = v.querySelector(':scope > b'), sp = v.querySelectorAll(':scope > span'), pc = sp[sp.length - 1]; rows.push({ name: '', val: b ? b.textContent : '', pct: pc ? pc.textContent : '', color: pc ? rgbOf(pc) : IMG.fg, dir: dirOf(pc) }); } }
 const tt = el.querySelector('.ixt'), tb = tt && tt.querySelector(':scope > b'), ts = tt && tt.querySelector(':scope > span');   // own children only (a swapped <b> holds a .sw-n span)
-return g.length ? { w: vb.width, h: vb.height, g, y0: bl ? +bl.getAttribute('y1') : null, rows, time: tb ? tb.textContent : '', sub: ts ? ts.textContent : '' } : null;
+return g.length ? { w: axW, h: vb.height, g, y0: bl ? +bl.getAttribute('y1') : null, rows, time: tb ? tb.textContent : '', sub: ts ? ts.textContent : '' } : null;
 }
-function ixRowHeight(ix) { return ix ? (ix.g.length > 1 ? 46 : 36) : 0; }
+function ixRowHeight(ix) { return ix ? (ix.topLegend ? 58 : ix.g.length > 1 ? 46 : 36) : 0; }
 function drawIxRow(ctx, ix, fam, W, y0, pad) {
 const CH = ixRowHeight(ix), small = W < 520, fs = small ? 12 : 13;
+const topH = ix.topLegend ? 22 : 0, chartH = CH - topH;
 ctx.save(); ctx.translate(0, y0);
 ctx.fillStyle = IMG.ihd; ctx.fillRect(0, 0, W, CH);
 ctx.textBaseline = 'middle'; ctx.textAlign = 'left';
-const rows = ix.rows.length ? ix.rows : [];
-const rowH = CH / Math.max(1, rows.length);
+if (ix.topLegend && ix.rows.length) {
+const avail = W - 2 * pad;
+const measureTop = f => {
+let tot = 0;
+ix.rows.forEach((r, i) => {
+if (i) { ctx.font = `500 ${f}px ${fam}`; tot += 10 + ctx.measureText('·').width; }
+ctx.font = `500 ${Math.max(11, f - 1)}px ${fam}`; const nm = r.name ? ctx.measureText(r.name).width + 4 : 0;
+ctx.font = `700 ${f}px ${fam}`; const v = r.val ? ctx.measureText(r.val).width + 4 : 0;
+ctx.font = `600 ${f}px ${fam}`; const p = ctx.measureText(r.pct).width;
+tot += 14 + nm + v + p;
+});
+return tot;
+};
+let lfs = small ? 12 : 13;
+if (measureTop(lfs) > avail) lfs = 11;
+let x = pad;
+const ly = topH / 2 + 2;
+ix.rows.forEach((r, i) => {
+if (i) {
+x += 5;
+ctx.font = `500 ${lfs}px ${fam}`; ctx.fillStyle = IMG.muted; ctx.fillText('·', x, ly);
+x += ctx.measureText('·').width + 5;
+}
+const g = ix.g[i];
+ctx.save();
+ctx.strokeStyle = (g && g.color) || r.color || IMG.fg;
+ctx.lineWidth = g && g.k2 ? 1.4 : 2;
+ctx.globalAlpha = g && g.k2 ? .7 : 1;
+ctx.beginPath(); ctx.moveTo(x, ly); ctx.lineTo(x + 10, ly); ctx.stroke();
+ctx.restore();
+x += 14;
+if (r.name) { ctx.font = `500 ${Math.max(11, lfs - 1)}px ${fam}`; ctx.fillStyle = IMG.muted; ctx.fillText(r.name, x, ly); x += ctx.measureText(r.name).width + 4; }
+if (r.val) { ctx.font = `700 ${lfs}px ${fam}`; ctx.fillStyle = IMG.fg; ctx.fillText(r.val, x, ly); x += ctx.measureText(r.val).width + 4; }
+ctx.font = `600 ${lfs}px ${fam}`; ctx.fillStyle = r.color; ctx.fillText(r.pct, x, ly); x += ctx.measureText(r.pct).width;
+});
+}
+const rows = ix.hideLeft ? [] : (ix.rows.length ? ix.rows : []);
+const rowH = chartH / Math.max(1, rows.length);
 let lw = 0;
 const meas = r => { ctx.font = `500 ${fs - 1}px ${fam}`; const nm = r.name ? ctx.measureText(r.name).width + 5 : 0; ctx.font = `700 ${fs}px ${fam}`; const v = ctx.measureText(r.val).width; ctx.font = `600 ${fs}px ${fam}`; return { nm, v, p: ctx.measureText(r.pct).width }; };
 rows.forEach(r => { const m = meas(r); r.m = m; lw = Math.max(lw, m.nm + m.v + 6 + m.p); });
 ctx.font = `700 ${fs}px ${fam}`; const tw = Math.max(ctx.measureText(ix.time).width, (ctx.font = `500 ${fs - 1}px ${fam}`, ctx.measureText(ix.sub).width));
-const px0 = pad + lw + 12, px1 = W - pad - tw - 12;
+const px0 = lw > 0 ? pad + lw + 12 : pad, px1 = W - pad - tw - 12;
 rows.forEach((r, i) => {
-const cy = rowH * i + rowH / 2; let x = pad;
+const cy = topH + rowH * i + rowH / 2; let x = pad;
 if (r.name) { ctx.font = `500 ${fs - 1}px ${fam}`; ctx.fillStyle = IMG.muted; ctx.fillText(r.name, x, cy); x += r.m.nm; }
 ctx.font = `700 ${fs}px ${fam}`; ctx.fillStyle = IMG.fg; ctx.fillText(r.val, x, cy); x += r.m.v + 6;
 ctx.font = `600 ${fs}px ${fam}`; ctx.fillStyle = r.color; ctx.fillText(r.pct, x, cy);
 });
+const tcy = topH + chartH / 2;
 ctx.textAlign = 'right';
-ctx.font = `700 ${fs}px ${fam}`; ctx.fillStyle = IMG.fg; ctx.fillText(ix.time, W - pad, CH / 2 - (ix.sub ? 7 : 0));
-if (ix.sub) { ctx.font = `500 ${fs - 1}px ${fam}`; ctx.fillStyle = IMG.muted; ctx.fillText(ix.sub, W - pad, CH / 2 + 8); }
+ctx.font = `700 ${fs}px ${fam}`; ctx.fillStyle = IMG.fg; ctx.fillText(ix.time, W - pad, tcy - (ix.sub ? 7 : 0));
+if (ix.sub) { ctx.font = `500 ${fs - 1}px ${fam}`; ctx.fillStyle = IMG.muted; ctx.fillText(ix.sub, W - pad, tcy + 8); }
 if (px1 - px0 > 40) {
-const sx = (px1 - px0) / ix.w, sy = (CH - 8) / ix.h, m = new DOMMatrix([sx, 0, 0, sy, px0, 4]);
-const ly = ix.y0 == null ? CH / 2 : 4 + ix.y0 * sy;
+const sx = (px1 - px0) / ix.w, sy = (chartH - 8) / ix.h, m = new DOMMatrix([sx, 0, 0, sy, px0, topH + 4]);
+const ly = ix.y0 == null ? topH + chartH / 2 : topH + 4 + ix.y0 * sy;
 ctx.save();
 ctx.setLineDash([3, 4]); ctx.strokeStyle = IMG.ink28; ctx.lineWidth = 1;
 ctx.beginPath(); ctx.moveTo(px0, ly); ctx.lineTo(px1, ly); ctx.stroke(); ctx.setLineDash([]);
 ix.g.forEach(g => {
 const path = new Path2D(); path.addPath(new Path2D(g.d), m);
-ctx.globalAlpha = g.k2 ? .7 : 1; ctx.strokeStyle = g.color; ctx.lineWidth = 1.7; ctx.lineJoin = 'round'; ctx.lineCap = 'round'; ctx.stroke(path);
+ctx.globalAlpha = g.k2 ? .7 : 1; ctx.strokeStyle = g.color; ctx.lineWidth = g.k2 ? 1.2 : 1.7; ctx.lineJoin = 'round'; ctx.lineCap = 'round'; ctx.stroke(path);
 if (g.dot) {
-const dx = px0 + g.dot[0] * sx, dy = 4 + g.dot[1] * sy;
-ctx.globalAlpha = .35; ctx.beginPath(); ctx.moveTo(dx, 2); ctx.lineTo(dx, CH - 2); ctx.lineWidth = 1; ctx.stroke();   // "now"
+const dx = px0 + g.dot[0] * sx, dy = topH + 4 + g.dot[1] * sy;
+ctx.globalAlpha = .35; ctx.beginPath(); ctx.moveTo(dx, topH + 2); ctx.lineTo(dx, CH - 2); ctx.lineWidth = 1; ctx.stroke();   // "now"
 ctx.globalAlpha = 1; ctx.fillStyle = g.color; ctx.beginPath(); ctx.arc(dx, dy, 3, 0, 7); ctx.fill();
 }
 });
@@ -13439,7 +13503,7 @@ chrome.stat = keep.some(p => p.t.trim()) ? { parts: keep } : null;
 }
 }
 window.__imgStats = stats ? Object.assign({ rows: sl.rows, widths: sl.widths, avail: sl.avail, W }, stats) : null;
-window.__imgTitle = { title: chrome.title, ix: !!chrome.ix, stat: chrome.stat && chrome.stat.parts ? chrome.stat.parts.map(p => ({ t: p.t, dir: p.dir == null ? null : p.dir, b: !!p.b })) : null };
+window.__imgTitle = { title: chrome.title, titleIx: chrome.titleIx ? { val: chrome.titleIx.val, pct: chrome.titleIx.pct, dir: chrome.titleIx.dir } : null, ix: !!chrome.ix, stat: chrome.stat && chrome.stat.parts ? chrome.stat.parts.map(p => ({ t: p.t, dir: p.dir == null ? null : p.dir, b: !!p.b })) : null };
 const FH = 24, XH = ixRowHeight(chrome.ix), SH = sl.h, HT = TH + XH + SH;
 const H = HT + MH + lg.h + FH;
 let s = Math.min(3, Math.max(2, window.devicePixelRatio || 1));
@@ -13453,26 +13517,55 @@ if (chrome.ix) drawIxRow(ctx, chrome.ix, fam, W, TH, pad);
 if (SH) sl.draw(ctx, TH + XH);
 {
 const cy = TH / 2;
+const tIx = chrome.titleIx || null;
+const ixValFs = W < 520 ? 15 : 18, ixPctFs = W < 520 ? 13 : 15;
+ctx.font = `700 ${tSize}px ${fam}`;
+const titleW = ctx.measureText(chrome.title).width;
+let ixW = 0, ixValW = 0, ixPctW = 0;
+if (tIx) {
+if (tIx.val) { ctx.font = `700 ${ixValFs}px ${fam}`; ixValW = ctx.measureText(tIx.val).width; }
+if (tIx.pct) { ctx.font = `600 ${ixPctFs}px ${fam}`; ixPctW = ctx.measureText(tIx.pct).width; }
+ixW = (ixValW ? 10 + ixValW : 0) + (ixPctW ? (ixValW ? 6 : 10) + ixPctW : 0);
+}
+let statParts = chrome.stat && chrome.stat.parts ? chrome.stat.parts.map(p => Object.assign({}, p)) : null;
+const statFs = W < 520 ? 12 : 13;
+const measureParts = ps => ps.reduce((sum, p) => { ctx.font = `${p.b ? 600 : 500} ${statFs}px ${fam}`; return sum + ctx.measureText(p.t).width; }, 0);
+if (tIx && statParts && pad + titleW + ixW + 10 + measureParts(statParts) > W - pad) {
+if (statParts.length === 1 && statParts[0].t.includes(' · 시총 ')) statParts[0].t = statParts[0].t.split(' · 시총 ')[0];
+}
 let right = W - pad;
 ctx.textAlign = 'right';
-if (chrome.stat && chrome.stat.parts) {
-const fs = W < 520 ? 12 : 13;
-for (const p of chrome.stat.parts.slice().reverse()) {
-ctx.font = `${p.b ? 600 : 500} ${fs}px ${fam}`;
+if (statParts) {
+for (const p of statParts.slice().reverse()) {
+ctx.font = `${p.b ? 600 : 500} ${statFs}px ${fam}`;
 ctx.fillStyle = p.dir > 0 ? upC : p.dir < 0 ? dnC : p.dir === 0 ? IMG.muted : p.c || IMG.muted; ctx.fillText(p.t, right, cy);
 right -= ctx.measureText(p.t).width;
 }
 right -= 12;
 } else if (chrome.stat) {
-ctx.font = `600 ${W < 520 ? 12 : 13}px ${fam}`;
+ctx.font = `600 ${statFs}px ${fam}`;
 const pw = ctx.measureText(chrome.stat.pct).width;
 ctx.fillStyle = chrome.stat.color; ctx.fillText(chrome.stat.pct, right, cy);
-ctx.fillStyle = IMG.muted; ctx.font = `500 ${W < 520 ? 12 : 13}px ${fam}`; ctx.fillText(chrome.stat.n + ' · ', right - pw, cy);
+ctx.fillStyle = IMG.muted; ctx.font = `500 ${statFs}px ${fam}`; ctx.fillText(chrome.stat.n + ' · ', right - pw, cy);
 right -= pw + ctx.measureText(chrome.stat.n + ' · ').width + 12;
 }
 ctx.textAlign = 'left';
+const maxLeft = Math.max(40, right - pad);
+if (tIx && titleW + ixW <= maxLeft) {
 ctx.font = `700 ${tSize}px ${fam}`;
-ctx.fillStyle = IMG.fg; ctx.fillText(ellipsize(ctx, chrome.title, Math.max(40, right - pad)), pad, cy);
+ctx.fillStyle = IMG.fg; ctx.fillText(chrome.title, pad, cy);
+let x = pad + titleW + 10;
+const iy = cy + (W < 520 ? 1.5 : 2);
+if (tIx.val) { ctx.font = `700 ${ixValFs}px ${fam}`; ctx.fillStyle = IMG.fg; ctx.fillText(tIx.val, x, iy); x += ixValW + 6; }
+if (tIx.pct) {
+ctx.font = `600 ${ixPctFs}px ${fam}`;
+ctx.fillStyle = tIx.dir > 0 ? upC : tIx.dir < 0 ? dnC : tIx.dir === 0 ? IMG.muted : tIx.color || IMG.muted;
+ctx.fillText(tIx.pct, x, iy);
+}
+} else {
+ctx.font = `700 ${tSize}px ${fam}`;
+ctx.fillStyle = IMG.fg; ctx.fillText(ellipsize(ctx, chrome.title, maxLeft), pad, cy);
+}
 }
 ctx.translate(0, HT);
 const tiles = N.filter(n => n.kind === 'tile'), inds = N.filter(n => n.kind === 'ind'), secs = N.filter(n => n.kind === 'sector');

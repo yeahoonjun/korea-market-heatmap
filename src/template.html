@@ -5916,6 +5916,7 @@ function ixDraw() {
     out += `<g class="${cls(s.r)}${i ? ' k2' : ''}"><path class="ln" pathLength="1" d="${d}"/><g class="fx">${area}<circle class="dt" cx="${f1(X(z[0]))}" cy="${f1(Y(z[1]))}" r="${bg ? 2.2 : 3}"/></g></g>`;
   });
   ixSvg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+  ixSvg.dataset.ax = f1(xR + padX);
   ixSvg.innerHTML = out;
   ixLast = { S, X, END, W };
   // labels (B) and the accessible name
