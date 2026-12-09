@@ -139,7 +139,7 @@ bad = [n for n, body in kf if re.search(r'box-shadow|text-shadow|filter', body) 
 check('② no @keyframes that animate a shadow / filter (no glow or pulse)', not bad, bad)
 
 # ③ status colours
-STATUS_SEL = re.compile(r'data-st="open"|xs-stale|xs-warn|xc-cd|xc-auc|xc-glo|sb-live|sb-ring|\[data-st="fail"\]|\[data-st="arm"\]|xk-arm')
+STATUS_SEL = re.compile(r'data-st="open"|xs-stale|xs-warn|data-phase="auction"|\[data-st="fail"\]|\[data-st="arm"\]|xk-arm')
 bad = []
 for s, k, v in D:
     if not STATUS_SEL.search(s):
@@ -149,7 +149,7 @@ for s, k, v in D:
             bad.append((s, k, v))
 check('③ status states use --live / --fail-dot, not amber (장중 · 갱신 실패 · 동시호가 · countdown · ! · armed reset)', not bad, bad)
 uses = sorted({s for s, k, v in D if re.search(r'var\(--live|var\(--fail-dot', v)})
-check('③ extras names --live / --fail-dot where it shows those states', any('xwc' in u for u in uses) and any('xc-' in u for u in uses) and any('xs-' in u for u in uses), uses)
+check('③ extras names --live / --fail-dot where it shows those states', any('xwc' in u for u in uses) and any('sb-status' in u for u in uses) and any('xs-' in u for u in uses), uses)
 tokdefs = re.findall(r'(--xe-[\w-]+)\s*:\s*([^;]+)', css)
 bad = [(n, v) for n, v in tokdefs if re.search(r'auc|cd|glow|live|fail', n)]
 check('③ no amber status / glow module tokens (--xe-auc* · --xe-cd · --xe-*glow gone)', not bad, bad)

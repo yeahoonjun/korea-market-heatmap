@@ -192,20 +192,25 @@ def phone(br):
     # ── header: tab order · pills · clock gap · 휴장 pill · map top ──
     g = pg.evaluate("""() => {
       const t = document.querySelector('.tabs'), hd = document.querySelector('header.top'), ck = document.querySelector('#clock svg, #clock');
-      const pill = document.querySelector('.sb-pill'), cs = getComputedStyle(t);
-      return { order: [...t.querySelectorAll('button')].map(b => b.dataset.mkt).join(' '), it: cs.getPropertyValue('--it'), ib: cs.getPropertyValue('--ib'),
+      const pill = document.querySelector('.sb-marker'), cs = getComputedStyle(t);
+      return { order: [...t.querySelectorAll('button')].filter(b => b.offsetWidth).map(b => b.dataset.mkt || 'EXPLORE').join(' '), it: cs.getPropertyValue('--it'), ib: cs.getPropertyValue('--ib'),
         tabsTop: t.getBoundingClientRect().top, clockTop: ck.getBoundingClientRect().top, panelTop: hd.getBoundingClientRect().top + (parseFloat(getComputedStyle(hd, '::before').top) || 0),
         pillBottom: pill && pill.offsetParent ? pill.getBoundingClientRect().bottom : null, mapTop: Math.round(document.getElementById('map').getBoundingClientRect().top + scrollY),
-        minW: Math.min(...[...t.querySelectorAll('button')].map(b => b.offsetWidth)) }; }""")
-    check('tab order 코스피 · 코스닥 · 전체 · 테마 · 해외 · 지표 · 일정 · ★관심', g['order'] == 'K Q ALL THEME WORLD CMDTY CAL WATCH', g['order'])
+        minW: Math.min(...[...t.querySelectorAll('button')].filter(b => b.offsetWidth).map(b => b.offsetWidth)) }; }""")
+    check('tab order 코스피 · 코스닥 · 전체 · 탐색 · ★관심', g['order'] == 'K Q ALL EXPLORE WATCH', g['order'])
     check('phone: clock ≥ 5px under the header panel top', g['clockTop'] - g['panelTop'] >= 5, g)
     check('phone: 휴장 pill ≥ 2px clear of the tab row', g['pillBottom'] is None or g['pillBottom'] <= g['tabsTop'] - 2, g)
     check('phone: every tab ≥ 52px wide (one-line pills are capsules, not circles)', g['minW'] >= 52, g['minW'])
     print('  phone map top', g['mapTop'])
     ind = {}
     for m in ('K', 'CAL'):
-        pg.click(f'.tabs button[data-mkt="{m}"]'); pg.wait_for_timeout(700)
-        ind[m] = pg.evaluate("(() => { const t = document.querySelector('.tabs-sc'), b = t.querySelector('[aria-pressed=true]'), cs = getComputedStyle(t); return [b.offsetHeight - parseFloat(cs.getPropertyValue('--it')) - parseFloat(cs.getPropertyValue('--ib')) + (t.clientHeight - b.offsetTop - b.offsetHeight) , parseFloat(cs.getPropertyValue('--it')), t.clientHeight - parseFloat(cs.getPropertyValue('--it')) - parseFloat(cs.getPropertyValue('--ib'))]; })()")
+        if m == 'CAL':
+            pg.click('#exploreBtn')
+            pg.locator('#headerPicker').get_by_role('button', name='증시 일정').click()
+        else:
+            pg.click(f'.tabs button[data-mkt="{m}"]')
+        pg.wait_for_timeout(700)
+        ind[m] = pg.evaluate("(() => { const t = document.querySelector('.tabs-sc'), b = [...t.querySelectorAll('[aria-pressed=true]')].find(b => b.offsetWidth), cs = getComputedStyle(t); return [b.offsetHeight - parseFloat(cs.getPropertyValue('--it')) - parseFloat(cs.getPropertyValue('--ib')) + (t.clientHeight - b.offsetTop - b.offsetHeight) , parseFloat(cs.getPropertyValue('--it')), t.clientHeight - parseFloat(cs.getPropertyValue('--it')) - parseFloat(cs.getPropertyValue('--ib'))]; })()")
     check('phone: the selected pill is as tall on 일정 (one line) as on 코스피 (two lines), 2px in from the row', ind['K'][2] == ind['CAL'][2] and ind['K'][1] == 2, ind)
     # ── 일정: 표시 설정 shows 화면 · 아래 막대, no empty heading, no map rows ──
     pg.click('#setBtn'); pg.wait_for_timeout(700)

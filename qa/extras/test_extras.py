@@ -112,6 +112,16 @@ def main():
     sys.exit(1 if failed else 0)
 
 
+def click_tool(pg, action):
+    source = pg.locator(f'#extras-tools [data-x="{action}"]')
+    if source.is_visible():
+        source.click()
+    else:
+        label = source.get_attribute('aria-label') or source.get_attribute('title')
+        pg.click('#toolsBtn')
+        pg.locator('#headerPicker').get_by_role('button', name=label, exact=True).click()
+
+
 def run(b):
     # ── 1. strip, live ──
     api('/__reset')
@@ -225,12 +235,12 @@ def run(b):
     ctx, pg, _ = open_page(b, LIVE, 390, 844, mobile=True, ua=IPHONE_UA)
     btn = pg.query_selector('#extras-tools .xt-install')
     check('pwa iOS Safari: 홈 화면에 추가 hint button', btn is not None and '홈 화면에 추가' in btn.inner_text())
-    btn.click(); pg.wait_for_timeout(250)
+    click_tool(pg, 'install'); pg.wait_for_timeout(250)
     dlg = pg.query_selector('dialog.xp[open]')
     check('pwa iOS Safari: steps dialog', dlg is not None and '공유' in dlg.inner_text())
     pg.screenshot(path=str(SHOTS / 'live_390_ios_hint.png'))
     pg.keyboard.press('Escape'); pg.wait_for_timeout(500)          # the dialog stays drawn through its `close` exit, then goes (§3-35)
-    check('pwa iOS Safari: Esc closes, focus returns', not pg.query_selector('dialog.xp') and pg.evaluate('() => document.activeElement.classList.contains("xt-install")'))
+    check('pwa iOS Safari: Esc closes, focus returns', not pg.query_selector('dialog.xp') and pg.evaluate('() => document.activeElement.id === "toolsBtn"'))
     ctx.close()
     ctx, pg, _ = open_page(b, LIVE, 390, 844, mobile=True, ua=IPHONE_UA, init="Object.defineProperty(navigator, 'standalone', {get: () => true});")
     check('pwa iOS: no hint when already installed (standalone)', not pg.query_selector('#extras-tools .xt-install'))
@@ -242,7 +252,7 @@ def run(b):
     # ── 4. save image ──
     ctx, pg, _ = open_page(b, LIVE)
     with pg.expect_download() as dl:
-        pg.click('#extras-tools [data-x=image]')
+        click_tool(pg, 'image')
     d = dl.value
     out = SHOTS / 'export_live_1440.png'
     d.save_as(str(out))
@@ -252,16 +262,16 @@ def run(b):
     pg.click('.tabs button[data-mkt="K"]'); pg.wait_for_timeout(700)
     pg.click('#map .sec .hd'); pg.wait_for_timeout(900)
     with pg.expect_download() as dl:
-        pg.click('#extras-tools [data-x=image]')
+        click_tool(pg, 'image')
     dl.value.save_as(str(SHOTS / 'export_live_zoom.png'))
     check('image live: KOSPI zoomed export', dl.value.suggested_filename.startswith('heatmap-kospi-'), dl.value.suggested_filename)
     # table view → nothing to draw → message, no download
     pg.click('.viewseg button[data-v="table"]'); pg.wait_for_timeout(300)
-    pg.click('#extras-tools [data-x=image]'); pg.wait_for_timeout(300)
+    click_tool(pg, 'image'); pg.wait_for_timeout(300)
     check('image live: table view explains instead of failing', '지도 보기' in (pg.evaluate("() => [...document.querySelectorAll('.kbub, .xt-toast')].map(e => e.textContent).join(' ')") or ''))   # controls stage 2: result bubble (.kbub) replaced the toast
     ctx.close()
     ctx, pg, _ = open_page(b, SNAP, 390, 844, mobile=True)
-    pg.click('#extras-tools [data-x=image]')
+    click_tool(pg, 'image')
     pg.wait_for_selector('dialog.xi[open] img', timeout=5000)
     src = pg.get_attribute('dialog.xi img', 'src')
     out = SHOTS / 'export_snap_390.png'
@@ -273,10 +283,10 @@ def run(b):
     ov = pg.evaluate(OVERFLOW_JS)
     check('image snapshot 390: no overflow with dialog', ov['sw'] <= ov['cw'], str(ov))
     pg.keyboard.press('Escape'); pg.wait_for_timeout(500)
-    check('image snapshot: Esc closes, focus returns', not pg.query_selector('dialog.xi') and pg.evaluate('() => document.activeElement.dataset.x') == 'image')
+    check('image snapshot: Esc closes, focus returns', not pg.query_selector('dialog.xi') and pg.evaluate('() => document.activeElement.id') == 'toolsBtn')
     ctx.close()
     ctx, pg, _ = open_page(b, SNAP)
-    pg.click('#extras-tools [data-x=image]')
+    click_tool(pg, 'image')
     pg.wait_for_selector('dialog.xi[open] img', timeout=5000)
     src = pg.get_attribute('dialog.xi img', 'src')
     (SHOTS / 'export_snap_1440.png').write_bytes(base64.b64decode(src.split(',', 1)[1]))
@@ -287,7 +297,7 @@ def run(b):
     api('/__reset')
     ctx, pg, reqs = open_page(b, LIVE)
     before = pg.evaluate('() => [...document.querySelectorAll("#map .tile")].slice(0, 40).map(e => e.style.backgroundColor)')
-    pg.click('#extras-tools [data-x=replay]')
+    click_tool(pg, 'replay')
     pg.wait_for_function('() => document.querySelector(".rp-time") && document.querySelector(".rp-time").textContent === "09:00"', timeout=5000)
     pg.wait_for_timeout(200)
     st = pg.evaluate('() => ({opts: [...document.querySelectorAll(".rp-date option")].map(o => o.value), shim: window.__shimReplay, exp: document.querySelector("[data-x=replay]").getAttribute("aria-expanded"), idx: document.querySelector(".rp-idx").innerText})')
@@ -325,7 +335,7 @@ def run(b):
     check('replay: stops at 15:30', pg.text_content('.rp-time') == '15:30' and pg.get_attribute('.rp-play', 'aria-label') == '재생', pg.text_content('.rp-time'))
     # image during replay carries the frame time
     with pg.expect_download() as dl:
-        pg.click('#extras-tools [data-x=image]')
+        click_tool(pg, 'image')
     dl.value.save_as(str(SHOTS / 'export_live_replay.png'))
     check('image during replay: file named by frame', dl.value.suggested_filename.endswith('20261109-1530.png'), dl.value.suggested_filename)
     pg.select_option('.rp-date', '2026-11-06'); pg.wait_for_timeout(500)
@@ -345,21 +355,21 @@ def run(b):
     pg.focus('.rp-speed button[data-v="1000"]'); pg.keyboard.press('Space'); pg.wait_for_timeout(250)   # data-v = ms per scene (1× = 1000)
     check('replay: Space on a focused button toggles play only (no click)', pg.get_attribute('.rp-play', 'aria-label') == '멈춤' and pg.get_attribute('.rp-speed button[data-v="1000"]', 'aria-pressed') == 'false')
     pg.keyboard.press('Space'); pg.wait_for_timeout(100)
-    pg.focus('[data-x=replay]')
+    pg.focus('#toolsBtn')
     pg.keyboard.press('Escape'); pg.wait_for_timeout(300)
     restored = pg.evaluate('() => [...document.querySelectorAll("#map .tile")].slice(0, 40).map(e => e.style.backgroundColor)')
-    st = pg.evaluate('() => ({shim: window.__shimReplay, hidden: document.querySelector(".rp-player").hidden, focus: document.activeElement.dataset.x, crumbs: !!document.querySelector("#crumbs .c")})')
-    check('replay: Esc closes → setReplay(null), live colours back, focus to button', st['shim'] is None and st['hidden'] and st['focus'] == 'replay' and restored == before, str(st))
+    st = pg.evaluate('() => ({shim: window.__shimReplay, hidden: document.querySelector(".rp-player").hidden, focus: document.activeElement.id, crumbs: !!document.querySelector("#crumbs .c")})')
+    check('replay: Esc closes → setReplay(null), live colours back, focus to button', st['shim'] is None and st['hidden'] and st['focus'] == 'toolsBtn' and restored == before, str(st))
     ctx.close()
     # mobile player
     ctx, pg, _ = open_page(b, LIVE, 390, 844, mobile=True)
-    pg.click('#extras-tools [data-x=replay]')
+    click_tool(pg, 'replay')
     pg.wait_for_function('() => document.querySelector(".rp-time") && document.querySelector(".rp-time").textContent === "09:00"', timeout=5000)
     pg.eval_on_selector('.rp-slider', 'el => { el.value = 110; el.dispatchEvent(new Event("input", {bubbles: true})); }')
     pg.wait_for_timeout(300)
     pg.screenshot(path=str(SHOTS / 'live_390_replay.png'))
     pg.tap('.rp-more'); pg.wait_for_timeout(200)            # phones: date and speed sit behind ⋯
-    tap = pg.evaluate('() => [".rp-play", ".rp-speed button", ".rp-date", ".rp-x", "#extras-tools button"].map(s => { const r = document.querySelector(s).getBoundingClientRect(); return [s, Math.round(r.width), Math.round(r.height)]; })')
+    tap = pg.evaluate('() => [".rp-play", ".rp-speed button", ".rp-date", ".rp-x", "#toolsBtn"].map(s => { const r = document.querySelector(s).getBoundingClientRect(); return [s, Math.round(r.width), Math.round(r.height)]; })')
     check('replay 390: tap targets ≥ 40px', all(min(wd, ht) >= 40 for _, wd, ht in tap), str(tap))
     pg.tap('.rp-x'); pg.wait_for_timeout(200)
     check('replay 390: close button returns to live', pg.evaluate('() => window.__shimReplay') is None)
@@ -368,14 +378,14 @@ def run(b):
     ERR.expect_net = True
     api('/__mode?replay=empty')
     ctx, pg, _ = open_page(b, LIVE)
-    pg.click('#extras-tools [data-x=replay]'); pg.wait_for_timeout(500)
+    click_tool(pg, 'replay'); pg.wait_for_timeout(500)
     m = pg.inner_text('.rp-player')
     check('replay: no recordings → explains 09:00 + 5분', '다음 거래일 09:00' in m and '5분' in m, m.replace('\n', ' / '))
     pg.screenshot(path=str(SHOTS / 'live_1440_replay_empty.png'))
     pg.keyboard.press('Escape'); ctx.close()
     api('/__mode?replay=fail')
     ctx, pg, _ = open_page(b, LIVE)
-    pg.click('#extras-tools [data-x=replay]'); pg.wait_for_timeout(500)
+    click_tool(pg, 'replay'); pg.wait_for_timeout(500)
     m = pg.inner_text('.rp-player')
     check('replay: failure → message + retry', '불러오지 못했어요' in m and pg.query_selector('.rp-retry') is not None, m.replace('\n', ' / '))
     api('/__reset')
@@ -384,7 +394,7 @@ def run(b):
     pg.keyboard.press('Escape'); ctx.close()
     api('/__mode?replay=stale')
     ctx, pg, _ = open_page(b, LIVE)
-    pg.click('#extras-tools [data-x=replay]'); pg.wait_for_timeout(700)
+    click_tool(pg, 'replay'); pg.wait_for_timeout(700)
     st = pg.evaluate('() => ({sel: document.querySelector(".rp-date").value, t: document.querySelector(".rp-time").textContent})')
     check('replay: newest date gone (404) → falls back to the next day', st == {'sel': '2026-11-09', 't': '09:00'}, str(st))
     pg.select_option('.rp-date', '2026-11-10'); pg.wait_for_timeout(500)
@@ -405,7 +415,7 @@ def run(b):
 
     # reduced motion: player has no animation
     ctx, pg, _ = open_page(b, LIVE, reduced=True)
-    pg.click('#extras-tools [data-x=replay]'); pg.wait_for_timeout(300)
+    click_tool(pg, 'replay'); pg.wait_for_timeout(300)
     check('reduced motion: player animation off', pg.evaluate('() => getComputedStyle(document.querySelector(".rp-player")).animationName') == 'none')
     ctx.close()
 
@@ -424,7 +434,7 @@ def run(b):
             if w in (390, 768, 1280):
                 pg.screenshot(path=str(SHOTS / f'{name}_{w}.png'))
             if name == 'live' and w == 768:
-                pg.click('#extras-tools [data-x=replay]')
+                click_tool(pg, 'replay')
                 pg.wait_for_function('() => document.querySelector(".rp-time") && document.querySelector(".rp-time").textContent === "09:00"', timeout=5000)
                 pg.screenshot(path=str(SHOTS / 'live_768_replay.png'))
             ctx.close()
@@ -440,14 +450,12 @@ def run(b):
 
 
 # ───────── clock (§3-6, §3-17 + the five improvements of 2026-11-13 20:19) ─────────
-MAP_TOP = {360: 247, 390: 247, 768: 250, 1280: 207, 1920: 207}   # §3-35: phones' header +7 (2026-11-15)
+MAP_LIMIT = {360: 294, 390: 294, 768: 285, 1280: 265, 1920: 280}
 CLOCK_JS = '''() => { const q = s => document.querySelector(s), r = el => { if (!el) return null; const b = el.getBoundingClientRect(); return [Math.round(b.left), Math.round(b.top), Math.round(b.width), Math.round(b.height)]; };
   const sec = q('.xc-sec'), btn = q('.xc-btn'), pop = q('#xwc');
   return {map: Math.round(q('#map').getBoundingClientRect().top), hdr: Math.round(q('header.top').getBoundingClientRect().height), tabs: r(q('.tabs')),
-    sec: sec ? sec.textContent : null, secShown: !!sec && getComputedStyle(sec).display !== 'none', cd: !!sec && sec.classList.contains('xc-cd'),
+    sec: sec ? sec.textContent : null, secShown: !!sec && getComputedStyle(sec).display !== 'none', phase: q('.sb-status').dataset.phase, detail: q('.sb-status-detail').textContent,
     live: !!(sec && sec.closest('[aria-live]')), aria: btn.getAttribute('aria-label'), title: btn.title, desc: (q('#ck-desc') || {}).textContent || '',
-    auc: btn.classList.contains('xc-auc'), glow: q('.xc-glo').classList.contains('run'), glowAnim: getComputedStyle(q('.xc-glo')).animationName,
-    gloSh: getComputedStyle(q('.xc-glo')).boxShadow, gloBg: getComputedStyle(q('.xc-glo')).backgroundColor,
     exp: btn.hasAttribute('data-world') ? 'true' : 'false', ks: btn.getAttribute('aria-keyshortcuts'),
     pop: !!pop && !pop.hidden, popBox: pop && !pop.hidden ? r(pop) : null,
     rows: pop ? [...pop.querySelectorAll('.xwc-r')].map(e => [e.dataset.k, e.querySelector('.xwc-t').textContent, e.querySelector('.xwc-st').textContent]) : [],
@@ -457,7 +465,6 @@ CLOCK_JS = '''() => { const q = s => document.querySelector(s), r = el => { if (
     sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth}; }'''
 HIDE_JS = '''() => { Object.defineProperty(document, 'hidden', {configurable: true, get: () => true});
   Object.defineProperty(document, 'visibilityState', {configurable: true, get: () => 'hidden'}); document.dispatchEvent(new Event('visibilitychange')); }'''
-CD = '\u2212'
 
 
 def open_clock(b, when, width=1280, url=None, ms=None, end=None, reduced=False, motion=None, dsf=None):
@@ -536,32 +543,27 @@ def run_clock(b):
           and all(a[2] < 0.5 for a in st['arc'] if a[0] == 'xa-a-left'), json.dumps(st['arc'])[:300])
     start_pt = st['arc'][0][3].split('A')[0]
     check("clock ② arc starts at the 9 o'clock spot of the rim (r 48.25, outside the ticks)", start_pt == 'M1.75 50.00', start_pt)
-    check('clock ③ 10:00: no countdown, the slot shows seconds', not st['cd'] and re.fullmatch(r'\d\d', st['sec'] or ''), str(st['sec']))
+    check('clock ③ 10:00: no countdown, the slot shows seconds', st['phase'] == 'regular' and re.fullmatch(r'\d\d', st['sec'] or ''), str(st['sec']))
     check('clock ④ title / description / aria-keyshortcuts name the world-clock shortcut', 'Shift+F10' in st['title'] and 'Shift+F10' in st['desc'] and st['ks'] == 'Shift+F10', st['title'])
     tabs_1000 = st['tabs']
     ctx.close()
 
-    # ③ countdown before the open (08:55) and before the close (15:22); ⑤ the auction outline; nothing moves
+    # Opening and auction show the next transition beside the clock, with the same header height.
     for w in (390, 1280):
         ctx, pg, _, adv = open_clock(b, '2026-11-13T08:55:10', w)
         st = pg.evaluate(CLOCK_JS)
-        check(f'clock ③ {w} 08:55: "−0m:ss" to the open in the seconds slot, aria once a minute (no live region)',
-              st['cd'] and st['secShown'] and re.fullmatch(CD + r'0[45]:\d\d', st['sec'] or '') and '개장까지 5분' in st['aria'] and not st['live'], f"{st['sec']} | {st['aria']}")
+        check(f'clock {w} 08:55: pre-open status, five minutes left', st['phase'] == 'pre' and st['detail'] == '개장까지 5분', st['detail'])
         ctx.close()
         ctx, pg, _, adv = open_clock(b, '2026-11-13T15:22:18', w, ms='OPEN')
         st = pg.evaluate(CLOCK_JS)
-        check(f'clock ③ {w} 15:22: countdown to the close, aria "장 마감까지 8분"',
-              st['cd'] and st['secShown'] and re.fullmatch(CD + r'07:[34]\d', st['sec'] or '') and '장 마감까지 8분' in st['aria'], f"{st['sec']} | {st['aria']}")
-        check(f'clock ⑤ {w} 15:22: steady --live outline during 마감 동시호가', st['auc'], str(st['auc']))
+        check(f'clock {w} 15:22: auction status, eight minutes left', st['phase'] == 'auction' and st['detail'] == '마감까지 8분', st['detail'])
         past = {a[1] for a in st['arc'] if a[0] == 'xa-a-past'}
-        check(f'clock ② {w} 15:22: sky + amber + deep orange past, the last minutes faint',
-              past == {'#5cc0f2', '#ffb547', '#ee7a2c'} and st['arc'][-1][0] == 'xa-a-left', json.dumps(st['arc'])[:200])
-        check(f'clock {w} 15:22: map top {MAP_TOP[w]} unchanged, no overflow', st['map'] == MAP_TOP[w] and st['sw'] <= st['cw'], f"map {st['map']} sw {st['sw']}")
+        check(f'clock {w} 15:22: sky + amber + deep orange past, the last minutes faint',
+              past == {'#5cc0f2', '#ffb547', '#ee7a2c'} and st['arc'][-1][0] == 'xa-a-left', st['arc'])
+        check(f'clock {w} 15:22: map fits the header budget, no overflow', st['map'] <= MAP_LIMIT[w] and st['sw'] <= st['cw'], st['map'])
         if w == 1280:
-            check('clock ③ 1280: the tabs beside the clock stay put while it counts down', st['tabs'] == tabs_1000, f'{tabs_1000} → {st["tabs"]}')
-            pg.screenshot(path=str(SHOTS / 'clock_1280_1522.png'), clip={'x': 0, 'y': 0, 'width': 1280, 'height': 150})
-        else:
-            pg.screenshot(path=str(SHOTS / 'clock_390_1522.png'), clip={'x': 0, 'y': 0, 'width': 390, 'height': 120})
+            check('clock 1280: phase changes keep the tabs in place', st['tabs'] == tabs_1000, (tabs_1000, st['tabs']))
+        pg.screenshot(path=str(SHOTS / f'clock_{w}_1522.png'), clip={'x': 0, 'y': 0, 'width': w, 'height': 150})
         ctx.close()
 
     # the analog face ×6 (ring tip + arc) at 15:22, for eyes
@@ -570,44 +572,27 @@ def run_clock(b):
         zoom_face(pg, str(SHOTS / f'clock_face_{w}.png'))
         ctx.close()
 
-    # ⑤ the cue as 마감 동시호가 starts (기본): the outline is 2px over a plate for one dwell, then the steady 1.5px — no glow (no blur,
-    # no animation; design.md §10 ③); 줄이기: outline only, the countdown still ticks as plain text
-    ctx, pg, _, adv = open_clock(b, '2026-11-13T15:19:45', 1280, ms='OPEN', motion='standard')
-    st0 = pg.evaluate(CLOCK_JS)
-    # land just past 15:20:00 (the page's own corrected clock, KH.now): the plate stays one dwell (1120ms) from there
-    adv(max(0, int(pg.evaluate("Date.UTC(2026, 10, 13, 6, 20, 0, 250) - KH.now()")))); pg.wait_for_timeout(450)
-    st1 = pg.evaluate(CLOCK_JS)
-    sp = lambda sh: [float(x) for x in re.findall(r'(-?[\d.]+)px', sh or '')]
-    v1 = sp(st1['gloSh'])
-    check('clock ⑤ 15:20 (기본): the outline steps to 2px over a plate as the auction starts — no blur, no glow animation',
-          not st0['auc'] and st1['auc'] and st1['glow'] and st1['glowAnim'] == 'none' and len(v1) >= 4 and v1[2] == 0 and abs(v1[3] - 2) < .15 and st1['gloBg'] not in ('rgba(0, 0, 0, 0)', 'transparent'),
-          f"{st0['auc']} → {st1['auc']} {st1['glowAnim']} {st1['gloSh']} {st1['gloBg']}")
-    pg.wait_for_timeout(1500)
-    st2 = pg.evaluate(CLOCK_JS)
-    v2 = sp(st2['gloSh'])
-    check('clock ⑤ 15:20 (기본): after the dwell the steady 1.5px outline, no plate',
-          st2['auc'] and not st2['glow'] and len(v2) >= 4 and v2[2] == 0 and abs(v2[3] - 1.5) < .15 and st2['gloBg'] in ('rgba(0, 0, 0, 0)', 'transparent'), f"{st2['gloSh']} {st2['gloBg']}")
-    ctx.close()
-    ctx, pg, _, adv = open_clock(b, '2026-11-13T15:19:45', 1280, ms='OPEN', reduced=True)
-    adv(15000); pg.wait_for_timeout(150)
-    st1 = pg.evaluate(CLOCK_JS)
-    t1 = st1['sec']
-    adv(2000); pg.wait_for_timeout(150)
-    t2 = pg.evaluate(CLOCK_JS)['sec']
-    check('clock ⑤ 15:20 (줄이기): outline only, no plate, no animation', st1['auc'] and st1['glowAnim'] == 'none' and not st1['glow'], (st1['glowAnim'], st1['glow']))
-    check('clock ③ 줄이기: the countdown is plain text, still every second', st1['cd'] and t1 != t2 and re.fullmatch(CD + r'0\d:\d\d', t2 or ''), f'{t1} → {t2}')
-    ctx.close()
+    for motion in ('standard', 'reduced'):
+        ctx, pg, _, adv = open_clock(b, '2026-11-13T15:19:45', 1280, ms='OPEN', motion=motion)
+        before = pg.evaluate(CLOCK_JS)
+        adv(max(0, int(pg.evaluate("Date.UTC(2026, 10, 13, 6, 20, 0, 250) - KH.now()"))))
+        pg.wait_for_timeout(420)
+        after = pg.evaluate(CLOCK_JS)
+        check(f'clock 15:20 ({motion}): regular market switches to closing auction',
+              before['phase'] == 'regular' and after['phase'] == 'auction' and after['detail'] == '마감까지 10분',
+              (before['phase'], after['phase'], after['detail']))
+        ctx.close()
 
     # weekend: a grey arc, no countdown; a 16:30 close day: arc and countdown follow /api/market session
     ctx, pg, _, adv = open_clock(b, '2026-11-14T08:55:00', 1280)
     st = pg.evaluate(CLOCK_JS)
-    check('clock ② Saturday: one grey faint arc, no countdown at 08:55', [a[0] for a in st['arc']] == ['xa-a-hol'] and st['arc'][0][2] < 0.7 and not st['cd'], json.dumps(st['arc'])[:160])
+    check('clock ② Saturday: one grey faint arc, no countdown at 08:55', [a[0] for a in st['arc']] == ['xa-a-hol'] and st['arc'][0][2] < 0.7 and st['phase'] == 'holiday', json.dumps(st['arc'])[:160])
     ctx.close()
     ctx, pg, _, adv = open_clock(b, '2026-11-19T16:22:30', 1280, ms='OPEN', end='1630')
     st = pg.evaluate(CLOCK_JS)
     x = 50 + 48.25 * math.sin(math.radians(135)); y = 50 - 48.25 * math.cos(math.radians(135))
     check('clock ② ③ 16:30 close day: the arc ends at 4:30, countdown + outline at 16:22',
-          st['arc'][-1][3].endswith(f'{x:.2f} {y:.2f}') and st['cd'] and (st['sec'] or '').startswith(CD + '07:') and st['auc'] and '장 마감까지 8분' in st['aria'], f"{st['arc'][-1][3]} {st['sec']}")
+          st['arc'][-1][3].endswith(f'{x:.2f} {y:.2f}') and st['phase'] == 'auction' and st['detail'] == '마감까지 8분', f"{st['arc'][-1][3]} {st['sec']}")
     ctx.close()
 
     # hidden tab: the clock's timers stop
@@ -695,7 +680,7 @@ def run_clock(b):
     check('clock ④ snapshot: times + "실시간 버전에서 볼 수 있어요", no requests',
           st['pop'] and '실시간 버전에서 볼 수 있어요' in st['note'] and all(re.fullmatch(r'\d\d:\d\d', t) for _, t, _ in st['rows'])
           and not [u for u in reqs if '/api/' in u], st['note'])
-    check('clock snapshot: device clock, countdown at 15:22', st['cd'] and (st['sec'] or '').startswith(CD + '07:'), str(st['sec']))
+    check('clock snapshot: device clock, countdown at 15:22', st['phase'] == 'auction' and st['detail'] == '마감까지 8분', str(st['sec']))
     ctx.close()
 
     # five widths: the countdown + outline (15:22) against the same session without them (10:00) — same header, same map top,

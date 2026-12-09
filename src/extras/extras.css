@@ -11,13 +11,13 @@
    purpose: they look the same in every theme (§3-26). */
 html{
   --xe-base:#5b5f69;--xe-dot:#6b7079;--xe-rec:#4a4d57;--xe-fine:#697086;
-  --xe-track:var(--sb-track,#1c1e24);--xe-halo:#0b0c0f;--xe-pillbg:#121317;--xe-pillsh:0 2px 8px rgba(0,0,0,.55);
+  --xe-track:var(--sb-track,#1c1e24);
   --xe-sun:#ffb547;--xe-ray:#ffd479;--xe-moon:#d6dcff;
   --xe-big:#fff;--xe-big-a:.34;--xe-big-sh:0 2px 24px rgba(0,0,0,.55);
 }
 html[data-tone="light"]{
   --xe-base:color-mix(in srgb,var(--fg) 38%,transparent);--xe-dot:var(--muted);--xe-rec:color-mix(in srgb,var(--fg) 22%,transparent);--xe-fine:color-mix(in srgb,var(--fg) 45%,transparent);
-  --xe-track:var(--sb-track,color-mix(in srgb,var(--fg) 13%,transparent));--xe-halo:var(--page);--xe-pillbg:var(--page);--xe-pillsh:0 1px 4px color-mix(in srgb,var(--fg) 28%,transparent);
+  --xe-track:var(--sb-track,color-mix(in srgb,var(--fg) 13%,transparent));
   --xe-sun:#f29a0e;--xe-ray:#c97a00;--xe-moon:#5d6ab0;
   --xe-big:var(--fg);--xe-big-a:.3;--xe-big-sh:none;
 }
@@ -254,7 +254,7 @@ html[data-motion="reduced"] .xs-track{animation:none}
 .xsw>.xsw-n{grid-area:1/1}
 
 /* ── clock (#clock) + session progress bar ── */
-#clock{display:flex;flex-direction:column;align-items:flex-start;gap:var(--space-1);min-width:0}
+#clock{display:flex;align-items:center;gap:var(--space-5);min-width:0}
 #clock[hidden]{display:none}
 /* the clock is a key without a surface (controls.md §5-1): 1px down + darker; refreshing = a ring right of the digits (no layout).
    Its plate keeps the 8px corner in every theme (the clock looks the same everywhere, §3-26) */
@@ -297,27 +297,24 @@ html[data-motion="reduced"] .xs-track{animation:none}
 .xc-btn{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;touch-action:manipulation}
 /* the world clock is open: the trigger's open state (a step stronger fill) */
 .xc-btn[data-world]{background:var(--fill-2)}
-/* countdown in the seconds slot (08:50 → open, 15:20 → close): a session cue in --live (design.md §2 — today the template's --live is
-   still amber; extras only names the token). Desktop: the slot keeps its width (the tabs beside the clock never move, the header never
-   wraps) and the countdown grows to the left, under the minute digits; phones show the slot only while it counts down */
 .xc-sec{white-space:nowrap}
-.xc-sec.xc-cd{color:var(--live,var(--acc));font-weight:650}
-@media (min-width:761px){
-  .xc-digits + .xc-sec.xc-cd{display:flex;justify-content:flex-end;width:calc(var(--fs-sm) * 1.4);font-size:var(--fs-xs);margin-bottom:0}   /* the seconds slot's own width: the tabs never move */
-  .xc-digits{transition:transform var(--sp-open-dur) var(--sp-open)}
-  .xc-cdon .xc-digits{transform:translateY(-3px)}          /* room for the countdown under the minutes; transform: no layout */
-}
-@media (min-width:761px) and (max-width:900px){.xc-cdon .xc-digits{transform:translateY(-4px)}}
-.xc-dcol{display:flex;flex-direction:column;align-items:flex-start;gap:var(--space-1)}
-.xc-dcol .xc-sec{align-self:flex-start;margin:0;min-width:0}
-.xc-dcol .xc-sec:not(.xc-cd){display:none}
-/* 마감 동시호가 (design.md §10 ③ "한 번 빛남 → 테두리만"): a steady 1.5px --live outline the whole time; as it starts (기본 · 화려하게)
-   the outline is 2px with a --fill-2 plate for a dwell (`open` / `fade`) and settles back with `close`. No glow. Absolute: no layout */
-.xc-glo{position:absolute;inset:0;border-radius:inherit;pointer-events:none;box-shadow:0 0 0 0 transparent;background-color:transparent;transition:box-shadow var(--sp-close-dur) var(--sp-close),background-color var(--sp-close-dur) var(--sp-close)}
-.xc-btn.xc-auc .xc-glo{box-shadow:0 0 0 1.5px var(--live,var(--acc))}
-.xc-btn.xc-auc .xc-glo.run{box-shadow:0 0 0 2px var(--live,var(--acc));background-color:var(--fill-2);transition:box-shadow var(--sp-open-dur) var(--sp-open),background-color var(--sp-fade-dur) var(--sp-fade)}
+.xc-dcol .xc-sec{display:none}
+.sb-status{display:grid;gap:var(--space-1);padding:var(--space-2) var(--space-3);border-radius:var(--r-key);inline-size:calc(12 * var(--fs-xs));min-height:var(--h-key);text-align:left;line-height:var(--lh-ui);font-variant-numeric:tabular-nums}
+.sb-status-name{color:var(--fg);font-size:var(--fs-sm)}
+.sb-status-name::after{content:"▾";margin-left:var(--space-1);color:var(--muted);font-size:var(--fs-xs)}
+.sb-status-detail{color:var(--fg2);font-size:var(--fs-xs)}
+.sb-status[aria-expanded="true"]{background:var(--fill-2)}
+.sb-status[data-phase="auction"] .sb-status-name{color:var(--live)}
+@media (hover:hover) and (pointer:fine){.sb-status:hover{background:var(--fill-1)}}
 @media (max-width:760px){
-  .xc-sec.xc-cd{display:block;align-self:center;margin:0 0 0 var(--space-1);font-size:var(--fs-md)}
+  #clock{gap:var(--space-2);height:var(--h-row)}
+  .sb-status,.xc-btn{min-height:var(--h-row)}
+  .sb-status{gap:0;inline-size:auto}
+  .sb-status-name,.sb-status-detail{white-space:nowrap}
+}
+@media (max-width:380px){
+  #clock .xa{width:32px;height:32px}
+  #clock .xc-face{gap:var(--space-2)}
 }
 
 /* world clock: a popover in the template's popover shape (.wgpop, corner --tip-r + 2); phones: a floating card sheet */
@@ -359,39 +356,45 @@ html[data-motion="reduced"] .xs-track{animation:none}
 .rp-big-d{margin-top:var(--space-2);font:600 clamp(var(--fs-xs),1.2vw,var(--fs-lg))/1 var(--sans,inherit);opacity:.9}
 @media (max-width:760px){.rp-big-t{font-size:clamp(44px,17vw,72px)}}
 
-/* ── session bar: a thick underline along the bottom edge of the header (#session-bar) ──
-   --sbh (bar thickness) · --sbb · --sbgap are the header's geometry: header.top's bottom padding = 6 + 2 + 7, and the map's top depends
-   on it (207 at 1280+), so the 7px gap under the tabs (§3-12b "6px 안팎") stays as it is; phones place the bar in JS (sbPlace) */
+/* ── session bar: time scale under the clock, with a separate fixed status button ── */
 header.top{position:relative}
-html.has-clock{--sbh:6px;--sbb:var(--space-1);--sbgap:7px;--ico:22px;--sb-mt:0px}
+html.has-clock{--sbh:6px;--sbb:var(--space-1);--sbgap:7px;--sb-mt:0px}
 html.has-clock.sb-mid{--sbb:0px}
-/* tabs on the header's own bottom row (desktop): the bar hangs under the tab row with a clear gap */
 html.has-clock:not(.sb-mid) header.top{padding-bottom:calc(var(--sbh) + var(--sbb) + var(--sbgap))}
-/* tabs wrapped under the clock row (phones, narrow tablets): the bar sits between the two rows (extras.js sets --sb-top and --sb-mt) */
 html.sb-mid .tabs{margin-top:var(--sb-mt)}
 html.sb-mid #session-bar{top:var(--sb-top);bottom:auto}
 #session-bar{position:absolute;left:0;right:0;bottom:0;z-index:5;height:0;pointer-events:none}
 #session-bar[hidden]{display:none}
-.sb{position:absolute;left:var(--space-5);right:var(--space-5);bottom:var(--sbb,2px);height:calc(var(--sbh) + var(--space-2));pointer-events:auto;outline:none;cursor:default}
-html.sb-mid .sb{height:calc(var(--sbh) + var(--space-1))}
-.sb:focus-visible .sb-track{outline:var(--focus-w) solid var(--focus,var(--amber));outline-offset:var(--focus-off)}
-/* one flat colour per time band (design.md §10 ③): what is past at full hue, what is to come at --sb-rest — no gradient */
-.sb-track{position:absolute;left:0;right:0;bottom:0;height:var(--sbh);border-radius:var(--r-pill);overflow:hidden;background:var(--xe-track)}
+.sb{position:absolute;left:var(--edge);right:var(--edge);bottom:var(--sbb);height:var(--sbh)}
+.sb-track{position:absolute;inset:0;border-radius:var(--r-pill);overflow:hidden;background:var(--xe-track)}
 .sb-segs,.sb-fill{position:absolute;inset:0}
 .sb-segs i,.sb-fill i{position:absolute;top:0;bottom:0;display:block}
 .sb-segs i.lo,.sb-fill i.lo{top:30%}
-.sb-hol .sb-fill{opacity:0}
-.sb-svg{display:block;overflow:visible}
-/* 화려하게: the full sun's rays turn slowly (§3-12, the user's pick); no glow, no pulse */
-.sb-fancy .sb-sun .sb-rays{transform-origin:10px 10px;animation:sbSpin 28s linear infinite}
-@keyframes sbSpin{to{transform:rotate(360deg)}}
-/* the bar's note: a tooltip (design.md §7) — it only fades, `fade` in where it is, `close` out 130ms after the pointer leaves; no layout */
-.sb-tip{position:absolute;bottom:calc(var(--sbh) + var(--space-7));padding:var(--space-3) var(--space-4);border-radius:var(--tip-r);border:0;background:var(--tip-bg,#26282f);box-shadow:inset 0 0 0 1px var(--tip-bd,var(--line2)),var(--tip-sh,0 8px 24px rgba(0,0,0,.5));-webkit-backdrop-filter:var(--blur,none);backdrop-filter:var(--blur,none);color:var(--fg);font-size:var(--fs-md);line-height:var(--lh-row);white-space:nowrap;opacity:0;pointer-events:none;transition:opacity var(--sp-close-dur) var(--sp-close)}
-.sb-tip.on{opacity:1;transition:opacity var(--sp-fade-dur) var(--sp-fade)}
-@media (max-width:760px){html.has-clock{--sbh:4px;--sbgap:5px;--ico:20px}.sb{left:var(--space-4);right:var(--space-4)}}
-@media (prefers-reduced-motion:reduce){.sb-fancy .sb-rays{animation:none}}
-html[data-motion="reduced"] .sb-fancy .sb-rays{animation:none}
-html.sb-mid .sb-tip{bottom:auto;top:calc(100% + var(--space-4))}
+.sb-hol :is(.sb-segs,.sb-fill,.sb-marker,.sb-ticks){visibility:hidden}
+.sb-marker{position:absolute;left:clamp(var(--space-4),var(--at,0%),calc(100% - var(--space-4)));top:50%;translate:-50% -50%;display:grid;place-items:center;width:var(--fs-xl);height:var(--fs-xl);background:var(--page);border-radius:var(--r-pill)}
+.sb-marker svg{width:100%;height:100%;display:block}
+.sb-ticks{display:none;color:var(--muted);font-size:var(--fs-xs);font-variant-numeric:tabular-nums}
+.sb-ticks span{position:absolute;top:calc(100% + var(--space-1));left:var(--at);translate:-50% 0;white-space:nowrap}
+.sb-ticks span:last-child{left:auto;right:0;translate:none}
+@media (min-width:1280px){
+  html.has-clock:not(.sb-mid){--sbb:calc(var(--fs-xs) + var(--space-4))}
+  html:not(.sb-mid) .sb-ticks{display:block}
+}
+@media (max-width:760px){html.has-clock{--sbh:4px;--sbgap:5px}}
+dialog.sb-dialog{width:min(380px,calc(100% - 2 * var(--edge)))}
+.sb-current{font-variant-numeric:tabular-nums}
+.sb-schedule{margin:0 0 var(--space-5)}
+.sb-schedule div{display:flex;justify-content:space-between;align-items:center;gap:var(--space-4);padding:var(--space-3) 0;border-bottom:1px solid var(--line);font-size:var(--fs-md)}
+.sb-schedule dd{margin:0;color:var(--fg2);font-variant-numeric:tabular-nums}
+.sb-actions{display:flex;flex-wrap:wrap;gap:var(--space-4)}
+.sb-actions button{min-height:var(--h-row);padding:0 var(--space-4);border-radius:var(--r-key);background:var(--key-bg);box-shadow:var(--key-sh);font-size:var(--fs-md);color:var(--key-fg)}
+@media (max-width:760px){
+  dialog.sb-dialog{inset:auto 0 0;width:100%;margin:0;padding-bottom:calc(var(--space-6) + env(safe-area-inset-bottom));border-radius:var(--sheet-r) var(--sheet-r) 0 0}
+  dialog.xd.sb-dialog[open]{transition:var(--sh-open),overlay var(--sp-open-dur) allow-discrete}
+  dialog.xd.sb-dialog:not([open]){translate:0 104%;transition:var(--sh-close),overlay var(--sp-close-dur) allow-discrete}
+  @starting-style{dialog.xd.sb-dialog[open]{translate:0 104%}}
+  .sb-dialog .xd-h{touch-action:none}
+}
 
 .xc-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 
@@ -413,7 +416,7 @@ dialog.xk-info{width:min(360px,calc(100% - 2 * var(--space-5)))}
 /* 글라스 (④ 리퀴드 글라스, AGENTS §3-38): like the template's tooltip and quick view — the floating glass here writes its secondary words
    one step stronger (--gl-ink2), and the info box's 등락 number sits on the template's number plate (--gl-plate, 2px either side given
    back by the margin: nothing moves). Glass themes only (the tokens exist there only). */
-html[data-theme^="glass"] :is(dialog.xd,.xwc,.sb-tip,.xt-toast,section.rp-player){--fg2:var(--gl-ink2);--muted:var(--gl-ink2);--faint:var(--gl-ink2)}
+html[data-theme^="glass"] :is(dialog.xd,.xwc,.xt-toast,section.rp-player){--fg2:var(--gl-ink2);--muted:var(--gl-ink2);--faint:var(--gl-ink2)}
 html[data-theme^="glass"] .xk-v:is(.up,.dn){width:fit-content;background:var(--gl-plate);border-radius:var(--r-badge);padding:0 var(--space-1);margin-left:calc(-1 * var(--space-1));margin-right:calc(-1 * var(--space-1))}
 /* keys in the picker and the info box (controls.md §5-2, design.md §4 --h-key): raised; 완료 is the one primary key; 1px press */
 .xk-link,.xk-open,.xk-reset,.xk-done{position:relative;display:inline-flex;align-items:center;justify-content:center;min-height:var(--h-key);padding:0 var(--space-6);border-radius:var(--r-key);border:0;background:var(--key-bg);box-shadow:var(--key-sh);color:var(--key-fg);font-size:var(--fs-md);font-weight:600;text-decoration:none;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent;transition:transform var(--c-fast) var(--c-out),box-shadow var(--c-fast) var(--c-out),filter var(--c-fast) var(--c-out),background-color var(--sp-fade-dur) var(--sp-fade),color var(--sp-fade-dur) var(--sp-fade)}
@@ -472,25 +475,7 @@ dialog.xk{width:min(560px,calc(100% - 2 * var(--space-5)));max-height:min(760px,
   .xk-pane{max-height:38svh}
 }
 
-/* §3-24 phase pill riding the session bar: [sun/moon cap][phase icon][label][%]. Its 1px dark ring (§3-12c "어두운 테두리 1~1.5px")
-   keeps it readable on any band colour — a rule, not a glow. The left padding is the 1px the cap sits in from that ring */
-.sb-pill{--ph:20px;position:absolute;left:0;bottom:calc((var(--sbh) - var(--ph)) / 2);height:var(--ph);box-sizing:border-box;transform:translateX(-50%);display:flex;align-items:center;gap:var(--space-2);padding:0 var(--space-4) 0 1px;border-radius:var(--r-pill);background:var(--xe-pillbg);border:1px solid var(--pc,#6b7079);box-shadow:0 0 0 1px var(--xe-halo),var(--xe-pillsh);color:var(--fg,#eef0f3);font-size:var(--fs-xs);font-weight:700;line-height:1;white-space:nowrap;pointer-events:none}
-.sb-cap{display:grid;place-items:center;flex:none;width:calc(var(--ph) - var(--space-2));height:calc(var(--ph) - var(--space-2))}
-.sb-cap svg{width:100%;height:100%;overflow:visible}
-.sb-picon{display:grid;place-items:center;flex:none}
-.sb-pi{display:block;width:12px;height:12px;color:var(--pc);flex:none}
-.sb-pp{font-variant-numeric:tabular-nums;color:var(--pc)}
-.sb-pill[data-mode="short"] .sb-pt{display:none}
-.sb-pill[data-mode="icon"] .sb-pt,.sb-pill[data-mode="icon"] .sb-pp{display:none}
-.sb-pill[data-mode="icon"]{padding-right:calc(var(--space-2) + 1px)}
-.sb-pill:not([data-mode="icon"]) .sb-pt:empty{display:none}
-@media (max-width:760px){.sb-pill{gap:var(--space-1);padding-right:var(--space-3)}}
-/* between the clock row and the tab row: the desktop's 18px pill, so it clears both rows */
-html.sb-mid .sb-pill{--ph:18px}
-@media (min-width:761px){html:not(.sb-mid) .sb-pill{--ph:18px;bottom:calc((var(--sbh) - var(--ph)) / 2 + 2px)}}
-
 html[data-tone="light"] .rp-player .rp-date{color-scheme:light}
-html[data-tone="light"] .sb-pp{color:var(--fg)}
 
 /* ── floating windows: open · close (design.md §5 · §7; the template's "floating windows" tokens — the 일정 sheet's exit technique) ──
    dialogs (티커 항목 · 정보 · 이미지 · 설치 안내): rise 12px with `open` as they fade in with `fade`, leave with `close` while the
@@ -516,6 +501,3 @@ dialog.xd:not([open])::backdrop{opacity:0;transition:opacity var(--sp-close-dur)
 .xwc.xwc-sheet[hidden]{clip-path:none;opacity:1;translate:0 calc(100% + 24px);transition:var(--sh-close)}
 @starting-style{.xwc.xwc-sheet:not([hidden]){translate:0 calc(100% + 24px)}}
 .xwc.xwc-sheet .xwc-hd{touch-action:none}
-/* the phase glyphs: strokes 1.5px on screen whatever their box (design.md §4); the bell swings from its hook */
-.sb-pi *{vector-effect:non-scaling-stroke}
-.sb-bell{transform-origin:6px 2px}

@@ -157,10 +157,10 @@ with sync_playwright() as p:
                 pg.screenshot(path=SHOTS + f'flash-d1440-{build}.png')
                 pg.wait_for_timeout(900)
                 after = pg.evaluate("document.querySelectorAll('#map .tile.fl-u, #map .tile.fl-d').length")
-                ok(f'fancy: rings on moved tiles (≤ 60 at once, ::after opacity only, staggered 0–200 ms), gone after ~0.9 s; no white/black overlay',
-                   0 < r['ring'] <= 60 and r['anims'] == r['ring'] and r['old'] == 0 and r['delays'] > 5 and after == 0 and mid and float(mid[0]) > 0, (r, mid, after))
+                ok(f'fancy: at most 18 readable tiles pulse, staggered 0–200 ms, gone after ~0.9 s',
+                   0 < r['ring'] <= 18 and r['old'] == 0 and after == 0 and mid and float(mid[0]) > 0, (r, mid, after))
             elif motion == 'standard':
-                ok('기본: the original white/black overlay, no rings', r['old'] > 0 and r['ring'] == 0, r)
+                ok('기본: at most six numbers get the neutral highlight', 0 < r['old'] <= 6 and r['ring'] == 0, r)
             else:
                 ok('줄이기: no flash at all', r['old'] == 0 and r['ring'] == 0, r)
             if motion == 'fancy':

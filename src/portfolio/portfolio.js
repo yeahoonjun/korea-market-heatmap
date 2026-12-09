@@ -119,6 +119,7 @@ const S = {
   notes: {},          // code → { text, at }
   colorMode: 'day',   // 'day' (오늘 등락률) | 'total' (총 수익률)
   dlg: null,
+  openFrame: 0,
   opener: null,
   btn: null,
   btnCnt: null,
@@ -369,7 +370,10 @@ function openDlg(opener, editCode) {
   const dlg = buildDlg();
   renderDlg();
   if (!dlg.open) dlg.showModal();
-  requestAnimationFrame(() => requestAnimationFrame(() => { if (dlg.open) dlg.classList.add('on'); }));
+  cancelAnimationFrame(S.openFrame);
+  S.openFrame = requestAnimationFrame(() => {
+    S.openFrame = requestAnimationFrame(() => { if (dlg.open) dlg.classList.add('on'); });
+  });
   if (editCode) fillForm(editCode);
   else { const x = dlg.querySelector('.pf-x'); if (x) x.focus(); }
 }
@@ -377,6 +381,7 @@ function openDlg(opener, editCode) {
 function closeDlg(noFocus) {
   const dlg = S.dlg;
   if (!dlg || !dlg.open) return;
+  cancelAnimationFrame(S.openFrame);
   dlg.classList.remove('on');
   const fin = () => { if (dlg.open && !dlg.classList.contains('on')) { dlg.close(); if (!noFocus && S.opener && S.opener.isConnected) S.opener.focus({ preventScroll: true }); } };
   if (document.documentElement.dataset.motion === 'reduced') fin(); else setTimeout(fin, 260);

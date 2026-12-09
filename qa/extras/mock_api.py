@@ -138,6 +138,13 @@ class H(SimpleHTTPRequestHandler):
             return self.send_json({'m': m, 'part': int(q.get('part', 1) or 1), 'parts': 1, 'asOf': SNAP['asOf'], 'rows': rows})
         if path == '/api/themes':
             return self.send_json({'asOf': SNAP['asOf'], 'themes': []})
+        if path == '/api/calendar':
+            start, end = q.get('from', ''), q.get('to', '')
+            days = {date: info for date, info in {
+                '2026-11-19': {'kind': 'special', 'note': '수능', 'open': '10:00', 'close': '16:30'},
+                '2026-12-25': {'kind': 'closed', 'note': '휴장 · 성탄절'},
+            }.items() if start <= date <= end}
+            return self.send_json({'from': start, 'to': end, 'tz': 'Asia/Seoul', 'days': days, 'events': [], 'sources': {}})
         if path.startswith('/data/') and (WEB / path[6:]).is_file() and '/' not in path[6:]:
             self.path = '/' + path[6:]
             return super().do_GET()

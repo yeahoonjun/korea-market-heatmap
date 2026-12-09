@@ -239,6 +239,7 @@ declare global {
       detailOpen?(): boolean;
       footText?(): string;
       next?(opts?: { now?: number; minStar?: number }): Record<string, any> | null;
+      dayInfo?(date: string): { kind: 'closed' | 'special'; note: string; open?: string; close?: string; tentative?: string } | null;
       ensureUpcoming?(force?: boolean): Promise<void>;
       openEvent?(e: Record<string, any>, opener?: HTMLElement | null): void;
       exDates?(code: string): Array<Record<string, any>>;

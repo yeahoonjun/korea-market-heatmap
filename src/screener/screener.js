@@ -231,6 +231,7 @@ const S = {
   auxLoaded: false,
   pageSize: 60,
   dlg: null,
+  openFrame: 0,
   opener: null,
   btn: null,
   btnCnt: null,
@@ -502,7 +503,10 @@ function openDlg(opener, initCond) {
   runAndRender();
   ensureAux();
   if (!dlg.open) dlg.showModal();
-  requestAnimationFrame(() => requestAnimationFrame(() => { if (dlg.open) dlg.classList.add('on'); }));
+  cancelAnimationFrame(S.openFrame);
+  S.openFrame = requestAnimationFrame(() => {
+    S.openFrame = requestAnimationFrame(() => { if (dlg.open) dlg.classList.add('on'); });
+  });
   const closeBtn = dlg.querySelector('.sc-x');
   if (closeBtn) closeBtn.focus();
 }
@@ -510,6 +514,7 @@ function openDlg(opener, initCond) {
 function closeDlg(noFocus) {
   const dlg = S.dlg;
   if (!dlg || !dlg.open) return;
+  cancelAnimationFrame(S.openFrame);
   dlg.classList.remove('on');
   const finish = () => {
     if (!dlg.open || dlg.classList.contains('on')) return;

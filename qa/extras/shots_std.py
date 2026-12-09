@@ -129,7 +129,7 @@ def run(b):
             done(ctx, pg)
             # ⑤ 마감 동시호가: 15:19:59.6 → the cue starts; one shot 300 ms in (the old glow's peak), one at rest
             ctx, pg, errs = page_at(b, '2026-11-13T15:19:58.9', w, theme)
-            pg.wait_for_function("() => document.querySelector('.xc-btn').classList.contains('xc-auc')", timeout=8000)
+            pg.wait_for_function("() => document.querySelector('.sb-status').dataset.phase === 'auction'", timeout=8000)
             pg.wait_for_timeout(300)
             r = pg.evaluate("(() => { const b = document.querySelector('.xc-btn').getBoundingClientRect(); return [b.left, b.top, b.width, b.height]; })()")
             clip = {'x': max(0, r[0] - 30), 'y': max(0, r[1] - 20), 'width': r[2] + 60, 'height': r[3] + 40}

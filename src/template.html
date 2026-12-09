@@ -342,6 +342,20 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 /* ★관심 and its divider sit outside the scroller (a flex sibling), so they never scroll and need no sticky (2026-11-15 22:35: Samsung
    Internet's older Chromium left the sticky tab half off the header and the fade in the middle of 지표) */
 .tabs-sc{display:flex;gap:var(--space-1);min-width:0}
+#exploreBtn,#toolsBtn{display:none}
+.header-picker{position:fixed;inset:auto;margin:0;width:min(340px,calc(100% - 2 * var(--edge)));max-height:min(70svh,480px);padding:var(--space-4);border:1px solid var(--tip-bd);border-radius:calc(var(--tip-r) + 2px);background:var(--pop-bg);color:var(--fg);box-shadow:var(--tip-sh);overscroll-behavior:contain;font:inherit}
+.header-picker::backdrop{background:transparent}
+.header-picker-head{display:flex;align-items:center;justify-content:space-between;gap:var(--space-4);padding-left:var(--space-4)}
+.header-picker-head h2{margin:0;font-size:var(--fs-xl)}
+.header-picker-head button,.header-picker-list button{min-height:var(--h-row);border-radius:var(--r-key)}
+.header-picker-head button{min-width:var(--h-row);font-size:var(--fs-2xl)}
+.header-picker-list{display:grid;gap:var(--space-1)}
+.header-picker-list button{padding:0 var(--space-4);text-align:left;font-size:var(--fs-md)}
+.header-picker-list button[aria-pressed="true"]{background:var(--acc-soft);color:var(--acc)}
+@media (hover:hover) and (pointer:fine){.header-picker button:hover{background:var(--fill-2)}}
+.header-picker{opacity:1;transition:var(--fl-open),overlay var(--sp-open-dur) allow-discrete}
+.header-picker:not([open]){opacity:0;pointer-events:none;transition:var(--fl-close),overlay var(--sp-close-dur) allow-discrete}
+@starting-style{.header-picker[open]{opacity:0}}
 /* §3-16 today's change under 코스피 · 코스닥 · 전체 · ★관심 (blank → the name alone, centred; every tab keeps one height) */
 .tabs .tp{display:block;font-size:var(--fs-xs);line-height:12px;font-weight:600;font-variant-numeric:tabular-nums;letter-spacing:-.02em}
 .tabs .tp:empty{display:none}
@@ -502,6 +516,20 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
   .morebtn .mbl{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 }
 @media (min-width:1600px){ .tools{gap:var(--space-6)} }
+@media (min-width:1280px) and (max-width:1599px){
+  html #extras-tools.xt{display:none}
+  .tools #toolsBtn:not([hidden]){display:inline-flex;margin-left:auto}
+}
+@media (min-width:1600px) and (max-width:1999px){
+  #extras-tools :is(.pf-l,.sc-l){position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+  .tools .seg[data-key="palette"] .pl{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+  .tools .seg[data-key="palette"] .pal{margin-right:0}
+}
+@media (min-width:761px) and (max-width:1000px){
+  .top{row-gap:var(--space-4)}
+  .top .status{order:2}
+  .top .tabs{order:3;flex-basis:100%}
+}
 @media (min-width:1800px){
   .seg[data-key="palette"] .pl{position:static;width:auto;height:auto;overflow:visible;clip:auto}
   .seg[data-key="palette"] .pal{margin-right:var(--space-3)}
@@ -550,6 +578,11 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 /* a module's chips in the map-header row, before 지도 · 표 (공시 칩, disclosure.md §5-1); empty → no box, no gap */
 .stage-tools{display:flex;align-items:center;gap:var(--space-4);flex:none;min-width:0}
 .stage-tools:empty{display:none}
+.map-context{position:relative;display:flex;align-items:baseline;flex-wrap:wrap;gap:0 var(--space-4);padding:0 var(--space-3) var(--space-2);color:var(--muted);font-size:var(--fs-xs);line-height:var(--lh-ui);font-variant-numeric:tabular-nums}
+.map-context > :empty{display:none}
+.map-context b{color:var(--fg2);font-weight:600}
+.crumbs .c[aria-haspopup="dialog"]{color:var(--fg);font-weight:600}
+.crumbs .c[aria-haspopup="dialog"]::after{content:"▾";margin-left:var(--space-2);color:var(--muted)}
 /* §3-20 today's index line in the map header row: B (≥1024) a small readable chart in the row (or its own row when the row is
    short of room), A (phones, 768) a faint line + area behind the row's text — no added height */
 .stagebar{position:relative}
@@ -677,6 +710,7 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 .sec .hd .t,.ind .hd .t{overflow:hidden;text-overflow:ellipsis;min-width:0}
 .sec .hd .v,.ind .hd .v{font-variant-numeric:tabular-nums;flex:none;font-weight:600}
 .sec .hd .v:empty,.ind .hd .v:empty{display:none}  /* no value: no 6px gap taken from a narrow band's name */
+.hd.can-zoom::after{content:"›";flex:none;color:var(--muted);font-size:var(--fs-sm)}
 @media (hover:hover) and (pointer:fine){ .sec .hd:hover,.ind .hd:hover{color:var(--sec-hov)} }
 @media (hover:hover) and (pointer:fine){ .sec .hd:hover .t,.ind .hd:hover .t{text-decoration:underline;text-underline-offset:2px;text-decoration-color:var(--acc)} }
 .focus-leaf .ind .hd,.focus-leaf .sec .hd{cursor:default}
@@ -795,28 +829,16 @@ html[data-motion="fancy"] .tile .dm.pop{animation:dmIn var(--sp-fade-dur) var(--
 .list .nmcell .nbr{display:none}
 .map.anim .tile{transition:opacity .3s,background-color .6s,filter .2s}
 .tile{transition:filter .2s}
-.tile.flash-up::after,.tile.flash-dn::after{content:"";position:absolute;inset:0;pointer-events:none;animation:flash .9s ease-out}
-/* the tick flash (design.md §10-3, 2+4 — 사용자 2026-11-16 01:43 "2+4로 진행"): ② a faint brightness pulse of the whole tile on ::after
-   (dark tone: up = a light wash, down = a dark wash; light tone: a faint dark wash both ways — a light wash vanishes on pale tiles),
-   under the label (.lab z 1), so small tiles without a number still show "moved"; ④ the direction lives on the number: the % (.pc; not the price — one pill, not two) gets
-   a pill of the page colour with the number in --up-text / --dn-text for --m-flash, then fade back. 기본 fades the wash once (.9 s),
-   화려하게 rises and fades (JS-driven, below). Opacity on ::after only; the pill is one small paint per moved tile (≤ 60 at once). */
-:root{--fl-wu:rgba(255,255,255,.16);--fl-wd:rgba(0,0,0,.2);--fl-chip:color-mix(in srgb,var(--page) 84%,transparent)}
-html[data-tone="light"]{--fl-wu:color-mix(in srgb,var(--shc) 9%,transparent);--fl-wd:color-mix(in srgb,var(--shc) 9%,transparent)}
+/* A tick highlights the changed number without changing its ink. 화려하게 also washes the tile once. */
+:root{--fl-wu:rgba(255,255,255,.12);--fl-wd:rgba(0,0,0,.14);--fl-chip:color-mix(in srgb,currentColor 16%,transparent)}
+html[data-tone="light"]{--fl-wu:color-mix(in srgb,var(--shc) 9%,transparent);--fl-wd:var(--fl-wu)}
 .tile .lab{position:relative;z-index:1}
-.tile:is(.flash-up,.fl-u)::after{background:var(--fl-wu)}
-.tile:is(.flash-dn,.fl-d)::after{background:var(--fl-wd)}
-@keyframes flash{from{opacity:1}to{opacity:0}}
-/* 화려하게 (motion-brief a): the same wash on ::after, only its opacity animates (JS drives it) */
-.tile.fl-u::after,.tile.fl-d::after{content:"";position:absolute;inset:0;pointer-events:none;opacity:0}
+.tile.fl-u::after,.tile.fl-d::after{content:"";position:absolute;inset:0;pointer-events:none;opacity:0;animation:fx-flash var(--m-flash) var(--m-out) var(--dl,0ms)}
+.tile.fl-u::after{background:var(--fl-wu)}
+.tile.fl-d::after{background:var(--fl-wd)}
 .tile .pc{padding:0 3px;margin-inline:-3px;border-radius:var(--r-mark)}
-.tile.flash-up .pc{animation:fl-nu var(--m-flash) var(--m-out)}
-.tile.flash-dn .pc{animation:fl-nd var(--m-flash) var(--m-out)}
-.tile.fl-u .pc{animation:fl-nu var(--m-flash) var(--m-out) var(--dl,0ms)}
-.tile.fl-d .pc{animation:fl-nd var(--m-flash) var(--m-out) var(--dl,0ms)}
-@keyframes fl-nu{0%,18%{background-color:var(--fl-chip);color:var(--up-text);opacity:1}100%{background-color:transparent}}
-@keyframes fl-nd{0%,18%{background-color:var(--fl-chip);color:var(--dn-text);opacity:1}100%{background-color:transparent}}
-.tile.fl-css::after{animation:fx-flash var(--m-flash) var(--m-out) var(--dl,0ms)}
+.tile:is(.flash-up,.flash-dn,.fl-u,.fl-d) .pc{animation:fl-value var(--m-flash) var(--m-out) var(--dl,0ms)}
+@keyframes fl-value{0%,18%{background-color:var(--fl-chip)}100%{background-color:transparent}}
 @keyframes fx-flash{0%{opacity:0}12%{opacity:1}100%{opacity:0}}
 /* 화려하게 (motion-brief c): first entry, once per session — tiles open sector by sector (--dl per node), ≤ 700 ms in all */
 .map.fx-intro .tile{animation:fx-in 220ms var(--m-out) var(--dl,0ms) both}
@@ -839,6 +861,7 @@ main.layout[hidden],#world[hidden]{display:none}
    .ctl children: 크기 · 색 기준 · 종목 수 · 색 범위 · 색상) step aside; 화면 (테마 · 효과 · 시계 · 실시간 갱신 · 티커 …) and 아래 막대
    keep every row (사용자 2026-11-15 19:51 "일정에 표시설정은 왜이래?" — a descendant selector had emptied both sections). */
 .is-cal .ctls > .ctl:not(.more),.is-cal #extras-tools{display:none}
+.is-cal #toolsBtn:not([hidden]){display:none}
 .is-world .ctl[data-ctl="sizeBy"],.is-world .ctl[data-ctl="flowWin"],.is-world .ctl[data-ctl="colorBy"],.is-world .ctl[data-ctl="topN"]{display:none}
 /* 해외 · 지표 · 일정: the 공시 rows only change the map's corners and the 오늘 공시 list, neither of which is on these tabs */
 .is-world .morep .ctl:is([data-set="disc"],[data-set="discKinds"]){display:none}
@@ -917,8 +940,7 @@ table.list{width:100%;border-collapse:collapse;font-size:var(--fs-md)}
 /* 화려하게: the 현재가 / 등락률 cells of a row whose price just moved */
 .list td.fl-u,.list td.fl-d{position:relative}
 .list td.fl-u::after,.list td.fl-d::after{content:"";position:absolute;inset:0;pointer-events:none;opacity:0;animation:fx-flash var(--m-flash) var(--m-out) var(--dl,0ms)}
-.list td.fl-u::after{background:color-mix(in srgb,var(--up-text) 22%,transparent)}
-.list td.fl-d::after{background:color-mix(in srgb,var(--dn-text) 22%,transparent)}
+.list td:is(.fl-u,.fl-d)::after{background:var(--fl-chip)}
 
 /* ── Side ───────────────────────────── */
 .side{display:flex;flex-direction:column;gap:var(--space-5);min-width:0;padding-top:42px}
@@ -1089,16 +1111,14 @@ footer .credit .dc{width:1.15em;height:1.15em;flex:none}
   .status{order:2;margin-left:auto}
   .status .txt{display:none}
   .tabs{order:4;width:100%}
-  .tabs-sc{flex:7 1 auto;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:none}
-  .tabs-sc::-webkit-scrollbar{display:none}
-  /* every selected pill the same capsule (사용자 2026-11-15 19:53: 일정's one-line pill was a 40 × 40 circle touching the 휴장 pill above
-     and the header's bottom edge): 52px wide at least, 2px in from the row's top and bottom (36px tall, the 40px tap area unchanged) */
-  .tabs button{flex:1 0 auto;min-width:52px;padding:var(--space-2) 7px;font-size:var(--fs-lg)}
+  .tabs-sc{flex:1 1 auto;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));overflow:visible}
+  .tabs button{min-width:44px;min-height:var(--h-row);padding:var(--space-2) var(--space-3);font-size:var(--fs-lg)}
   .tabs{--ind-iy:2px}
   .tabs .tn{line-height:15px}
   .tabs .tsep{height:24px}
-  /* the row fades out over its last 20px while tabs are still hidden to the right (.more-r, syncTabFade) — a mask on the scroller itself */
-  .tabs-sc.more-r{-webkit-mask-image:linear-gradient(to right,#000 calc(100% - 20px),transparent);mask-image:linear-gradient(to right,#000 calc(100% - 20px),transparent)}
+  .tabs-sc > :is([data-explore],.tsep){display:none}
+  .tabs #exploreBtn{display:inline-flex}
+  .tabs > .tpin{flex:0 0 auto}
   .tools{padding:0 var(--space-5) var(--space-4);gap:var(--space-4)}
   .search{flex:1 1 0;min-width:0}
   .search kbd{display:none}
@@ -1149,7 +1169,7 @@ footer .credit .dc{width:1.15em;height:1.15em;flex:none}
      glass panel's top edge); PC unchanged */
   .top{padding:var(--space-4) var(--space-5) var(--space-2);gap:var(--space-3) var(--space-5);min-height:var(--h-row)}
   .tabs{padding:0;background:none;box-shadow:none;border-radius:0}
-  .tabs-sc{padding:0 1px var(--space-2) 0;margin-bottom:-4px}   /* 1px at the end: 14px names give fractional tab widths, and the scroll range (whole px) left the last tab < 1px past the edge */
+  .top .tabs button{min-height:var(--h-row)}
   .tabs button:focus-visible{outline-offset:calc(var(--focus-w) * -1)}
   .basis{padding:0}
   .basis button{padding:var(--space-2) var(--space-4)}
@@ -1158,7 +1178,15 @@ footer .credit .dc{width:1.15em;height:1.15em;flex:none}
   .search{flex:1 1 0;min-width:120px}
   .search input{height:var(--h-key);padding-right:var(--space-4)}
   .search svg{top:12px}
-  #extras-tools{flex:none;margin-left:0}
+  html #extras-tools.xt,#extras-tools{display:none}
+  #toolsBtn:not([hidden]){display:inline-flex}
+  .tools .setbtn,.tools #toolsBtn,.tools .search input,.viewseg button{min-height:var(--h-row)}
+  .tools .setbtn,.tools #toolsBtn{padding-inline:var(--space-4)}
+  .header-picker{inset:auto 0 0;margin:0;width:100%;max-width:none;max-height:82svh;padding:var(--space-4) var(--space-5) calc(var(--space-5) + env(safe-area-inset-bottom));border-radius:var(--sheet-r) var(--sheet-r) 0 0;background:var(--sheet-bg);box-shadow:var(--sheet-sh);translate:none;transition:var(--sh-open),overlay var(--sp-open-dur) allow-discrete}
+  .header-picker:not([open]){translate:0 104%;transition:var(--sh-close),overlay var(--sp-close-dur) allow-discrete}
+  @starting-style{.header-picker[open]{opacity:1;translate:0 104%}}
+  .header-picker::backdrop{background:var(--scrim)}
+  .header-picker-head{touch-action:none}
   .stagebar{padding-bottom:var(--space-2);min-height:0;gap:var(--space-4)}
   .crumbs .stat{margin-left:auto;width:auto;order:0}
   .crumbs .stat .capx{display:none}
@@ -1172,6 +1200,7 @@ footer .credit .dc{width:1.15em;height:1.15em;flex:none}
   .status.has-blab .badge .bs{display:inline}
   /* the clock (title spot) needs the room: no second "last update" time while the session is live */
   .has-clock .status.live .tshort{display:none}
+  .has-clock .status:not(.err):not(.has-basis) :is(.tshort,.badge){display:none}
 }
 /* phones: the KRX · NXT · 통합 choice is one chip ("통합 ▾", "통합 · 15:30 기준") that opens a menu — the clock row stays one row in every
    state and clock style (the three buttons and a separate badge wrapped to a second row at 15:30) */
@@ -1180,6 +1209,8 @@ footer .credit .dc{width:1.15em;height:1.15em;flex:none}
   .status.has-basis #basis,.status.has-basis .badge{display:none}
   .status.has-basis .bchip{display:inline-flex}
   .status.has-basis{gap:var(--space-3)}
+  .status .bchip{min-height:var(--h-row)}
+  .status .bchip .bcs{display:none}
 }
 /* 32 px tall, centred in the 40 px row (its tap area reaches the header's top edge: 40 px), so the session bar's sun / moon, which
    rides just below the row, never meets it */
@@ -1239,7 +1270,7 @@ html[data-motion="fancy"] .status.live .dot.beat{animation:pulse 1.2s var(--m-ou
 /* 효과 '줄이기' (KH.motion() 'reduced': the device's reduced-motion setting, or the user's pick) turns transitions and flashes off */
 html[data-motion="reduced"] .map.anim .node,html[data-motion="reduced"] .map.anim .tile{transition:none}
 html[data-motion="reduced"] .status.live .dot{animation:none}
-html[data-motion="reduced"] .tile.flash-up::after,html[data-motion="reduced"] .tile.flash-dn::after{animation:none;opacity:0}
+html[data-motion="reduced"] .tile:is(.fl-u,.fl-d)::after,html[data-motion="reduced"] .tile .pc{animation:none;opacity:revert}
 html[data-motion="reduced"] .tile .pc{animation:none}
 /* ───────────────── living controls (docs/standards/controls.md, V1 입체): shared parts ─────────────────
    KH.ui.seg moves one raised indicator per segment / tab row (rigid: every edge on --sp-lead, ② 단단한 이동); press = 1px down, shorter
@@ -1732,10 +1763,11 @@ html[data-theme="glass-light"]{--sheet-skirt:#f6f7f9}
     <button data-mkt="Q"><span class="tn">코스닥</span><span class="tp" aria-hidden="true"></span></button>
     <button data-mkt="ALL"><span class="tn">전체</span><span class="tp" aria-hidden="true"></span></button>
     <span class="tsep" aria-hidden="true"></span>
-    <button data-mkt="THEME">테마</button>
-    <button data-mkt="WORLD" aria-label="해외 지수">해외</button>
-    <button data-mkt="CMDTY">지표</button>
-    <button data-mkt="CAL" aria-label="증시 일정">일정</button>
+    <button data-mkt="THEME" data-explore>테마</button>
+    <button data-mkt="WORLD" data-explore aria-label="해외 지수">해외</button>
+    <button data-mkt="CMDTY" data-explore>지표</button>
+    <button data-mkt="CAL" data-explore aria-label="증시 일정">일정</button>
+    <button type="button" id="exploreBtn" aria-haspopup="dialog" aria-controls="headerPicker" aria-expanded="false"><span class="tn">탐색 ▾</span></button>
     </div>
     <span class="tsep tsep-pin" aria-hidden="true"></span>
     <button data-mkt="WATCH" class="tpin" aria-label="관심종목"><span class="tn"><span class="st" aria-hidden="true">★</span>관심</span><span class="tp" aria-hidden="true"></span></button>
@@ -1776,6 +1808,7 @@ html[data-theme="glass-light"]{--sheet-skirt:#f6f7f9}
     </div>
   </div>
   <div id="extras-tools"></div>
+  <button type="button" class="setbtn" id="toolsBtn" aria-haspopup="dialog" aria-controls="headerPicker" aria-expanded="false" hidden>도구 ▾</button>
 </div>
 <div class="scrim2" id="scrim2"></div>
 
@@ -1786,6 +1819,7 @@ html[data-theme="glass-light"]{--sheet-skirt:#f6f7f9}
       <span class="stage-tools" id="stage-tools"></span>
       <div class="seg viewseg" data-key="view" role="group" aria-label="보기"><button data-v="map">지도</button><button data-v="table">표</button></div>
     </div>
+    <div class="map-context"><b id="mapBasis"></b><span id="mapEncoding"></span></div>
     <div class="flt-bar" id="fltBar" role="region" aria-label="적용 중인 필터" hidden></div>
     <div class="wgbar" id="wgbar" hidden><div class="wgchips" id="wgchips" role="group" aria-label="관심종목 그룹"></div></div>
     <div class="mapbox"><div class="map" id="map" role="group" aria-label="종목별 등락률 트리맵"></div></div>
@@ -1827,6 +1861,10 @@ html[data-theme="glass-light"]{--sheet-skirt:#f6f7f9}
 
 <div class="wgpop" id="wgpop" role="dialog" hidden></div>
 <div class="bmenu" id="bmenu" hidden><div class="bm-in" role="menu" aria-label="가격 기준"></div></div>
+<dialog class="header-picker" id="headerPicker" aria-labelledby="headerPickerTitle">
+  <div class="header-picker-head"><h2 id="headerPickerTitle"></h2><button type="button" aria-label="닫기">×</button></div>
+  <div class="header-picker-list"></div>
+</dialog>
 <script id="snapshot" type="application/json">__SNAPSHOT__</script>
 <script>
 (() => {
@@ -2074,6 +2112,10 @@ function bezier([x1, y1, x2, y2]) {
 }
 const easeOut = bezier(MT.out);
 const narrowMQ = matchMedia('(max-width: 760px)');
+const EXPLORE_MARKETS = ['THEME', 'WORLD', 'CMDTY', 'CAL'];
+const exploreBtn = document.getElementById('exploreBtn');
+const headerPicker = document.getElementById('headerPicker');
+let headerPickerKind = '', headerPickerOpener = null, sectorPickerOpener = null;
 const collapsedMQ = matchMedia('(max-width: 1279px)');
 const hoverMQ = matchMedia('(hover: hover) and (pointer: fine)');
 const stockApi = () => (window.KHStock && typeof window.KHStock.open === 'function') ? window.KHStock : null;
@@ -2119,7 +2161,7 @@ function uiSegPlace(seg, snap) {
   const st = UI_SEG.get(seg); if (!st) return;
   const ext = segOutside(seg);         // the market row's ★관심: outside the scroller, its own pill (data-pin on the wrapper)
   const bs = [...seg.children].filter(x => x.tagName === 'BUTTON').concat(ext ? [ext] : []);
-  const i = bs.findIndex(b => (b.getAttribute('aria-pressed') === 'true' || b.getAttribute('aria-selected') === 'true') && !b.hidden), b = bs[i];
+  const i = bs.findIndex(b => (b.getAttribute('aria-pressed') === 'true' || b.getAttribute('aria-selected') === 'true') && b.offsetWidth), b = bs[i];
   const host = seg.parentElement;
   if (!b || !b.offsetWidth || !seg.clientWidth) { st.i = i; st.v = ''; delete seg.dataset.ind; if (ext) delete host.dataset.pin; return; }
   const cs = getComputedStyle(seg), inset = parseFloat(cs.getPropertyValue('--ind-in')) || 0, iy = inset + (parseFloat(cs.getPropertyValue('--ind-iy')) || 0);
@@ -4486,7 +4528,7 @@ function themeDesc(t) {
 }
 // fit a tile label into w × hh: one line, two lines, or an ellipsis; then the value line, (big tiles) the price line and (bigger
 // tiles) the market cap line — the cap goes first when room is short, then the price
-const MC_EM = 0.44, MC_H = 0.68;     // the cap line's type (em of the label) and its height with its top margin
+const TILE_TYPE_MIN = 11, MC_EM = 0.44, MC_H = 0.68;     // the cap line's type (em of the label) and its height with its top margin
 function fitLabel(d, w, hh) {
   const W = w - 6;
   // one line
@@ -4496,24 +4538,24 @@ function fitLabel(d, w, hh) {
   const sp = (d.name.length >= 5 || fs < 12) ? d.split(d.name) : null;
   if (sp) {
     const fs2 = Math.min(hh * 0.23, W / Math.max(textUnits(sp[0]), textUnits(sp[1])), 40);
-    if (fs2 > fs * 1.3 && fs2 >= 8.5) { fs = fs2; parts = sp; }
+    if (fs2 > fs * 1.3 && fs2 >= TILE_TYPE_MIN) { fs = fs2; parts = sp; }
   }
-  if (fs < 8.5 && !parts) {
-    const fh = Math.min(hh * 0.32, 11);
-    if (fh >= 9 && W / fh >= 3.2) { fs = fh; ell = true; }   // only truncate when ≥3 characters stay visible
+  if (fs < TILE_TYPE_MIN && !parts) {
+    const fh = Math.min(hh * 0.32, TILE_TYPE_MIN);
+    if (fh >= TILE_TYPE_MIN && W / fh >= 3.2) { fs = fh; ell = true; }   // only truncate when ≥3 characters stay visible
   }
-  if (fs < 8 || w < 18 || hh < 13) return { hidden: true, fs: 0, labH: 0, labW: 0 };
+  if (fs < TILE_TYPE_MIN || w < 18 || hh < 13) return { hidden: true, fs: 0, labH: 0, labW: 0 };
   const nameH = parts ? 2.2 : 1.1;
-  // the value line is 0.74em; keep rendered % text ≥ 8.5px so tiny tiles don't draw unreadable 6px noise
+  // Keep the value line at a readable size and give the name priority.
   const fsPct = Math.min(fs, W / (textUnits(d.sub) * 0.74));
-  const showPct = fsPct * 0.74 >= 8.5 && hh >= fsPct * (nameH + 1.0);
+  const showPct = fsPct * 0.74 >= TILE_TYPE_MIN && hh >= fsPct * (nameH + 1.0);
   if (showPct) fs = fsPct;
   let pcText = d.sub;
   if (fs >= 24 && showPct) { const p2 = d.sub2 || d.sub; if (W >= textUnits(p2) * 0.74 * fs) pcText = p2; }
-  const three = !!d.px && showPct && hh >= fs * (nameH + 1.75) && fs >= 15 && w >= 70 && W >= textUnits(d.px) * 0.52 * fs;
-  // the cap line: "시총 1,110.2조", or just "1,110.2조" when the word does not fit; never below 9 px type
+  const three = !!d.px && showPct && hh >= fs * (nameH + 1.75) && fs * 0.52 >= TILE_TYPE_MIN && w >= 70 && W >= textUnits(d.px) * 0.52 * fs;
+  // the cap line: "시총 1,110.2조", or just "1,110.2조" when the word does not fit; with the same minimum text size
   let mcText = '';
-  if (three && d.mc && fs * MC_EM >= 9 && hh >= fs * (nameH + 1.75 + MC_H) + 4) {
+  if (three && d.mc && fs * MC_EM >= TILE_TYPE_MIN && hh >= fs * (nameH + 1.75 + MC_H) + 4) {
     const full = '시총 ' + d.mc;
     mcText = W >= textUnits(full) * MC_EM * fs ? full : W >= textUnits(d.mc) * MC_EM * fs ? d.mc : '';
   }
@@ -4609,6 +4651,7 @@ function placeNode(el, n, mdl) {
   hd.children[0].textContent = name;
   const v = hd.children[1];
   const room = w - textUnits(name) * (top ? 12 : 10.5) - 12;
+  hd.classList.toggle('can-zoom', n.data.kind !== 'group' && room > 20);
   v.textContent = room > 44 ? grpText(grp, 1) : '';
   v.className = 'v ' + grpCls(grp);
   el.__vtxt = v.textContent || null;
@@ -4689,75 +4732,38 @@ function finishIntro() {
 }
 // (the header indices' count-up on the first entry went with design.md §6-2 P4 — data does not move on the first paint, ux/std-template)
 
-/* tick flashes (2+4): a faint wash + the number's pill in the tick's direction (vs the previous quote, not the day's sign) on ::after, opacity only, ≤ 60 at once
-   (biggest |Δp/p| × area first), each delayed 0–200 ms by a hash of the code so a poll does not blink all at once */
-const FLASH_MAX = 60;
-const PSEUDO_ANIM = typeof KeyframeEffect !== 'undefined' && 'pseudoElement' in KeyframeEffect.prototype;
-const flashing = new Set();
+/* Rank visible changes by relative price move × area. Keep the cap across overlapping batches. */
+const FLASH_BASIC_MAX = 6, FLASH_MAX = 18;
+const flashing = new Map();
 const codeDelay = c => { let x = 0; for (let i = 0; i < c.length; i++) x = (x * 31 + c.charCodeAt(i)) | 0; return Math.abs(x) % 201; };
-// --m-out on each segment, as CSS keyframes would (WAAPI's own easing would bend the whole timeline: the peak at ~20 ms)
-const FLASH_KF = [{ opacity: 0, offset: 0, easing: FLIP_EASE }, { opacity: 1, offset: 0.12, easing: FLIP_EASE }, { opacity: 0, offset: 1 }];
-// all class writes first, then the animations (an ::after animation reads style: interleaving would recalc once per tile)
-function flashTiles(list) {
-  for (const [el, dir, delay] of list) {
-    if (el.__fl) { const o = el.__fl; el.__fl = null; o.cancel(); }
-    el.classList.remove('fl-u', 'fl-d', 'fl-css');
-    el.classList.add(dir > 0 ? 'fl-u' : 'fl-d');
-    el.classList.toggle('fl-sm', Math.min(el.__g[2], el.__g[3]) < 24);
-    el.style.setProperty('--dl', delay + 'ms');   // the number pill (CSS) waits as long as the wash (WAAPI)
-    flashing.add(el);
-  }
-  if (!PSEUDO_ANIM) {
-    // no ::after animations (older engines): the CSS keyframes, started on the next frame
-    for (const [el, , delay] of list) el.style.setProperty('--dl', delay + 'ms');
-    requestAnimationFrame(() => { for (const [el, , delay] of list) { el.classList.add('fl-css'); setTimeout(() => { flashing.delete(el); el.classList.remove('fl-u', 'fl-d', 'fl-sm', 'fl-css'); }, MT.flash + delay + 50); } });
-    return;
-  }
-  for (const [el, , delay] of list) {
-    const a = el.animate(FLASH_KF, { duration: MT.flash, delay, pseudoElement: '::after' });
-    el.__fl = a;
-    const end = () => { if (el.__fl !== a) return; el.__fl = null; flashing.delete(el); el.classList.remove('fl-u', 'fl-d', 'fl-sm'); };
-    a.onfinish = end; a.oncancel = end;
-  }
+function clearFlash(el) {
+  const tick = flashing.get(el);
+  if (!tick) return;
+  clearTimeout(tick.timer);
+  el.classList.remove(tick.cls);
+  el.style.removeProperty('--dl');
+  flashing.delete(el);
 }
 function flashChanged(changed) {
-  if (!changed.length || reduced() || isWorld() || REPLAY || document.hidden) return;
-  if (!fancy()) {
-    // '기본': the original white / black overlay — one style flush for the whole batch (a forced reflow per tile cost ~0.2 ms × the
-    // ~300 tiles a 3 s 실시간 tick can move: ~65 ms of a 93 ms update at 1280 px)
-    if (state.market === 'THEME') return;
-    const els = [];
-    for (const [c, dir] of changed) {
-      const el = nodes.get('T|' + c);
-      if (!el) continue;
-      el.classList.remove('flash-up', 'flash-dn');
-      el.classList.toggle('fl-sm', !!el.__g && Math.min(el.__g[2], el.__g[3]) < 24);
-      els.push([el, dir > 0 ? 'flash-up' : 'flash-dn']);
-    }
-    if (!els.length) return;
-    requestAnimationFrame(() => {
-      for (const [el, k] of els) el.classList.add(k);
-      setTimeout(() => { for (const [el, k] of els) el.classList.remove(k); }, 950);
-    });
-    return;
+  if (!changed.length || reduced() || isWorld() || REPLAY || document.hidden || introOn) return;
+  const vivid = fancy();
+  if (state.view === 'table') { if (vivid) flashRows(changed); return; }
+  const candidates = [];
+  for (const [code, dir, relative] of changed) {
+    const tile = nodes.get('T|' + code);
+    if (!tile?.__g || !tile.__vtxt || tile.classList.contains('mdim') || flashing.has(tile)) continue;
+    const [, , width, height] = tile.__g;
+    candidates.push({ tile, code, dir, weight: (relative || 0) * width * height });
   }
-  if (introOn) return;                 // the first picture never flashes
-  if (state.view === 'table') { flashRows(changed); return; }
-  const cand = [];
-  for (const [c, dir, rel] of changed) {
-    const el = nodes.get('T|' + c);
-    if (!el || !el.__g || el.classList.contains('leaving') || el.__g[2] < 3 || el.__g[3] < 3) continue;
-    cand.push([el, dir, (rel || 0) * el.__g[2] * el.__g[3], c]);
+  candidates.sort((a, b) => b.weight - a.weight);
+  const room = Math.max(0, (vivid ? FLASH_MAX : FLASH_BASIC_MAX) - flashing.size);
+  for (const { tile, code, dir } of candidates.slice(0, room)) {
+    const cls = vivid ? (dir > 0 ? 'fl-u' : 'fl-d') : (dir > 0 ? 'flash-up' : 'flash-dn');
+    const delay = vivid ? codeDelay(code) : 0;
+    tile.style.setProperty('--dl', delay + 'ms');
+    tile.classList.add(cls);
+    flashing.set(tile, { cls, timer: setTimeout(() => clearFlash(tile), MT.flash + delay) });
   }
-  cand.sort((a, b) => b[2] - a[2]);
-  let room = FLASH_MAX - flashing.size;
-  const pick = [];
-  for (const [el, dir, , c] of cand) {
-    if (room <= 0 && !flashing.has(el)) continue;
-    if (!flashing.has(el)) room--;
-    pick.push([el, dir, codeDelay(c)]);
-  }
-  flashTiles(pick);
 }
 // table view: the 현재가 / 등락률 cells of rows on screen (rows are rebuilt on every render, so the CSS animation just starts)
 function flashRows(changed) {
@@ -5513,6 +5519,7 @@ mapEl.addEventListener('click', e => {
     if (node.dataset.g) { watchApi.setActive(node.dataset.g); return; }
     if (node.classList.contains('sec')) zoomTo({ s: node.dataset.s });
     else zoomTo({ s: node.dataset.s, i: node.dataset.i });
+    $('#crumbs .back')?.focus({ preventScroll: true });
     return;
   }
   const t = e.target.closest('.tile');
@@ -5751,12 +5758,23 @@ function showStage() {
 }
 function zoomOut() {
   if (!state.focus) { if (state.market === 'THEME' && state.theme != null) openTheme(null, { focusAfter: true }); return; }
-  zoomTo(state.focus.i ? { s: state.focus.s } : null);
+  const { s, i } = state.focus;
+  zoomTo(i ? { s } : null);
+  const header = nodes.get(i ? 'I|' + s + '|' + i : 'S|' + s);
+  const target = header && header.__hd ? header.firstChild : $('#crumbs [aria-haspopup="dialog"]') || $('#crumbs .back');
+  if (target) target.focus({ preventScroll: true });
 }
 // open one theme's members (id) or the theme overview (null)
 function openTheme(id, { writeHash = true, focusAfter = false } = {}) {
   const from = state.theme, wasWorld = isWorld();
-  if (state.market !== 'THEME') { lastMarket = state.market; state.market = 'THEME'; store.set('market', 'THEME'); }
+  const switched = state.market !== 'THEME';
+  if (switched) {
+    if (introOn) finishIntro();
+    introLeft = false;
+    tweenStop();
+    for (const el of flashing.keys()) clearFlash(el);
+    lastMarket = state.market; state.market = 'THEME'; store.set('market', 'THEME');
+  }
   if (wasWorld) { rebuildColor(); syncWorld(); renderStatus(); requestAnimationFrame(fitMapHeight); }
   state.theme = id == null ? null : +id;
   state.focus = null; state.bucket = null; state.selected = null; state.hoverSector = null;
@@ -5765,7 +5783,7 @@ function openTheme(id, { writeHash = true, focusAfter = false } = {}) {
   need('themes');
   if (writeHash) setHash(state.theme == null ? 'theme' : 'theme-' + state.theme);
   renderHeader(); syncControls();
-  renderAll({ animate: true });
+  renderAll({ animate: !switched });
   syncPollers();
   if (focusAfter) {
     const target = state.theme != null ? $('#crumbs .back') : (from != null ? nodes.get('H|' + from) : null);
@@ -5792,6 +5810,7 @@ function marketStat(list, cap) {
 function renderCrumbs() {
   if (isWorld()) { ixPlace(null); return; }
   const el = $('#crumbs');
+  const returnFocus = sectorPickerOpener === document.activeElement;
   const f = state.focus;
   const kids = [];
   // a separator and the item after it never split across lines
@@ -5820,10 +5839,15 @@ function renderCrumbs() {
   // the root crumb says the tab's name (코스피 · 코스닥 · 전체 · 관심종목); 전체 at its root has none — its two markets speak instead
   const mktTab = ['K', 'Q', 'ALL'].includes(state.market), pairRoot = state.market === 'ALL' && !f;
   const rootName = state.market === 'WATCH' ? '관심종목' : MKT_NAME[state.market];
+  const uni = universe();
   const wg = state.market === 'WATCH' && WG.active !== 'all' ? wgGet(WG.active) : null;
   if (wg) {
     kids.push(h('button', { class: 'c', onclick: () => watchApi.setActive('all'), text: rootName }));
     kids.push(item(h('button', { class: 'c' + (f ? '' : ' cur'), onclick: () => zoomTo(null), text: wg.name })));
+  } else if (state.view === 'map' && !capOrder() && uni.some(s => s.s)) {
+    kids.push(h('button', { class: 'c sector-picker', type: 'button', 'aria-haspopup': 'dialog',
+      'aria-controls': 'headerPicker', 'aria-expanded': String(headerPicker.open && headerPickerKind === 'sector'),
+      'aria-label': rootName + ' 섹터 고르기', onclick: openSectorPicker, text: rootName }));
   } else if (!pairRoot) kids.push(h('button', { class: 'c' + (f ? '' : ' cur'), onclick: () => zoomTo(null), text: rootName }));
   if (f) {
     kids.push(item(h('button', { class: 'c' + (f.i ? '' : ' cur'), onclick: () => zoomTo({ s: f.s }), text: f.s })));
@@ -5833,7 +5857,6 @@ function renderCrumbs() {
     kids.push(h('span', { class: 'hint', text: hint }));
     kids[kids.length - 2].title = hint;     // the hint may give way to the index line (§3-20)
   }
-  const uni = universe();
   const list = uni.filter(inFocus);
   const cap = list.reduce((a, s) => a + s.cap, 0);
   const more = state.market === 'WATCH' && uni.missing ? `  ·  시세 없는 ${uni.missing}종목` : '';
@@ -5847,6 +5870,8 @@ function renderCrumbs() {
   kids.push(ixStat ? ixStat : narrowZoom ? narrowZoom : list.length ? h('span', { class: 'stat' }, `${fmtInt(list.length)}종목`, h('span', { class: 'capx', text: `  ·  시총 ${fmtEok(cap)}` }), '  ·  ', h('b', { class: grpCls(list), text: grpText(list, 2) }), more) : h('span', { class: 'stat', text: `0종목${more}` }));
   ixPlace(kids);
   el.replaceChildren(...kids);
+  sectorPickerOpener = el.querySelector('.sector-picker');
+  if (returnFocus && sectorPickerOpener) sectorPickerOpener.focus({ preventScroll: true });
   ixFit();
 }
 
@@ -6072,6 +6097,10 @@ function renderLegend() {
   const grad = h('span', { class: 'grad', style: `background:linear-gradient(90deg,${P.join(',')})`, 'aria-hidden': 'true' });
   const ticks = [h('span', { class: 'tk', 'data-sw': 'lo', text: `${MINUS}${fmtR(R)}%` }), grad, h('span', { class: 'tk', 'data-sw': 'hi', text: `+${fmtR(R)}%` })];
   const themeOv = state.market === 'THEME' && state.theme == null;
+  const size = themeOv ? '테마 시총' : state.sizeBy === 'cap' ? '시총' : sizeLabel();
+  const color = themeOv && naverThemeDay() ? '테마 등락률' : k === 'flow' ? '시총 대비 순매수' : metricLong();
+  const encoding = $('#mapEncoding'), text = `크기 ${size} · 색 ${color}`;
+  if (encoding.textContent !== text) encoding.textContent = text;
   let missing = 0;
   if (themeOv) missing = themeRows().filter(t => t.v == null).length;
   else if (state.view === 'map' || state.view === 'table') missing = universe().filter(inFocus).filter(s => cval(s) == null).length;
@@ -6675,8 +6704,12 @@ function renderThemeTable() {
 
 /* ───────────────── header bits ───────────────── */
 function renderHeader() {
-  for (const b of document.querySelectorAll('.tabs button')) b.setAttribute('aria-pressed', String(b.dataset.mkt === state.market));
-  keepTabInView();
+  for (const b of document.querySelectorAll('.tabs button[data-mkt]')) b.setAttribute('aria-pressed', String(b.dataset.mkt === state.market));
+  const explored = EXPLORE_MARKETS.includes(state.market);
+  const exploreName = explored ? MKT_NAME[state.market] : '탐색';
+  exploreBtn.firstElementChild.textContent = exploreName + ' ▾';
+  exploreBtn.setAttribute('aria-label', explored ? exploreName + ', 탐색 메뉴' : '탐색');
+  exploreBtn.setAttribute('aria-pressed', String(explored));
   const idx = $('#idx');
   const keys = [['KOSPI', '코스피'], ['KOSDAQ', '코스닥']].filter(([k]) => { const x = DATA.index && DATA.index[k]; return x && isFinite(+x.value); });
   // the same rows as before: the numbers change in place (design.md §6-4 · P9, the way they went — not on the first paint, P4)
@@ -6816,6 +6849,20 @@ function renderStatus() {
   const reg = BASIS.phase === 'regular';
   const blab = MODE === 'live' && liveState.ok && !REPLAY && !isWorld() && !!DATA.stocks.length && (BASIS.show || (!reg && (BASIS.krx !== 'quote' || DATA.afterHours || afterClose())));
   const showBasis = blab && BASIS.show;
+  const mapBasis = $('#mapBasis');
+  let basisText = '';
+  if (REPLAY) basisText = `다시 보기 · ${REPLAY.date ? mdDay(REPLAY.date) + ' ' : ''}${hhmm(REPLAY.t)}`;
+  else if (MODE === 'snapshot' && DATA.k) basisText = `스냅샷 · ${shortDay(DATA.k)} 기준`;
+  else if (DATA.k && DATA.stocks.length) {
+    if (blab) {
+      const label = basisLabel();
+      basisText = /\d\d:\d\d$/.test(label.short) ? label.short + ' 기준' : label.long;
+      mapBasis.title = label.title;
+    } else basisText = `${open ? 'KRX · ' + DATA.k.hhmm : shortDay(DATA.k)} 기준`;
+    if (!liveState.ok) basisText = `${navigator.onLine === false ? '오프라인' : '연결 지연'} · ${basisText}`;
+  }
+  if (!blab) mapBasis.removeAttribute('title');
+  if (mapBasis.textContent !== basisText) mapBasis.textContent = basisText;
   bas.hidden = !showBasis;
   bchip.hidden = !showBasis;
   if (!showBasis && !bmenu.hidden) bmClose(false);
@@ -7084,28 +7131,75 @@ function setGroupBy(v) {
   place();
   wideMQ.addEventListener('change', () => { place(); syncSetSections(); });
 }
-// phones: the tab row scrolls sideways; the active tab stays in view — clear of the row's fading right edge (★관심 is outside it)
-function keepTabInView() {
-  const sc = $('.tabs-sc'), act = sc && sc.querySelector('button[aria-pressed="true"]');
-  syncTabFade();
-  if (!act || sc.scrollWidth <= sc.clientWidth + 1) return;
-  const tr = sc.getBoundingClientRect(), br = act.getBoundingClientRect(), right = tr.right - 20;
-  if (br.left < tr.left + 4) sc.scrollLeft -= tr.left + 28 - br.left;
-  else if (br.right > right - 4) sc.scrollLeft += br.right - right + 28;
-  syncTabFade();
-}
-// .more-r while tabs are still hidden to the right: the scroller's own mask fades its last 20px (§3-4)
-function syncTabFade() {
-  const sc = document.querySelector('.tabs-sc'); if (!sc) return;
-  sc.classList.toggle('more-r', sc.scrollWidth > sc.clientWidth + 1 && sc.scrollLeft < sc.scrollWidth - sc.clientWidth - 1);
-}
-{
-  const sc = document.querySelector('.tabs-sc');
-  if (sc) {
-    sc.addEventListener('scroll', syncTabFade, { passive: true });
-    if ('ResizeObserver' in window) new ResizeObserver(() => syncTabFade()).observe(sc);
+function closeHeaderPicker() {
+  if (!headerPicker.open) return;
+  const opener = headerPickerKind === 'sector' ? sectorPickerOpener : headerPickerOpener;
+  headerPickerKind = '';
+  headerPickerOpener = null;
+  headerPicker.close();
+  if (opener?.isConnected) {
+    opener.setAttribute('aria-expanded', 'false');
+    opener.focus({ preventScroll: true });
   }
 }
+function openHeaderPicker(kind, opener, title, items) {
+  if (!items.length) return;
+  if (headerPicker.open) closeHeaderPicker();
+  headerPickerKind = kind;
+  headerPickerOpener = opener;
+  $('#headerPickerTitle').textContent = title;
+  const list = headerPicker.querySelector('.header-picker-list');
+  list.replaceChildren(...items.map(({ label, selected, disabled, run }) => h('button', {
+    type: 'button', text: label, 'aria-pressed': selected == null ? null : String(selected), disabled: disabled || null,
+    onclick: () => { closeHeaderPicker(); run(); },
+  })));
+  opener.setAttribute('aria-expanded', 'true');
+  headerPicker.showModal();
+  if (!narrowMQ.matches) {
+    const box = opener.getBoundingClientRect(), width = headerPicker.offsetWidth, height = headerPicker.offsetHeight;
+    headerPicker.style.left = Math.max(8, Math.min(box.left, innerWidth - width - 8)) + 'px';
+    headerPicker.style.top = Math.max(8, box.bottom + height < innerHeight - 8 ? box.bottom + 6 : box.top - height - 6) + 'px';
+  } else {
+    headerPicker.style.left = headerPicker.style.top = '';
+  }
+  (list.querySelector('[aria-pressed="true"]') || list.querySelector('button:not(:disabled)'))?.focus({ preventScroll: true });
+}
+function openSectorPicker(e) {
+  const sectors = [...new Set(universe().map(s => s.s).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'ko'));
+  const current = state.focus?.s;
+  const go = s => {
+    zoomTo(s ? { s } : null);
+    (s ? $('#crumbs .back') : sectorPickerOpener)?.focus({ preventScroll: true });
+  };
+  openHeaderPicker('sector', e.currentTarget, '섹터 고르기', [
+    { label: '모든 섹터', selected: !current, run: () => go(null) },
+    ...sectors.map(s => ({ label: s, selected: s === current, run: () => go(s) })),
+  ]);
+}
+exploreBtn.addEventListener('click', () => {
+  openHeaderPicker('explore', exploreBtn, '탐색', EXPLORE_MARKETS.map(m => ({
+    label: { WORLD: '해외 지수', CAL: '증시 일정' }[m] || MKT_NAME[m], selected: state.market === m,
+    run: () => m === 'THEME' ? openTheme(null) : setMarket(m, true),
+  })));
+});
+{
+  const tools = $('#extras-tools'), button = $('#toolsBtn');
+  const available = () => [...tools.querySelectorAll('button')].filter(b => !b.hidden && b.style.display !== 'none');
+  const sync = () => { button.hidden = !available().length; };
+  new MutationObserver(sync).observe(tools, { childList: true, subtree: true, attributes: true, attributeFilter: ['hidden', 'style'] });
+  button.addEventListener('click', () => {
+    openHeaderPicker('tools', button, '도구', available().map(b => ({
+      label: b.getAttribute('aria-label') || b.title || b.textContent.trim(),
+      selected: b.hasAttribute('aria-pressed') ? b.getAttribute('aria-pressed') === 'true' : null,
+      disabled: b.disabled || b.getAttribute('aria-disabled') === 'true', run: () => b.click(),
+    })));
+  });
+}
+headerPicker.querySelector('.header-picker-head button').addEventListener('click', closeHeaderPicker);
+headerPicker.addEventListener('cancel', e => { e.preventDefault(); closeHeaderPicker(); });
+headerPicker.addEventListener('click', e => { if (e.target === headerPicker) closeHeaderPicker(); });
+narrowMQ.addEventListener('change', closeHeaderPicker);
+uiSheetDrag(headerPicker, { zone: '.header-picker-head', on: () => narrowMQ.matches && headerPicker.open, close: closeHeaderPicker });
 /* 해외 / 원자재: window.KHWorld (src/world) draws into <div id="world"> */
 let worldShown = null;     // the kind KHWorld is showing
 // opening …/#world lands on the element with that id, so the browser's fragment scroll would hide the header: undo it once loaded
@@ -7154,6 +7248,10 @@ let lastMarket = ['K', 'Q', 'ALL'].includes(state.market) ? state.market : 'K';
 function setMarket(m, writeHash) {
   if (!MKT_NAME[m] || (m === state.market && (m !== 'THEME' || state.theme == null))) return;
   if (['K', 'Q', 'ALL'].includes(state.market)) lastMarket = state.market;
+  if (introOn) finishIntro();
+  introLeft = false;
+  tweenStop();
+  for (const el of flashing.keys()) clearFlash(el);
   const wasWorld = isWorld();
   state.market = m; store.set('market', m);
   state.theme = null;
@@ -7164,7 +7262,7 @@ function setMarket(m, writeHash) {
   if (wasWorld !== isWorld()) { rebuildColor(); document.dispatchEvent(new CustomEvent('kh:palette')); }
   syncWorld();
   renderHeader(); syncControls(); renderStatus(); renderWG(); setPh();
-  render({ animate: !wasWorld }); renderCrumbs(); renderSide(); renderLegend(); renderFooter();
+  render(); renderCrumbs(); renderSide(); renderLegend(); renderFooter();
   if (wasWorld) requestAnimationFrame(fitMapHeight);
   syncPollers();
 }
@@ -7279,11 +7377,8 @@ function applyMotion(m, persist) {
   if (m === MOTION) { syncMotionSeg(); return; }
   MOTION = m;
   document.documentElement.dataset.motion = m;
-  if (m !== 'fancy') {
-    // whatever 화려하게 started ends in its final state
-    finishIntro(); tweenStop();
-    for (const el of [...flashing]) if (el.__fl) el.__fl.finish();
-  }
+  for (const el of flashing.keys()) clearFlash(el);
+  if (m !== 'fancy') { finishIntro(); tweenStop(); }
   if (m === 'reduced') for (const el of nodes.values()) if (el.__fa) flip(el, null, el.__g);   // 줄이기: moves end where they land
   syncMotionSeg();
   document.dispatchEvent(new CustomEvent('kh:motion', { detail: { motion: m } }));
@@ -8154,7 +8249,7 @@ function feed(raw, src) {
   const changed = setData(raw);
   liveState.ok = true; liveState.last = new Date();
   const fast = src === 'live' && hadBasis === BASIS.key && patchLiveTiles(changed);
-  if (!fast) { lastFullLayout = Date.now(); render({ animate: !REPLAY }); }
+  if (!fast) { lastFullLayout = Date.now(); render(); }
   renderSide(); renderCrumbs(); renderHeader(); renderLegend();
   if (hadBasis !== BASIS.key) renderFooter();
   refreshOpenViews();                      // the open sheet / stock or theme tooltip follow every poll (they froze before)

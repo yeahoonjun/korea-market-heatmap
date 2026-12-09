@@ -741,5 +741,5 @@
   document.addEventListener('kh:watch', () => { if (st.on) refresh(); });
   document.addEventListener('visibilitychange', () => { if (!document.hidden && st.on) { const [a, b] = rangeNow(); ensure(a, b); } });
   window.KHCal = { show, hide, isOn: () => st.on, detailOpen: () => !!(dlg && dlg.open), footText: () => FOOT,
-    next: nextEvent, ensureUpcoming, openEvent: (e, el) => openDetail(e, el), exDates: exDatesOf, formatCountdown };
+    next: nextEvent, dayInfo, ensureUpcoming, openEvent: (e, el) => openDetail(e, el), exDates: exDatesOf, formatCountdown };
 })();

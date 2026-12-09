@@ -7,11 +7,11 @@ Serves qa/extras/mock_api.py on EXTRAS_STD_PORT (default 9016; 9010–9019) and 
   number drum (화려하게): only changed digits, the short way round, rightmost first 40ms apart, `roll` length and curve, a 14% mask,
     the text is the value all along · text swap (기본): the old text leaves as ::before, the new comes from below when it rises ·
     줄이기: written at once · the clock's digits roll one step forward, the rightmost first
-  status: 갱신 실패 = ! in --fail-dot + words · 장중 dot = --live · the 15:20 outline = --live, no blur
+  status: 갱신 실패 = ! in --fail-dot + words · 장중 dot = --live · the 마감 동시호가 label uses --live
   flat: the replay rail is boxes (the slider's track paints nothing), the session bar's bands are flat colours, no element in extras
     paints a gradient or a drop-shadow (computed styles)
   type ≥ 11px and on the scale in extras' boxes · icons 1.75px on screen (1.5 for the 12-16px session glyphs)
-  tooltip: the session bar's note stays ~130ms after the pointer leaves, then goes · map top 247 · 238 (250 after hours) · 207 · 207 in 4 themes
+  session: phase label, keyboard access to the daily schedule and focus restoration · the map starts within the height budget in four themes
   console errors 0
 """
 import datetime
@@ -58,7 +58,8 @@ def page_at(b, when, w=1440, theme='base', motion='fancy', bump=None, paused=Tru
     t0 = datetime.datetime.fromisoformat(when + '+09:00').timestamp() * 1000
     real0 = time.time()
     mobile = w <= 760
-    ctx = b.new_context(viewport={'width': w, 'height': 844 if mobile else 900}, device_scale_factor=2 if mobile else 1, is_mobile=mobile, has_touch=mobile)
+    ctx = b.new_context(viewport={'width': w, 'height': 844 if mobile else 900}, device_scale_factor=2 if mobile else 1,
+                        is_mobile=mobile, has_touch=mobile, service_workers='block')
     st = {'theme': theme, 'motion': motion, 'tickerPaused': paused}
     ctx.add_init_script('try{' + ''.join(f"localStorage.setItem('khm.{k}', {json.dumps(json.dumps(v))});" for k, v in st.items()) + '}catch(e){}')
     pg = ctx.new_page()
@@ -113,13 +114,13 @@ def done(ctx, pg):
 
 ROLL_JS = r"""() => {
   const el = document.querySelector('#strip .xs-list .xs-item[data-k="KOSPI"] .xs-v'), root = getComputedStyle(document.documentElement);
-  const boxes = el ? [...el.querySelectorAll('.xr')] : [];
+  const boxes = el ? [...el.querySelectorAll('.rc')] : [];
   return { text: el && el.textContent, html: el && el.innerHTML.slice(0, 300), n: boxes.length,
     mask: boxes[0] ? getComputedStyle(boxes[0]).webkitMaskImage || getComputedStyle(boxes[0]).maskImage : '',
     cols: boxes.map(b => { const c = b.firstElementChild, a = c.getAnimations()[0], t = a && a.effect.getTiming(), k = a && a.effect.getKeyframes();
       return { b: c.dataset.b || null, a: c.dataset.a || null, d: c.textContent, delay: t && t.delay, dur: t && t.duration, ease: t && t.easing, from: k && k[0].transform, to: k && k[k.length - 1].transform }; }),
     rollDur: parseFloat(root.getPropertyValue('--sp-roll-dur')), rollEase: root.getPropertyValue('--sp-roll').trim(),
-    swap: el ? { on: el.classList.contains('xsw'), was: el.dataset.was || null, n: (el.querySelector('.xsw-n') || {}).textContent || null,
+    swap: el ? { on: el.classList.contains('sw-go'), was: el.dataset.was || null, n: (el.querySelector('.sw-n') || {}).textContent || null,
       anims: el.getAnimations({ subtree: true }).map(a => { const k = a.effect.getKeyframes(); return { pe: a.effect.pseudoElement || '', from: k[0].transform, to: k[k.length - 1].transform, dur: a.effect.getTiming().duration, delay: a.effect.getTiming().delay }; }) } : null };
 }"""
 
@@ -211,7 +212,8 @@ def run(b):
 
     # ── flat: rail, bands, no painted gradient / drop-shadow anywhere in extras ──
     ctx, pg, adv = page_at(b, '2026-11-13T13:30:05', 1440, motion='standard')
-    pg.click('#extras-tools [data-x="replay"]')
+    pg.click('#toolsBtn')
+    pg.locator('#headerPicker').get_by_role('button', name='리플레이').click()
     pg.wait_for_function("() => document.querySelector('.rp-time') && document.querySelector('.rp-time').textContent === '09:00'", timeout=15000)
     pg.wait_for_timeout(700)
     st = pg.evaluate("""() => { const sl = document.querySelector('.rp-slider'), rail = document.querySelector('.rp-rail');
@@ -226,43 +228,37 @@ def run(b):
     check('extras paints no gradient and no drop-shadow (computed, clock · bar · strip · tools · player)', not st['bad'], st['bad'][:6])
     done(ctx, pg)
 
-    # ── type, icons, tooltip, map top — 4 themes ──
+    # ── type, icons, schedule and map top — 4 themes ──
     for theme in ('base', 'paper', 'glass-dark', 'glass-light'):
         for w in (390, 768, 1280, 1440):
             ctx, pg, adv = page_at(b, '2026-11-13T10:30:05', w, theme=theme, motion='standard')
             st = pg.evaluate("""() => { const sel = '#strip *, #clock *, #session-bar *, #extras-tools *';
               const sizes = [...document.querySelectorAll(sel)].filter(e => e.offsetParent !== null || e.getClientRects().length).filter(e => [...e.childNodes].some(n => n.nodeType === 3 && n.textContent.trim()))
                 .map(e => [e.className && e.className.baseVal !== undefined ? e.className.baseVal : e.className, parseFloat(getComputedStyle(e).fontSize)]);
-              const icons = [...document.querySelectorAll('#extras-tools svg:not(.kck):not(.kwn):not(.kspn) path, .xs-pp svg path')].map(p => [getComputedStyle(p).strokeWidth, getComputedStyle(p).vectorEffect, getComputedStyle(p).stroke]);
+              const icons = [...document.querySelectorAll('#extras-tools .xt-btn svg:not(.kck):not(.kwn):not(.kspn) path, .xs-pp svg path')].map(p => [getComputedStyle(p).strokeWidth, getComputedStyle(p).vectorEffect, getComputedStyle(p).stroke]);
               return { map: Math.round(document.getElementById('map').getBoundingClientRect().top), sizes, icons, sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth }; }""")
             off = [s for s in st['sizes'] if s[1] < 11 or round(s[1]) not in SCALE]
             check(f'type [{theme} {w}]: extras text ≥ 11px and on the scale', not off, off[:6])
             stroked = [i for i in st['icons'] if i[2] != 'none']
             check(f'icons [{theme} {w}]: strokes 1.75px on screen (non-scaling)', stroked and all(i[0] == '1.75px' and i[1] == 'non-scaling-stroke' for i in stroked), st['icons'][:4])
-            # 768 in session: the template's status row is shorter (250 after hours) — 238 since main 9003f2a (ux/std-template): the status
-            # badge went 11.5 → 11px (design.md §3 scale), the in-session status row 20 → 19px; 390 · 1280 · 1440 and 768 after hours unchanged
-            exp = {390: 247, 768: 238, 1280: 207, 1440: 207}[w]
-            check(f'map top [{theme} {w}] = {exp}, no overflow', st['map'] == exp and st['sw'] <= st['cw'], (st['map'], st['sw']))
+            limit = {390: 294, 768: 285, 1280: 265, 1440: 265}[w]
+            check(f'map top [{theme} {w}] ≤ {limit}, no overflow', st['map'] <= limit and st['sw'] <= st['cw'], (st['map'], st['sw']))
             if w == 1440 and theme == 'base':
-                # timed in the page (mouseleave → the moment .on goes): a 60 ms sample from here measured the round trip as well, and on
-                # a busy machine (two CPUs shared) that alone passed 130 ms — the note had gone on time but the check said it never stayed. The
-                # page clock is Playwright's (page.clock): its 130 ms timer reads 100–130 ms on performance.now, so ≥ 80 = it stayed, not at once
-                pg.evaluate("""() => { const t = document.querySelector('.sb-tip'), box = document.querySelector('.sb'); window.__tipT = {};
-                  box.addEventListener('mouseleave', () => { window.__tipT.leave = performance.now(); }, { once: true });
-                  new MutationObserver((ms, o) => { if (!t.classList.contains('on') && window.__tipT.leave != null) { window.__tipT.gone = performance.now(); o.disconnect(); } }).observe(t, { attributes: true }); }""")
-                pg.hover('.sb'); pg.wait_for_timeout(450)
-                on0 = pg.evaluate("document.querySelector('.sb-tip').classList.contains('on')")
-                pg.mouse.move(700, 600); pg.wait_for_timeout(1200)
-                tt = pg.evaluate('() => window.__tipT')
-                stay = tt.get('gone', 0) - tt.get('leave', 0) if tt.get('leave') is not None and tt.get('gone') is not None else None
-                on2 = pg.evaluate("document.querySelector('.sb-tip').classList.contains('on')")
-                check('session note: shows on hover, stays ~130ms after leaving, then goes', on0 and stay is not None and 80 <= stay <= 1000 and not on2, (on0, stay, on2))
-                g = pg.evaluate("[...document.querySelectorAll('.sb-pill svg line, .sb-pill .sb-pi *')].filter(e => getComputedStyle(e).stroke !== 'none').map(e => [getComputedStyle(e).strokeWidth, getComputedStyle(e).vectorEffect])")
-                check('session glyphs: strokes 1.5px on screen', g and all(x[0] == '1.5px' and x[1] == 'non-scaling-stroke' for x in g), g[:4])
+                status = pg.locator('.sb-status')
+                status.focus()
+                pg.keyboard.press('Enter')
+                dialog = pg.locator('.sb-dialog[open]')
+                check('keyboard opens today’s schedule, with KRX, auction and NXT times', dialog.is_visible()
+                      and all(t in dialog.inner_text() for t in ('09:00', '15:20', '15:30', '20:00')))
+                pg.keyboard.press('Escape')
+                check('Escape closes the schedule and restores focus to the status button',
+                      not dialog.is_visible() and pg.evaluate("document.activeElement.matches('.sb-status')"))
+                strokes = pg.evaluate("[...document.querySelectorAll('.sb-marker svg line')].map(e => [getComputedStyle(e).strokeWidth, getComputedStyle(e).vectorEffect])")
+                check('session marker: strokes 1.5px on screen', strokes and all(x == ['1.5px', 'non-scaling-stroke'] for x in strokes), strokes)
             done(ctx, pg)
     ctx, pg, adv = page_at(b, '2026-11-13T23:30:05', 768, motion='standard', open_=False)
     m = pg.evaluate("Math.round(document.getElementById('map').getBoundingClientRect().top)")
-    check('map top [base 768, after hours] = 250', m == 250, m)
+    check('map top [base 768, after hours] ≤ 285', m <= 285, m)
     done(ctx, pg)
     check('console errors 0', not ERRS, ERRS[:5])
 

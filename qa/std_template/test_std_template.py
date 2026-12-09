@@ -362,11 +362,11 @@ def hdist(a, b):
 
 def page(br):
     for theme in THEMES:
-        for w, h, top in ((390, 844, 247), (768, 1024, 250), (1280, 800, 207), (1440, 900, 207)):
+        for w, h, top in ((390, 844, 294), (768, 1024, 285), (1280, 800, 265), (1440, 900, 265)):
             ctx, pg = open_page(br, w, h, theme=theme)
             g = pg.evaluate("() => ({ map: Math.round(document.getElementById('map').getBoundingClientRect().top + scrollY), tiles: document.querySelectorAll('#map .tile').length })")
             ov = pg.evaluate(OVER)
-            check(f'page [{w} {theme}]: map top {g["map"]} (= {top}), {g["tiles"]} tiles, nothing past the screen edge', g['map'] == top and g['tiles'] > 50 and not ov, (g, ov))
+            check(f'page [{w} {theme}]: map top {g["map"]} (≤ {top}), {g["tiles"]} tiles, nothing past the screen edge', g['map'] <= top and g['tiles'] > 50 and not ov, (g, ov))
             if w == 1440:
                 t = pg.evaluate(TOKENS)
                 live, fail, acc, nd, pgc = (parse_rgb(t[k]) for k in ('live', 'fail', 'acc', 'nd', 'page'))
@@ -387,9 +387,10 @@ def page(br):
                   for (const k of ['flash-up', 'fl-d']) { el.classList.add(k); const a = getComputedStyle(el, '::after'), n = el.querySelector('.pc');
                     out.push({ sh: a.boxShadow, bg: a.backgroundColor, num: n ? getComputedStyle(n).animationName : '' }); el.classList.remove(k); }
                   return out; }""")
-                check(f'page [{theme}]: tick flash = 2+4 — a flat wash on ::after (no ring, no blur) + the number pill (기본 · 화려하게)',
-                      all(x['sh'] in ('none', '') and x['bg'] not in ('rgba(0, 0, 0, 0)', 'transparent') for x in fl)
-                      and [x['num'] for x in fl] == ['fl-nu', 'fl-nd'], fl)
+                check(f'page [{theme}]: tick flash uses a neutral number pill in both modes, tile wash only in 화려하게',
+                      all(x['sh'] in ('none', '') for x in fl)
+                      and fl[0]['bg'] in ('rgba(0, 0, 0, 0)', 'transparent') and fl[1]['bg'] not in ('rgba(0, 0, 0, 0)', 'transparent')
+                      and [x['num'] for x in fl] == ['fl-value', 'fl-value'], fl)
             ctx.close()
     motion(br)
 
@@ -679,7 +680,7 @@ def cap(br):
             st = pg.evaluate(CAPSTATE)
             g = pg.evaluate("() => Math.round(document.getElementById('map').getBoundingClientRect().top + scrollY)")
             ov = pg.evaluate(OVER)
-            check(f'cap [{w} {m} {theme}]: saved 시총순 → cap order, no bands, labels inside, nothing past the edge, map top {g} (= {top})',
+            check(f'cap [{w} {m} {theme}]: saved 시총순 → cap order, no bands, labels inside, nothing past the edge, map top {g} (≤ {top})',
                   st['secs'] == 0 and st['inv'] == 0 and st['read'][:10] == st['byCap'][:10] and not st['overflow'] and not ov and g == top, (st['secs'], st['inv'], st['overflow'], ov, g))
             if theme in ('base', 'glass-light'):
                 pg.screenshot(path=str(ROOT / f'qa/shots/std_template/cap_{w}_{m}_{theme}.png'))

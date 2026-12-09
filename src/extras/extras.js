@@ -769,7 +769,7 @@ const xChange = (el, from, to, dir) => {
   if (!el || !el.isConnected) return;
   if (UI && typeof UI.roll === 'function' && typeof UI.swap === 'function') {
     if (motion() === 'fancy') { el.textContent = from; UI.roll(el, to, dir); }
-    else if (motion() !== 'reduced') { el.textContent = from; UI.swap(el, to, dir); }
+    else if (motion() !== 'reduced') UI.swap(el, to, from, dir);
     else el.textContent = to;
     return;
   }
@@ -924,6 +924,10 @@ function initStrip() {
 
 /* ═════════════ tools row ═════════════ */
 const toolsEl = document.getElementById('extras-tools');
+function toolAnchor(button) {
+  const menu = document.getElementById('toolsBtn');
+  return button && !button.offsetWidth && menu?.offsetWidth ? menu : button;
+}
 function toolButton(key, label, onClick, extra) {
   return h('button', Object.assign({ type: 'button', class: 'xt-btn', 'data-x': key, title: label, onclick: onClick }, extra || {}), icon(ICON[key]), h('span', { class: 'xt-l', text: label }));
 }
@@ -942,7 +946,8 @@ const iconOnly = b => { const l = b && b.querySelector('.xt-l'); return !l || l.
 // a word from a tool key: a bubble under the key (always for a reason; for a result only when the key shows no label) + aria-live
 function keySay(btn, text, kind, reason) {
   if (!UI) { toast(text); return; }
-  if (btn && btn.isConnected && (reason || iconOnly(btn))) UI.bubble(btn, text, kind); else UI.live(text);
+  const anchor = toolAnchor(btn);
+  if (anchor?.isConnected && (anchor !== btn || reason || iconOnly(btn))) UI.bubble(anchor, text, kind); else UI.live(text);
 }
 
 /* ═════════════ 2. Save as image ═════════════ */
@@ -1716,7 +1721,7 @@ async function saveImage(ev) {
       st = 'done';
       keySay(btn, '지도를 이미지로 저장했어요', 'done');
     } else {
-      showImageDialog(cnv.toDataURL('image/png'), name, cnv.width, cnv.height, btn);      // the preview is the result
+      showImageDialog(cnv.toDataURL('image/png'), name, cnv.width, cnv.height, toolAnchor(btn));      // the preview is the result
     }
   } catch (e) {
     st = 'fail';
@@ -1741,7 +1746,7 @@ function makeDialog(cls, label, opener, kids) {
   document.body.append(dlg);
   if (typeof dlg.showModal === 'function') dlg.showModal(); else dlg.setAttribute('open', '');
   // 티커 항목 on phones is a bottom sheet: its title drags it down (KH.ui.sheetDrag, design.md §8)
-  if (KH.ui && typeof KH.ui.sheetDrag === 'function') KH.ui.sheetDrag(dlg, { zone: '.xd-h', on: () => dlg.open && dlg.classList.contains('xk') && matchMedia('(max-width: 600px)').matches, close: () => dlg.close() });
+  if (KH.ui && typeof KH.ui.sheetDrag === 'function') KH.ui.sheetDrag(dlg, { zone: '.xd-h', on: () => dlg.open && (dlg.classList.contains('xk') && matchMedia('(max-width: 600px)').matches || dlg.classList.contains('sb-dialog') && narrowMQ.matches), close: () => dlg.close() });
   return dlg;
 }
 function showImageDialog(src, name, pw, ph, opener) {
@@ -1814,7 +1819,7 @@ function hideInstall() { if (installBtn) { installBtn.remove(); installBtn = nul
 function iosHint(ev) {
   const share = svg('svg', { viewBox: '0 0 20 20', width: '16', height: '16', 'aria-hidden': 'true', fill: 'none', stroke: 'currentColor', 'stroke-linecap': 'round', 'stroke-linejoin': 'round', class: 'xp-share' },
     svg('path', { d: 'M10 2.8v9.4M6.6 6.1 10 2.8l3.4 3.3M6.5 9H5.2A1.2 1.2 0 0 0 4 10.2v5.6A1.2 1.2 0 0 0 5.2 17h9.6a1.2 1.2 0 0 0 1.2-1.2v-5.6A1.2 1.2 0 0 0 14.8 9h-1.3', 'stroke-width': STROKE, 'vector-effect': 'non-scaling-stroke' }));
-  makeDialog('xp', '홈 화면에 추가', ev && ev.currentTarget, [
+  makeDialog('xp', '홈 화면에 추가', toolAnchor(ev?.currentTarget), [
     h('h2', { class: 'xd-h', text: '홈 화면에 추가' }),
     h('ol', { class: 'xp-steps' },
       h('li', {}, 'Safari 아래쪽(아이패드는 위쪽) ', h('b', {}, '공유 ', share), ' 버튼을 눌러요.'),
@@ -2045,7 +2050,7 @@ function showFrame(i, how) {
   // day writes it at once (digits that never settle say nothing)
   const was = ui.time.textContent;
   if ((how === 'step' || (how === 'play' && R.delay >= 400)) && isFinite(prevMin) && prevMin !== R.curMin) xChange(ui.time, was, R.frameT, R.curMin > prevMin ? 1 : -1);
-  else xRoll(ui.time, '', R.frameT, 0);
+  else xChange(ui.time, '', R.frameT, 0);
   bigUpdate();
   ui.slider.value = sl;
   ui.slider.setAttribute('aria-valuetext', `${dayLabel(day.date)} ${R.frameT}`);
@@ -2231,7 +2236,7 @@ function closeReplay() {
   if (R.big) R.big.classList.remove('on');
   document.documentElement.classList.remove('rp-open');
   rpSetH();
-  if (R.btn) { R.btn.setAttribute('aria-expanded', 'false'); R.btn.focus(); }
+  if (R.btn) { R.btn.setAttribute('aria-expanded', 'false'); toolAnchor(R.btn)?.focus(); }
 }
 let spaceTaken = false;
 function rpKeys(e) {
@@ -2253,6 +2258,7 @@ function rpKeys(e) {
 
 /* ═════════════ 5. Clock + session progress (#clock, §3-6) ═════════════ */
 const clockEl = document.getElementById('clock');
+const CLOCK_ROLL_GAP = 40;
 const getSet = (k, d) => {
   try { if (has('getSetting')) { const v = KH.getSetting(k); if (v != null) return v; } } catch (e) { /* storage fallback */ }
   try { const v = localStorage.getItem('khm.set.' + k); if (v != null) return v === 'true' ? true : v === 'false' ? false : v; } catch (e) { /* default */ }
@@ -2309,42 +2315,21 @@ const PH_TOK = { pre: '--sb-dawn', am: '--sb-am', pm: '--sb-pm', auc: '--sb-clos
 const PH = Object.assign({}, PH_FIX);
 function phRead() { for (const k in PH_TOK) PH[k] = tok(PH_TOK[k], PH_FIX[k]); }
 phRead();
-const PHN = { pre: '장 시작 전', am: '오전장', pm: '오후장', auc: '마감 동시호가', nxt: 'NXT 애프터마켓', night: '밤·휴장' };
 const ck = { on: false, style: 'digital', cells: [], timer: 0, raf: 0, busy: false, shown: '', lastMin: -1, key: '' };
 
-function ckSession() {
-  const s = strip.session;
-  const a = s ? hm2m(s.start) : 9 * 60, b = s ? hm2m(s.end) : 15 * 60 + 30;
-  return b > a ? { start: a, end: b } : { start: 9 * 60, end: 15 * 60 + 30 };
-}
-// phase from the KST clock. Holiday: weekend, or a weekday whose quotes carry no record from today once the session is under way
-function ckPhase(n) {
-  const { start, end } = ckSession();
-  const mid = Math.min(start + 180, Math.round((start + end) / 2)), auc = end - 10, nxtEnd = 20 * 60;
-  const t = n.min + n.s / 60;
-  let hol = n.dow === 0 || n.dow === 6;
-  if (!hol && LIVE && t >= start + 10) {
-    try {
-      let ms = null;
-      if (has('marketStatus')) ms = KH.marketStatus();
-      if (ms && typeof ms === 'object') { const v = Object.values(ms); hol = t < end && v.length > 0 && v.every(x => x === 'CLOSE'); }
-      else if (has('asOf')) { const a = KH.asOf(); const d = a ? new Date(a) : null; if (d && !isNaN(d) && kstYmd(d) < n.date) hol = true; }
-    } catch (e) { /* unknown: not a holiday */ }
+function ckSession(n) {
+  const day = window.KHCal?.dayInfo?.(n.date);
+  const session = strip.session;
+  const announced = day?.kind === 'special' && !day.tentative && day.open && day.close;
+  const a = announced ? hm2m(day.open.replace(':', '')) : session ? hm2m(session.start) : 9 * 60;
+  const b = announced ? hm2m(day.close.replace(':', '')) : session ? hm2m(session.end) : 15 * 60 + 30;
+  const start = b > a ? a : 9 * 60, end = b > a ? b : 15 * 60 + 30;
+  let holiday = n.dow === 0 || n.dow === 6 || day?.kind === 'closed' && !day.tentative;
+  if (!holiday && LIVE && n.min >= start + 10 && n.min < end && has('marketStatus')) {
+    const statuses = Object.values(KH.marketStatus() || {});
+    holiday = statuses.length > 0 && statuses.every(s => s === 'CLOSE');
   }
-  const seg = { start, mid, auc, end };
-  if (hol) return { key: 'night', text: '휴장', fill: 0, mode: 'solid', seg };
-  if (t < 8 * 60) return { key: 'night', text: '장 시작 전', fill: 0, mode: 'solid', seg };
-  if (t < start) {
-    const left = Math.ceil(start - t);
-    return { key: 'pre', text: t >= start - 30 ? `장 시작 전 · ${left}분 남음` : '장 시작 전', fill: (t - 8 * 60) / (start - 8 * 60), mode: 'solid', seg };
-  }
-  if (t < end) {
-    const f = (t - start) / (end - start);
-    const key = t >= auc ? 'auc' : t >= mid ? 'pm' : 'am';
-    return { key, text: t >= auc ? '마감 동시호가' : `정규장 ${Math.min(99, Math.floor(f * 100))}%`, fill: f, mode: 'reg', seg, pct: Math.floor(f * 100) };
-  }
-  if (t < nxtEnd) return { key: 'nxt', text: '장 마감 · NXT 20:00까지', fill: (t - end) / (nxtEnd - end), mode: 'solid', seg };
-  return { key: 'night', text: '장 마감', fill: 0, mode: 'solid', seg };
+  return { start, end, auc: end - 10, mid: Math.min(start + 180, Math.round((start + end) / 2)), holiday };
 }
 
 /* clean digital digit: a plain tabular numeral; 화려하게 turns its drum one step forward when it changes (the clock only counts up — the
@@ -2390,7 +2375,7 @@ function cellsTo(t) {
   let k = 0;
   for (let i = ck.cells.length - 1; i >= 0; i--) {
     const c = ck.cells[i];
-    if (c.want !== t[i]) { cellSet(c, t[i], false, c.busy ? 0 : k * ROLL_GAP); k++; }
+    if (c.want !== t[i]) { cellSet(c, t[i], false, c.busy ? 0 : k * CLOCK_ROLL_GAP); k++; }
   }
 }
 
@@ -2438,10 +2423,10 @@ function ckAnalogSet(n, sweep) {
    (3:30, or 4:30 on a 1630 day, from /api/market session). The session bar's hues: 오전 sky, 오후 amber, 마감 동시호가 deep orange
    (never red / green); the part already past is strong, what is left faint. Weekends and holidays: one grey faint arc (the window
    is shown, nothing in it is coming). Redrawn only when the minute, the session or the holiday state changes. */
-function ckArc(n, ph) {
+function ckArc(n, session) {
   const g = ck.analog && ck.analog._arc; if (!g) return;
-  const { start, mid, auc, end } = ph.seg, hol = ph.text === '휴장', t = n.min;
-  const sig = [start, mid, auc, end, hol ? 'h' : t].join();
+  const { start, mid, auc, end, holiday } = session, t = n.min;
+  const sig = [start, mid, auc, end, holiday ? 'h' : t].join();
   if (g._sig === sig) return;
   g._sig = sig;
   const P = th => { const a = th * Math.PI / 180; return `${(50 + XA_ARC_R * Math.sin(a)).toFixed(2)} ${(50 - XA_ARC_R * Math.cos(a)).toFixed(2)}`; };
@@ -2452,23 +2437,11 @@ function ckArc(n, ph) {
     return svg('path', { class: cls, d: `M${P(t0)}A${XA_ARC_R} ${XA_ARC_R} 0 ${t1 - t0 > 180 ? 1 : 0} 1 ${P(t1)}`, stroke: color, 'stroke-opacity': op });
   };
   const out = [];
-  if (hol) out.push(path(start, end, '#8d929c', 0.55, 'xa-a-hol'));
+  if (holiday) out.push(path(start, end, '#8d929c', 0.55, 'xa-a-hol'));
   else for (const [a, b, c] of [[start, mid, PH_FIX.am], [mid, auc, PH_FIX.pm], [auc, end, PH_FIX.auc]]) {
     out.push(path(a, Math.min(b, Math.max(a, t)), c, 1, 'xa-a-past'), path(Math.max(a, Math.min(b, t)), b, c, 0.32, 'xa-a-left'));
   }
   g.replaceChildren(...out.filter(Boolean));
-}
-/* 사용자 2026-11-13 20:19: the last ten minutes before the open (08:50 → 09:00) and before the close (15:20 → close) count down in the
-   seconds slot, "−09:42" — from the corrected clock (kstNow, §3-17). Not on weekends / holidays. → {kind, secs, text, min} | null */
-function ckCountdown(n, ph) {
-  if (ph.text === '휴장' || n.dow === 0 || n.dow === 6) return null;
-  const { start, end } = ph.seg, now = n.min * 60 + n.s;
-  let kind = null, target = 0;
-  if (now >= (start - 10) * 60 && now < start * 60) { kind = 'open'; target = start * 60; }
-  else if (now >= (end - 10) * 60 && now < end * 60) { kind = 'close'; target = end * 60; }
-  if (!kind) return null;
-  const secs = target - now;
-  return { kind, secs, min: Math.ceil(secs / 60), text: `${MINUS}${two(Math.floor(secs / 60))}:${two(secs % 60)}` };
 }
 function ckSweep() {
   cancelAnimationFrame(ck.raf);
@@ -2507,70 +2480,48 @@ function ckBuild() {
   // while the refresh runs: a 14px ring just right of the digits (absolute: the clock keeps its size); the result is a bubble
   const ring = uiIcon('spin');
   if (ring) ring.classList.add('xc-ring');
-  // 마감 동시호가: a thin amber outline (steady) and, as it starts, one glow (xc-glo, absolute: no layout)
-  ck.glo = h('span', { class: 'xc-glo', 'aria-hidden': 'true' });
-  // its press refreshes, so no aria-haspopup / aria-expanded: the world clock is its context menu (described in #ck-desc, Shift+F10)
-  ck.btn = h('button', { type: 'button', class: 'xc-btn', 'aria-keyshortcuts': 'Shift+F10', onclick: ckTap }, face, ck.glo, ring);
+  // The clock still refreshes. Its context action opens the world clock.
+  ck.btn = h('button', { type: 'button', class: 'xc-btn', 'aria-keyshortcuts': 'Shift+F10', onclick: ckTap }, face, ring);
   ckPressHooks(ck.btn);
   ck.desc = h('span', { id: 'ck-desc', class: 'xc-sr' });
-  ck.wasAuc = undefined;
-  clockEl.replaceChildren(ck.btn, ck.desc);
+  if (!sb.status) {
+    sb.statusName = h('b', { class: 'sb-status-name' });
+    sb.statusDetail = h('span', { class: 'sb-status-detail' });
+    sb.status = h('button', { type: 'button', class: 'sb-status', 'aria-haspopup': 'dialog', 'aria-expanded': 'false',
+      onclick: sbOpen }, sb.statusName, sb.statusDetail);
+  }
+  clockEl.replaceChildren(ck.btn, sb.status, ck.desc);
 }
 
-function ckRender(instant) {
+function ckRender() {
   if (!ck.on || !clockEl) return;
   if (tsync.pend != null) { tsync.off = tsync.pend; tsync.pend = null; }
   const n = kstNow(), lvl = motion();
   const t = two(n.h) + two(n.m);
-  const ph = ckPhase(n), cd = ckCountdown(n, ph);
-  ck.cdNow = cd;
+  const session = ckSession(n);
   if (ck.cells.length) cellsTo(t);
-  // the seconds slot: the seconds (none under 줄이기, which ticks once a minute), or the countdown — plain text at every effect
-  // level, like the seconds it replaces (a roll every second would be motion that never stops beside the map); never announced:
-  // the label below says it once a minute
-  ck.btn.classList.toggle('xc-cdon', !!cd);
   if (ck.sec) {
-    ck.sec.classList.toggle('xc-cd', !!cd);
-    if (cd) ck.sec.dataset.kind = cd.kind; else delete ck.sec.dataset.kind;
-    const txt = cd ? cd.text : ck.cells.length && lvl !== 'reduced' ? two(n.s) : '';
+    const txt = ck.cells.length && lvl !== 'reduced' ? two(n.s) : '';
     if (ck.sec.textContent !== txt) ck.sec.textContent = txt;
   }
-  if (ck.analog) { ckAnalogSet(n); ckArc(n, ph); }
+  if (ck.analog) { ckAnalogSet(n); ckArc(n, session); }
   if (ck.dig) ck.dig.textContent = `${two(n.h)}:${two(n.m)}`;
-  ckAuction(n, ph, lvl);
-  const cdTxt = cd ? `${cd.kind === 'open' ? '개장' : '장 마감'}까지 ${cd.min}분` : '';
-  if (ck.lastMin !== n.min || ck.lastTxt !== ph.text || ck.lastRev !== tsync.rev || ck.lastCd !== cdTxt) {
-    ck.lastMin = n.min; ck.lastTxt = ph.text; ck.lastRev = tsync.rev; ck.lastCd = cdTxt;
-    ck.btn.setAttribute('aria-label', `판세 · 지금 ${two(n.h)}:${two(n.m)}${cdTxt ? ' · ' + cdTxt : ''} · 눌러서 새로고침`);
+  if (ck.lastMin !== n.min || ck.lastRev !== tsync.rev) {
+    ck.lastMin = n.min; ck.lastRev = tsync.rev;
+    ck.btn.setAttribute('aria-label', `판세 · 한국 시각 ${two(n.h)}:${two(n.m)} · 시세 새로고침`);
     const tl = timeLine();
-    ck.btn.title = `${cdTxt || ph.text} · 눌러서 새로고침\n길게 누르거나 오른쪽 클릭하면 세계 시각 (Shift+F10)${tl ? '\n' + tl : ''}`;
+    ck.btn.title = `시세 새로고침 · 세계 시각은 길게 누르거나 Shift+F10${tl ? '\n' + tl : ''}`;
     ck.desc.textContent = `${tl ? tl + '. ' : ''}길게 누르거나 Shift+F10을 누르면 세계 시각을 보여 줘요.`;
     ck.btn.setAttribute('aria-describedby', 'ck-desc');
   }
   if (wc.open) wcRender();
-  sbRender(n, ph, lvl);
-  if (ck.aucJust) { ck.aucJust = false; if (lvl === 'fancy') sbNudge('.sb-bell', 'rotate(14deg)'); }       // the bell rings once
-}
-/* 마감 동시호가 (end − 10 → end): a steady 1.5px --live outline the whole time; as it starts (seen within its first minute) the outline
-   is 2px over a --fill-2 plate for one dwell (--c-dwell) and settles back with `close` — 기본 · 화려하게 only, 줄이기 = the outline
-   alone. No glow (design.md §10 ③). The clock looks the same in every theme. */
-function ckAuction(n, ph, lvl) {
-  const on = ph.key === 'auc';
-  ck.btn.classList.toggle('xc-auc', on);
-  if (on && ck.wasAuc === false && lvl !== 'reduced' && !document.hidden && n.min * 60 + n.s - ph.seg.auc * 60 < 60) {
-    ck.glo.classList.add('run');
-    ck.aucJust = true;
-    clearTimeout(ck.gloT);
-    ck.gloT = setTimeout(() => ck.glo.classList.remove('run'), tokMs('--c-dwell', 1120) || 1120);
-  }
-  if (!on) { clearTimeout(ck.gloT); ck.glo.classList.remove('run'); }
-  ck.wasAuc = on;
+  sbRender(n, session, lvl);
 }
 
 /* ── session bar (#session-bar): a thick underline along the header's bottom edge, 08:00 → 20:00, with a sun / moon riding it ── */
 const sbEl = document.getElementById('session-bar');
 const SB0 = 8 * 60, SB1 = 20 * 60;
-const sb = { built: false, sig: '', tipT: 0 };
+const sb = { sig: '', phase: '', dialog: null };
 const fmtLeft = m => { m = Math.max(1, Math.ceil(m)); const hh = Math.floor(m / 60), mm = m % 60; return hh ? `${hh}시간${mm ? ' ' + mm + '분' : ''}` : `${mm}분`; };
 function sbIcon(kind) {
   const S = (t, a, ...k) => svg(t, a, ...k);
@@ -2586,148 +2537,98 @@ function sbIcon(kind) {
   }
   return root;
 }
-// the phase the pill names (§3-24): label, icon, colour, and the phase's own progress (the number the tooltip uses)
-function sbPhase(n, ph) {
-  const t = n.min + n.s / 60, { start, end } = ph.seg;
-  if (ph.text === '휴장') return { id: 'hol', label: '휴장', icon: 'caloff', color: lightTone() ? tok('--muted', '#535a65') : '#a3a9b6' };
-  if (t < start) return { id: 'pre', label: '장 전', icon: 'glass', color: PH.pre, pct: t >= 8 * 60 ? Math.min(99, Math.floor(ph.fill * 100)) : null };
-  if (t < end) return ph.key === 'auc' ? { id: 'auc', label: '마감 동시호가', icon: 'bell', color: PH.auc, pct: null }
-    : { id: 'reg', label: '장 중', icon: 'candle', color: PH[ph.key], pct: ph.pct };
-  if (t < SB1) return { id: 'nxt', label: '애프터마켓', icon: 'moon', color: lightTone() ? PH.nxt : '#b99cf7', pct: Math.min(99, Math.floor(ph.fill * 100)) };
-  return { id: 'end', label: '장 마감', icon: 'lock', color: lightTone() ? PH.night : '#8f9fd8' };
+function sbState(n, { start, auc, end, holiday }) {
+  if (holiday) return ['holiday', '휴장', '오늘은 장이 쉬어요'];
+  const t = n.min;
+  if (t < start) return ['pre', '장 시작 전', `개장까지 ${fmtLeft(start - t)}`];
+  if (t < auc) return ['regular', '정규장', `동시호가까지 ${fmtLeft(auc - t)}`];
+  if (t < end) return ['auction', '마감 동시호가', `마감까지 ${fmtLeft(end - t)}`];
+  if (t < SB1) return ['nxt', 'NXT 애프터마켓', `종료까지 ${fmtLeft(SB1 - t)}`];
+  return ['closed', '장 마감', '오늘 거래가 끝났어요'];
 }
-function sbPhaseIcon(kind) {
-  const S = (t, a, ...k) => svg(t, a, ...k);
-  // the phase glyphs are 12px: their strokes are drawn 1.5px on screen (design.md §4's smallest step; CSS .sb-pi * vector-effect)
-  const root = S('svg', { viewBox: '0 0 12 12', class: 'sb-pi sb-pi-' + kind, 'aria-hidden': 'true', focusable: 'false', fill: 'none', stroke: 'currentColor', 'stroke-width': '1.5', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' });
-  if (kind === 'glass') root.append(S('path', { d: 'M3 1.4h6M3 10.6h6M3.7 1.4c0 2.3 1.3 2.9 2.3 4.6-1 1.7-2.3 2.3-2.3 4.6M8.3 1.4c0 2.3-1.3 2.9-2.3 4.6 1 1.7 2.3 2.3 2.3 4.6' }));
-  else if (kind === 'candle') root.append(S('path', { d: 'M3.4 1.2v9.6M8.6 2.2v8.2' }), S('rect', { x: 2.2, y: 3.2, width: 2.4, height: 4.4, rx: .4, fill: 'currentColor' }), S('rect', { x: 7.4, y: 4.2, width: 2.4, height: 3.4, rx: .4 }));
-  else if (kind === 'bell') root.append(S('g', { class: 'sb-bell' }, S('path', { d: 'M6 1.5c-1.9 0-3 1.4-3 3.2v1.9L1.9 8.4h8.2L9 6.6V4.7C9 2.9 7.9 1.5 6 1.5z', fill: 'currentColor', 'fill-opacity': '.25' }), S('path', { d: 'M4.9 9.8a1.2 1.2 0 0 0 2.2 0' })));
-  else if (kind === 'moon') root.append(S('path', { d: 'M7.3 1.3a4.7 4.7 0 1 0 3.5 7.9A3.9 3.9 0 0 1 7.3 1.3z', fill: 'currentColor', stroke: 'none' }));
-  else if (kind === 'lock') root.append(S('rect', { x: 2.4, y: 5.3, width: 7.2, height: 5.3, rx: 1.2, fill: 'currentColor', 'fill-opacity': '.25' }), S('path', { d: 'M4 5.3V3.9a2 2 0 0 1 4 0v1.4' }));
-  else root.append(S('rect', { x: 1.7, y: 2.4, width: 8.6, height: 7.8, rx: 1.3 }), S('path', { d: 'M1.7 4.9h8.6M4 1.3v2M8 1.3v2M1.2 11l9.6-9.6' }));
-  return root;
-}
-/* 화려하게: the pill's glyph answers real events once — the candle beats once per quotes update during the session (kh:data), the bell
-   swings once as 마감 동시호가 starts — one `settle` nudge each, never a loop (motion-brief §3: no endless decoration) */
-function sbNudge(sel, from, op) {
-  const el = sb.ico && sb.ico.querySelector(sel);
-  if (!el || document.hidden || !(spMs('settle') > 0)) return;
-  try { el.animate([{ transform: from, opacity: op == null ? 1 : op }, { transform: 'none', opacity: 1 }], { duration: spMs('settle'), easing: spEase('settle') }); } catch (e) { /* static is fine */ }
-}
-document.addEventListener('kh:data', () => { if (sb.built && motion() === 'fancy' && sb.ico.dataset.ph === 'reg') sbNudge('.sb-pi', 'scale(1.18)', 0.7); });
 function sbBuild() {
   sb.segs = h('div', { class: 'sb-segs' });
   sb.fill = h('div', { class: 'sb-fill' });
-  sb.track = h('div', { class: 'sb-track' }, sb.segs, sb.fill);
-  sb.cap = h('span', { class: 'sb-cap' });
-  sb.pi = h('span', { class: 'sb-picon' });
-  sb.pt = h('span', { class: 'sb-pt' });
-  sb.pp = h('span', { class: 'sb-pp' });
-  sb.ico = h('div', { class: 'sb-pill' }, sb.cap, sb.pi, sb.pt, sb.pp);
-  // the note repeats the bar's aria-valuetext: hidden from screen readers (it changes every minute and would be read out each time)
-  sb.tip = h('div', { class: 'sb-tip', 'aria-hidden': 'true' });
-  sb.box = h('div', { class: 'sb', role: 'progressbar', tabindex: 0, 'aria-valuemin': 0, 'aria-valuemax': 100 }, sb.track, sb.ico, sb.tip);
-  const show = () => { sbTip(true); };
-  sb.box.addEventListener('mouseenter', show);
-  sb.box.addEventListener('focus', show);
-  sb.box.addEventListener('click', show);
-  sb.box.addEventListener('mouseleave', () => sbTip(false));
-  sb.box.addEventListener('blur', () => sbTip(false));
-  sb.box.addEventListener('keydown', e => { if (e.key === 'Escape' && sb.tip.classList.contains('on')) { e.stopPropagation(); sbTip(false, true); } });
+  sb.marker = h('span', { class: 'sb-marker' });
+  sb.ticks = h('div', { class: 'sb-ticks' });
+  sb.box = h('div', { class: 'sb', 'aria-hidden': 'true' },
+    h('div', { class: 'sb-track' }, sb.segs, sb.fill), sb.marker, sb.ticks);
   sbEl.replaceChildren(sb.box);
-  sb.built = true;
-  if (typeof ResizeObserver === 'function') new ResizeObserver(() => sbFit(true)).observe(sb.box);
 }
-// a tooltip (design.md §7): it appears where it is (no travel), fades with `fade`, and goes 130ms after the pointer / focus left (at once
-// for Esc); a tap shows it for 4 s
-function sbTip(on, now) {
-  clearTimeout(sb.tipT);
-  if (!on) { if (now) sb.tip.classList.remove('on'); else sb.tipT = setTimeout(() => sb.tip.classList.remove('on'), 130); return; }
-  sb.tip.classList.add('on');
-  const bw = sb.box.clientWidth, cx = isFinite(sb.cx) ? sb.cx : parseFloat(sb.ico.style.left) || 0, tw = sb.tip.offsetWidth;
-  sb.tip.style.left = Math.max(4, Math.min(bw - tw - 4, cx - tw / 2)) + 'px';
-  sb.tipT = setTimeout(() => sb.tip.classList.remove('on'), 4000);
+function sbOpen() {
+  if (sb.dialog?.open) return;
+  const title = h('h2', { class: 'xd-h', text: '오늘 장 일정' });
+  const current = h('p', { class: 'xd-p sb-current' });
+  const schedule = h('dl', { class: 'sb-schedule' });
+  const run = fn => {
+    const dialog = sb.dialog;
+    dialog.addEventListener('close', fn, { once: true });
+    dialog.close();
+  };
+  const actions = h('div', { class: 'sb-actions' },
+    h('button', { type: 'button', onclick: () => run(ckClick) }, '시세 새로고침'),
+    h('button', { type: 'button', onclick: () => run(() => wcOpen(sb.status)) }, '세계 시각'));
+  sb.dialog = makeDialog('sb-dialog', '오늘 장 일정', sb.status, [title, current, schedule, actions]);
+  sb.status.setAttribute('aria-expanded', 'true');
+  sb.dialog.addEventListener('close', () => {
+    sb.status.setAttribute('aria-expanded', 'false');
+    sb.dialog = null;
+  }, { once: true });
+  sb.schedule = schedule;
+  sb.current = current;
+  sb.scheduleSig = '';
+  ckRender();
 }
-// the pill sits centred on the bar's position, clamped inside the bar; too wide → drop the words, then the % → icon only (never taller)
-function sbFit(resized) {
-  if (!sb.built || !sb.pos && sb.pos !== 0) return;
-  const bw = sb.box.clientWidth;
-  if (!bw) return;
-  const p = sb.ico;
-  // a new width puts the pill in place at once ('화려하게' glides it second by second; across a resize it would sweep past the edge)
-  if (resized) p.style.transition = 'none';
-  let mode = 'full';
-  for (const m of ['full', 'short', 'icon']) {
-    mode = m;
-    p.dataset.mode = m;
-    if (p.offsetWidth <= bw * (m === 'icon' ? 1 : 0.5)) break;
-  }
-  const w = p.offsetWidth;
-  sb.cx = Math.max(w / 2, Math.min(bw - w / 2, sb.pos * bw));
-  p.style.left = sb.cx.toFixed(1) + 'px';
-}
-function sbRender(n, ph, lvl) {
+function sbRender(n, session, lvl) {
   if (!sbEl) return;
-  if (!sb.built) sbBuild();
-  const { start, mid, auc, end } = ph.seg, T = SB1 - SB0, t = n.min + n.s / 60;
-  const pc = v => ((v - SB0) / T * 100).toFixed(2);
-  const hol = ph.text === '휴장';
+  if (!sb.box) sbBuild();
+  const { start, mid, auc, end, holiday } = session, t = n.min;
+  const pc = v => (v - SB0) / (SB1 - SB0) * 100;
+  const [key, name, detail] = sbState(n, session);
   const sig = [start, mid, auc, end].join();
   if (sig !== sb.sig) {
     sb.sig = sig;
     const parts = [[SB0, start, PH.pre, 'lo'], [start, mid, PH.am], [mid, auc, PH.pm], [auc, end, PH.auc], [end, SB1, PH.nxt, 'lo']];
-    const rest = Math.round((parseFloat(tok('--sb-rest', '')) || 0.24) * 100);   // the not-yet-reached part: the hue at --sb-rest
-    const mk = (alpha) => parts.map(([a, b, c, lo]) => h('i', { class: lo ? 'lo' : '', style: `left:${pc(a)}%;width:${(pc(b) - pc(a)).toFixed(2)}%;background:${alpha ? `color-mix(in srgb,${c} ${rest}%,transparent)` : c}` }));
-    sb.segs.replaceChildren(...mk(true));
-    sb.fillSegs = mk(false);
-    sb.fill.replaceChildren(...sb.fillSegs);
-    sb.box.dataset.title = `장 시작 전 08:00~${minLabel(start)} · 오전장 ~${minLabel(mid)} · 오후장 ~${minLabel(auc)} · 마감 동시호가 ~${minLabel(end)} · NXT ~20:00`;
+    const rest = Math.round((parseFloat(tok('--sb-rest', '')) || 0.24) * 100);
+    const band = muted => parts.filter(([a, b]) => b > a).map(([a, b, c, cls]) => h('i', {
+      class: cls || null, style: `left:${pc(a)}%;width:${pc(b) - pc(a)}%;background:${muted ? `color-mix(in srgb,${c} ${rest}%,transparent)` : c}`,
+    }));
+    sb.segs.replaceChildren(...band(true));
+    sb.fill.replaceChildren(...band(false));
+    sb.ticks.replaceChildren(...[[start, '개장'], [end, '마감'], [SB1, 'NXT 종료']].map(([at, label]) =>
+      h('span', { style: `--at:${pc(at)}%`, text: `${minLabel(at)} ${label}` })));
   }
-  const pos = Math.max(0, Math.min(1, (t - SB0) / T));
-  const done = hol ? 0 : pos;
-  const night = t < SB0 || t >= 18 * 60;
-  const kind = night ? 'moon' : t < 12 * 60 ? 'rise' : 'sun';
-  const smooth = lvl === 'fancy';
-  sb.fill.style.transition = sb.ico.style.transition = smooth ? 'clip-path 1s linear, left 1s linear' : 'none';
-  sb.fill.style.clipPath = `inset(0 ${(100 - done * 100).toFixed(2)}% 0 0)`;
-  sb.pos = pos;
-  const pp = sbPhase(n, ph);
-  if (sb.kind !== kind) { sb.kind = kind; sb.cap.replaceChildren(sbIcon(kind)); }
-  const dup = pp.icon === 'moon' && kind === 'moon', sigP = pp.id + (dup ? '+' : '');
-  const textP = pp.label, pctP = pp.pct != null ? pp.pct + '%' : '';
-  // a new phase: its glyph comes in with `fade`, the label swaps upward and the % from below as it grows (design.md §6-4) — 기본 · 화려하게
-  const first = sb.phase === undefined;
-  if (sb.phase !== sigP) {
-    sb.phase = sigP;
-    if (dup) sb.pi.replaceChildren(); else sb.pi.replaceChildren(sbPhaseIcon(pp.icon));
-    sb.ico.style.setProperty('--pc', pp.color);
-    sb.ico.dataset.ph = pp.id;
-    const g = sb.pi.firstChild;
-    if (!first && g && lvl !== 'reduced' && !document.hidden) { try { g.animate([{ opacity: 0, transform: 'scale(.6)' }, { opacity: 1, transform: 'none' }], { duration: spMs('fade'), easing: spEase('fade') }); } catch (e) { /* static is fine */ } }
+  const pos = Math.max(0, Math.min(100, pc(t)));
+  if (sb.pos !== pos) {
+    sb.pos = pos;
+    sb.fill.style.clipPath = `inset(0 ${100 - pos}% 0 0)`;
+    sb.marker.style.setProperty('--at', pos + '%');
   }
-  if (sb.pt.textContent !== textP) { if (first) sb.pt.textContent = textP; else xSwap(sb.pt, sb.pt.textContent, textP, 0); }
-  if (sb.pp.textContent !== pctP) {
-    const a = parseFloat(sb.pp.textContent), b = parseFloat(pctP);
-    if (first || !sb.pp.textContent || !pctP) sb.pp.textContent = pctP; else xSwap(sb.pp, sb.pp.textContent, pctP, b < a ? -1 : 1);
+  const iconKey = t < SB0 || t >= 18 * 60 ? 'moon' : t < 12 * 60 ? 'rise' : 'sun';
+  if (sb.iconKey !== iconKey) { sb.iconKey = iconKey; sb.marker.replaceChildren(sbIcon(iconKey)); }
+  if (sb.phase !== key) {
+    sb.box.classList.toggle('sb-hol', holiday);
+    sb.status.dataset.phase = key;
+    // Only market phase changes animate. The countdown updates in place.
+    if (sb.phase && lvl !== 'reduced' && UI?.swap) UI.swap(sb.statusName, name);
+    else sb.statusName.textContent = name;
+    sb.phase = key;
   }
-  sb.ico.classList.toggle('sb-fancy', lvl === 'fancy');
-  sbFit();
-  sb.box.classList.toggle('sb-hol', hol);
-  // tooltip text: the phase and what is left of it
-  let tip = ph.text;
-  if (!hol) {
-    if (t >= start && t < end) tip = `${ph.key === 'auc' ? '마감 동시호가' : '정규장 ' + ph.pct + '%'} · ${minLabel(end)} 마감까지 ${fmtLeft(end - t)}`;
-    else if (t >= 8 * 60 && t < start) tip = `장 시작 전 · ${minLabel(start)} 개장까지 ${fmtLeft(start - t)}`;
-    else if (t >= end && t < SB1) tip = `장 마감 · NXT 20:00까지 ${fmtLeft(SB1 - t)}`;
-  }
-  if (sb.tip.textContent !== tip) { sb.tip.textContent = tip; }
-  sb.box.setAttribute('aria-valuenow', Math.round(done * 100));
-  sb.box.setAttribute('aria-valuetext', `${pp.label}${pp.pct != null ? ' ' + pp.pct + '%' : ''}, ${tip}`);
-  sb.box.setAttribute('aria-label', '장 진행');
-  sb.box.title = sb.box.dataset.title ? `${tip}\n${sb.box.dataset.title}` : tip;
+  if (sb.statusDetail.textContent !== detail) sb.statusDetail.textContent = detail;
+  if (!sb.dialog?.open) return;
+  const current = `${two(n.h)}:${two(n.m)} 한국 시각 · ${name} · ${detail}`;
+  if (sb.current.textContent !== current) sb.current.textContent = current;
+  const scheduleSig = [start, auc, end, holiday].join();
+  if (sb.scheduleSig === scheduleSig) return;
+  sb.scheduleSig = scheduleSig;
+  sb.schedule.hidden = holiday;
+  if (!holiday) sb.schedule.replaceChildren(...[
+    ['장 시작 전', `${minLabel(SB0)}–${minLabel(start)}`],
+    ['정규장', `${minLabel(start)}–${minLabel(end)}`],
+    ['마감 동시호가', `${minLabel(auc)}–${minLabel(end)}`],
+    ['NXT 애프터마켓', `${minLabel(end)}–${minLabel(SB1)}`],
+  ].map(([label, time]) => h('div', {}, h('dt', { text: label }), h('dd', { text: time }))));
 }
-
 // Where the bar goes depends on the layout, not on a breakpoint: when the tab row wrapped under the clock row, the bar sits
 // between the two rows; when they share a row (desktop), it hangs under the header with a gap below the tabs.
 function sbPlace() {
@@ -2739,9 +2640,7 @@ function sbPlace() {
   if (!mid) { root.style.removeProperty('--sb-mt'); root.style.removeProperty('--sb-top'); return; }
   const cs = getComputedStyle(root), sbh = parseFloat(cs.getPropertyValue('--sbh')) || 6;
   const rowGap = parseFloat(getComputedStyle(hd).rowGap) || 0;
-  // gaps; the 20px icon may reach into them but not onto the text. below 10 (was 7): the 18px pill at the bar's end (휴장 · 정규장 64%)
-  // keeps 4px off the tab row (사용자 2026-11-15 19:52: it ran 1px into the row and met the selected tab)
-  const above = 5, below = 10;
+  const above = 5, below = 10;   // the marker straddles the time rail
   root.style.setProperty('--sb-mt', Math.max(0, Math.round(above + sbh + below - rowGap)) + 'px');
   root.style.setProperty('--sb-top', (tabs.offsetTop - below) + 'px');
 }
@@ -2750,8 +2649,7 @@ function ckSchedule() {
   if (!ck.on || document.hidden) return;
   const lvl = motion();
   const now = nowMs();                                            // aligned to the corrected second (§3-17)
-  // 줄이기 ticks once a minute, except while a countdown runs (its seconds are plain text, not motion)
-  const per = lvl === 'reduced' && !ck.cdNow ? 60000 : 1000;
+  const per = lvl === 'reduced' ? 60000 : 1000;
   ck.timer = setTimeout(() => { ckRender(); ckSchedule(); }, per - (((now % per) + per) % per) + 20);
 }
 async function ckClick() {
@@ -2760,7 +2658,7 @@ async function ckClick() {
   ck.btn.setAttribute('aria-busy', 'true'); ck.btn.classList.add('xc-busy');
   const lvl = motion();
   if (lvl !== 'reduced') {
-    ck.cells.forEach((c, i) => cellSet(c, c.cur, true, (ck.cells.length - 1 - i) * ROLL_GAP));      // the rightmost first (§6-2)
+    ck.cells.forEach((c, i) => cellSet(c, c.cur, true, (ck.cells.length - 1 - i) * CLOCK_ROLL_GAP));      // the rightmost first (§6-2)
     if (ck.analog) { ck.analog._w.classList.remove('xa-do'); void ck.analog._w.getBoundingClientRect(); ck.analog._w.classList.add('xa-do'); }
   }
   const t0 = Date.now();
@@ -2861,28 +2759,28 @@ function wcBuild() {
     h('div', { class: 'xwc-hd' }, title, x), h('ul', { class: 'xwc-l' }, wc.rows.map(r => r.el)), wc.note);
   wc.el.addEventListener('keydown', e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); wcClose(true); } });
   // Tab out closes it (focus moving back to the clock does not: the press that follows decides)
-  wc.el.addEventListener('focusout', e => { const t = e.relatedTarget; if (t && !wc.el.contains(t) && t !== ck.btn) wcClose(false); });
+  wc.el.addEventListener('focusout', e => { const t = e.relatedTarget; if (t && !wc.el.contains(t) && t !== ck.btn && t !== wc.opener) wcClose(false); });
   document.body.append(wc.el);
   if (KH.ui && typeof KH.ui.sheetDrag === 'function') KH.ui.sheetDrag(wc.el, { zone: '.xwc-hd', on: () => wc.open && narrowMQ.matches, close: () => wcClose(true) });
 }
-function wcOpen() {
+function wcOpen(opener = ck.btn) {
   if (!ck.btn || !ck.btn.isConnected) return;
   if (!wc.el) wcBuild();
-  wc.open = true; wc.sig = '';
+  wc.open = true; wc.sig = ''; wc.opener = opener;
   wc.el.hidden = false;
   wc.el.classList.toggle('xwc-sheet', narrowMQ.matches);
   ck.btn.dataset.world = '';
   wcRender();
   wcPlace();
   // desktop: it grows out of the clock (KH.ui.popIn, `open`); phones: the card comes up from the bottom edge (CSS) — design.md §7
-  if (!narrowMQ.matches && KH.ui && typeof KH.ui.popIn === 'function') KH.ui.popIn(wc.el, ck.btn);
+  if (!narrowMQ.matches && KH.ui && typeof KH.ui.popIn === 'function') KH.ui.popIn(wc.el, wc.opener);
   wc.el.focus({ preventScroll: true });
   if (LIVE && Date.now() - wc.at > 30000) wcFetch();
 }
 function wcPlace() {
   if (!wc.open) return;
   if (narrowMQ.matches) { wc.el.style.left = wc.el.style.top = ''; return; }
-  const r = ck.btn.getBoundingClientRect(), pw = wc.el.offsetWidth, phh = wc.el.offsetHeight;
+  const r = (wc.opener || ck.btn).getBoundingClientRect(), pw = wc.el.offsetWidth, phh = wc.el.offsetHeight;
   let top = r.bottom + 8;
   if (top + phh > innerHeight - 8) top = Math.max(8, innerHeight - phh - 8);
   wc.el.style.left = Math.round(Math.min(Math.max(8, r.left), innerWidth - pw - 8)) + 'px';
@@ -2893,7 +2791,7 @@ function wcClose(restore) {
   wc.open = false;
   wc.el.hidden = true;
   if (ck.btn) delete ck.btn.dataset.world;
-  if (restore && ck.btn && ck.btn.isConnected) ck.btn.focus({ preventScroll: true });
+  if (restore && wc.opener?.isConnected) wc.opener.focus({ preventScroll: true });
 }
 async function wcFetch() {
   if (wc.busy) return;
@@ -2933,12 +2831,13 @@ function wcRender() {
 }
 // outside press closes it; on phones swallow the tap so it never clicks through to tiles/buttons behind the sheet
 document.addEventListener('pointerdown', e => {
-  if (!wc.open || wc.el.contains(e.target) || (ck.btn && ck.btn.contains(e.target))) return;
+  if (!wc.open || wc.el.contains(e.target) || ck.btn?.contains(e.target)) return;
   if (narrowMQ.matches) { e.preventDefault(); e.stopPropagation(); }
+  const opener = wc.opener;
   wcClose(false);
   addEventListener('pointerup', () => setTimeout(() => {
     const a = document.activeElement;
-    if ((!a || a === document.body || a === wc.el) && ck.btn && ck.btn.isConnected) ck.btn.focus({ preventScroll: true });
+    if ((!a || a === document.body || a === wc.el) && opener?.isConnected) opener.focus({ preventScroll: true });
   }, 60), { once: true, capture: true });
 }, true);
 addEventListener('resize', () => { if (!wc.open) return; wc.el.classList.toggle('xwc-sheet', narrowMQ.matches); wcPlace(); });
@@ -2949,13 +2848,14 @@ function ckApply() {
   const on = getSet('clock', true) !== false && getSet('clock', true) !== 'false';
   ck.on = on;
   wcClose(false);
+  if (!on && sb.dialog?.open) sb.dialog.close();
   document.documentElement.classList.toggle('has-clock', on);
   clockEl.hidden = !on;
   if (sbEl) sbEl.hidden = !on;
   requestAnimationFrame(sbPlace);
   clearTimeout(ck.timer); cancelAnimationFrame(ck.raf);
   if (!on) { clockEl.replaceChildren(); return; }
-  ck.sig = '';
+  ck.sig = ''; ck.lastMin = -1;
   ckBuild();
   ckRender();
   ckSchedule();
@@ -2966,7 +2866,7 @@ function initClock() {
   initTickerSetting();
   if (has('addSetting')) {
     try {
-      KH.addSetting({ key: 'clock', label: '시계·장 진행률', hint: '서버 시각으로 맞춘 한국 시각(KST)이에요. 시계를 누르면 새로고침해요.', default: true, onChange: () => ckApply() });
+      KH.addSetting({ key: 'clock', label: '시계·장 진행', hint: '시계는 시세를 새로고침하고 장 상태는 오늘 장 일정을 열어요.', default: true, onChange: () => ckApply() });
       KH.addSetting({ key: 'clockStyle', label: '시계 모양', options: [{ v: 'digital', label: '숫자' }, { v: 'analog', label: '아날로그' }, { v: 'both', label: '둘 다' }], default: 'both', onChange: () => ckApply() });
     } catch (e) { /* settings are optional */ }
   }
@@ -2979,12 +2879,17 @@ function initClock() {
     ckRender(); ckSchedule(); ckSweep();
   });
   document.addEventListener('kh:motion', () => { ckRender(); ckSchedule(); ckSweep(); });
+  document.addEventListener('kh:calendar', ckRender);
   const hd = document.querySelector('header.top');
   if (hd && window.ResizeObserver) new ResizeObserver(() => sbPlace()).observe(hd);
   addEventListener('resize', sbPlace);
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(sbPlace);
   matchMedia('(max-width: 760px)').addEventListener('change', () => ckApply());
-  document.addEventListener('kh:refresh', () => { if (LIVE) pollStrip(); });
+  document.addEventListener('kh:refresh', () => {
+    if (!LIVE) return;
+    KH.sharedFetch?.clear?.('api/market');
+    pollStrip();
+  });
 }
 
 /* ═════════════ boot ═════════════ */
@@ -3021,7 +2926,7 @@ document.addEventListener('kh:theme', () => {
   phRead();
   const m = document.querySelector('meta[name="theme-color"]'), c = tok('--page', '');
   if (m && c) m.setAttribute('content', c);
-  sb.sig = ''; sb.phase = undefined;                       // the segments and the pill's --pc are drawn again with the new hues
+  sb.sig = '';                                            // redraw the time bands with the new hues
   if (ck.on) ckRender();
 });
 // Space on a focused button would also "click" it on keyup: swallow that when the player took the keydown
