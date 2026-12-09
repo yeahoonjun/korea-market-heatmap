@@ -64,7 +64,7 @@ function run(name, { live = liveNew, bindings = AFTER, allow = false, smokeOk = 
   writeFileSync(log, ''); writeFileSync(summary, '');
   const root = toml ? tree(toml) : ROOT;
   const r = spawnSync(process.execPath, ['--import', preload, root + (root.endsWith('/') ? '' : '/') + 'scripts/deploy_worker.mjs'], {
-    env: { ...process.env, CLOUDFLARE_API_TOKEN: 'test-token-not-real', GITHUB_STEP_SUMMARY: summary, CFMOCK: JSON.stringify({ log, liveFile: live, bindings, smokeOk }), ALLOW_DO_LIFECYCLE: allow ? '1' : '' },
+    env: { ...process.env, CLOUDFLARE_API_TOKEN: 'test-token-not-real', GITHUB_STEP_SUMMARY: summary, SMOKE_WAIT_MS: '10', CFMOCK: JSON.stringify({ log, liveFile: live, bindings, smokeOk }), ALLOW_DO_LIFECYCLE: allow ? '1' : '' },
     encoding: 'utf8', timeout: 120000,
   });
   const calls = readFileSync(log, 'utf8').trim().split('\n').filter(Boolean).map(l => JSON.parse(l));

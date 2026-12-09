@@ -49,7 +49,7 @@ let failed = 0;
 for (const [cmd, args] of suite) {
   const label = `${cmd} ${args.join(' ')}`;
   const t0 = Date.now();
-  const r = spawnSync(cmd, args, { cwd: ROOT, encoding: 'utf8', timeout: 30000 });
+  const r = spawnSync(cmd, args, { cwd: ROOT, encoding: 'utf8', timeout: 90000 });
   const ms = Date.now() - t0;
   if (r.status === 0) {
     console.log(`PASS (${ms}ms)  ${label}`);

@@ -120,8 +120,9 @@ async function liveClasses() {
 }
 async function smoke() {
   const healthUrl = SMOKE.replace('/api/time', '/api/health');
+  const waitMs = Number(process.env.SMOKE_WAIT_MS);
   for (let i = 0; i < 8; i++) {
-    await new Promise(r => setTimeout(r, i ? 4000 : 2500));
+    await new Promise(r => setTimeout(r, waitMs > 0 ? waitMs : (i ? 4000 : 2500)));
     try {
       const q = `?deploy=${Date.now()}`;
       const [rt, rh] = await Promise.all([
