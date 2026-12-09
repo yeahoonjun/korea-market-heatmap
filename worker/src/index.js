@@ -68,16 +68,64 @@ const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML,
 const CODE_RE = /^[0-9A-Z]{6}$/;
 const ORIGIN = 'https://panse.pages.dev';   // §3-26 판세
 const TFS = ['1d', '5d', '3m', '1y', '3y', '10y'];
+const CSP_HTML = "default-src 'self'; script-src 'self' 'unsafe-inline' https://unpkg.com https://cdn.jsdelivr.net https://cdnjs.cloudflare.com; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://fonts.googleapis.com; font-src 'self' data: https://cdn.jsdelivr.net https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' https://panse.pages.dev https://korea-market-heatmap.ssslot.workers.dev wss://panse.pages.dev wss://korea-market-heatmap.ssslot.workers.dev https://cdn.jsdelivr.net https://unpkg.com; frame-ancestors 'none'; base-uri 'self'; object-src 'none'";
+const STOCK_DART_MAX = 2000;   // /api/stock/:code/disclosures 하루 DART 호출 상한 (공시 배지 예산 보호)
+let stockDartMem = { day: '', n: 0 };
+let pageMem = null;            // GitHub Raw 일시 장애 시 최후 HTML 사본(isolate 메모리, KV 쓰기 0)
+let namesMem = null;           // /s/:code 동적 메타용 web/names.json 사본
+
+function withSecHeaders(res, url) {
+  if (!res || res.status === 101 || res.webSocket) return res;
+  const h = new Headers(res.headers);
+  h.set('x-content-type-options', 'nosniff');
+  h.set('x-frame-options', 'DENY');
+  h.set('referrer-policy', 'strict-origin-when-cross-origin');
+  h.set('strict-transport-security', 'max-age=31536000; includeSubDomains');
+  h.set('permissions-policy', 'camera=(), microphone=(), geolocation=(), payment=()');
+  if (/^text\/html\b/i.test(h.get('content-type') || '') && !h.has('content-security-policy')) h.set('content-security-policy', CSP_HTML);
+  if (url && /\.workers\.dev$/i.test(url.hostname)) h.set('x-robots-tag', 'noindex, nofollow');
+  return new Response(res.body, { status: res.status, statusText: res.statusText, headers: h });
+}
+const safeNaverUrl = u => {
+  if (typeof u !== 'string' || !/^https:\/\//i.test(u)) return null;
+  try {
+    const h = new URL(u).hostname.toLowerCase();
+    return /(^|\.)naver\.com$/i.test(h) ? u : null;
+  } catch (e) { return null; }
+};
+const escHtml = s => String(s || '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
+    return withSecHeaders(await routeFetch(request, env, ctx, url), url);
+  },
+  async scheduled(event, env, ctx) {
+    const run = runRecorder(event, env || {});   // never rejects: errors → console.error + KV replay:status
+    const cons = consensusTick(env || {});       // §3-41: weekdays 16:10–16:59 KST, once a day; never rejects, no KV outside that hour
+    const flows = flowsTick(event, env || {});   // §3-40: after each KIS input round; never rejects, nothing without the KIS keys / outside 09:34–16:29
+    if (ctx && typeof ctx.waitUntil === 'function') { ctx.waitUntil(run); ctx.waitUntil(cons); ctx.waitUntil(flows); }
+    await run;
+    await cons;
+    await flows;
+  },
+};
+
+async function routeFetch(request, env, ctx, url) {
     const path = url.pathname;
     env = env || {};
     let m;
     try {
-      if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: { 'access-control-allow-origin': ORIGIN, 'access-control-allow-methods': 'GET, OPTIONS', vary: 'origin' } });
+      if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: {
+        'access-control-allow-origin': ORIGIN, 'access-control-allow-methods': 'GET, POST, DELETE, OPTIONS',
+        'access-control-allow-headers': 'X-Panse-Inv, Content-Type', 'access-control-max-age': '86400', vary: 'origin',
+      } });
       if (path === '/' || path === '/index.html') return await getPage(request, env, ctx);
+      if (path === '/robots.txt') return new Response(`User-agent: *\nAllow: /\nSitemap: ${ORIGIN}/sitemap.xml\n`, { headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'public, max-age=86400' } });
+      if (path === '/sitemap.xml') return new Response(`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>${ORIGIN}/</loc><changefreq>daily</changefreq><priority>1.0</priority></url></urlset>\n`, { headers: { 'content-type': 'application/xml; charset=utf-8', 'cache-control': 'public, max-age=86400' } });
+      if (path === '/favicon.ico') return await getAsset(request, env, ctx, '/icon.svg');
+      m = path.match(/^\/s\/([0-9A-Z]{6})$/);
+      if (m) return await getStockPage(request, env, ctx, m[1]);
       if (path === '/api/health') return json({ ok: true });
       if (path === '/api/live' || path === '/api/live/state') return await liveRoute(request, env, ctx, url);   // 실시간 갱신 (live.js)
       if (path === '/api/time') return json({ t: Date.now() });   // §3-17: server clock (ms) for the page clock's offset — never cached
@@ -90,7 +138,10 @@ export default {
         if (raw == null) return await edgeCached(request, ctx, 'quotes', QUOTES_TTL, () => getQuotes(env));
         const codes = [...new Set(raw.split(',').map(x => x.trim().toUpperCase()))].sort();
         if (!codes.length || codes.length > 300 || !codes.every(c => CODE_RE.test(c))) return fail(400, 'codes는 6자 종목 코드를 쉼표로 이어 300개까지 보낼 수 있어요');
-        return await edgeCached(request, ctx, 'quotes-' + codes.join(','), QUOTES_TTL, () => getQuotes(env, codes));
+        const known = await knownCodes(env);
+        const filtered = known ? codes.filter(c => known.has(c)) : codes;
+        if (!filtered.length) return fail(400, '등록된 종목 코드가 없어요');
+        return await edgeCached(request, ctx, 'quotes-' + filtered.join(','), QUOTES_TTL, () => getQuotes(env, filtered));
       }
       if (path === '/api/breadth') {
         const mk = url.searchParams.get('m'), pr = url.searchParams.get('part') || '';   // no part → the whole market in one response
@@ -204,17 +255,7 @@ export default {
       if (err && err.status) return fail(err.status, err.message);
       return fail(502, String(err && err.message || err));
     }
-  },
-  async scheduled(event, env, ctx) {
-    const run = runRecorder(event, env || {});   // never rejects: errors → console.error + KV replay:status
-    const cons = consensusTick(env || {});       // §3-41: weekdays 16:10–16:59 KST, once a day; never rejects, no KV outside that hour
-    const flows = flowsTick(event, env || {});   // §3-40: after each KIS input round; never rejects, nothing without the KIS keys / outside 09:34–16:29
-    if (ctx && typeof ctx.waitUntil === 'function') { ctx.waitUntil(run); ctx.waitUntil(cons); ctx.waitUntil(flows); }
-    await run;
-    await cons;
-    await flows;
-  },
-};
+}
 
 /* ── helpers ─────────────────────────────── */
 function json(body, status = 200, maxAge = 0) {
@@ -232,7 +273,8 @@ class HttpError extends Error { constructor(status, message) { super(message); t
 
 async function edgeCached(request, ctx, key, ttl, produce) {
   const cache = caches.default;
-  const cacheKey = new Request(new URL('/__cache/' + key, request.url).toString());
+  const host = /^https?:\/\/(localhost|127\.0\.0\.1)\b/i.test(request.url) ? request.url : ORIGIN;
+  const cacheKey = new Request(new URL('/__cache/' + key, host).toString());
   const hit = await cache.match(cacheKey);
   if (hit) return hit;
   const body = await produce();          // throws on failure → never cached
@@ -298,26 +340,78 @@ const assetBase = env => {
 };
 async function edgeText(request, ctx, key, ttl, fetchText) {
   const cache = caches.default;
-  const cacheKey = new Request(new URL('/__cache/' + key, request.url).toString());
+  const host = /^https?:\/\/(localhost|127\.0\.0\.1)\b/i.test(request.url) ? request.url : ORIGIN;
+  const cacheKey = new Request(new URL('/__cache/' + key, host).toString());
   const hit = await cache.match(cacheKey);
   if (hit) return hit.text();
   const text = await fetchText();
   ctx.waitUntil(cache.put(cacheKey, new Response(text, { headers: { 'cache-control': `public, max-age=${ttl}` } })));
   return text;
 }
-async function getPage(request, env, ctx) {
+async function loadPageHtml(request, env, ctx) {
   try {
     const html = await edgeText(request, ctx, 'page', 120, async () => {
-      const r = await fetch(assetBase(env) + 'index.html');
+      const r = await fetch(assetBase(env) + 'index.html', { signal: AbortSignal.timeout(12e3) });
       if (!r.ok) throw new Error('asset ' + r.status);
       return r.text();
     });
+    pageMem = html;
+    return html;
+  } catch (e) {
+    if (pageMem) return pageMem;
+    throw e;
+  }
+}
+async function getPage(request, env, ctx) {
+  try {
+    const html = await loadPageHtml(request, env, ctx);
     return new Response(html, { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'public, max-age=60' } });
   } catch (e) {
     return new Response('<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>잠시 후 다시 열어 주세요</title>' +
       '<body style="font:16px/1.6 sans-serif;background:#131418;color:#eee;padding:48px 24px"><h1 style="font-size:20px">화면을 불러오지 못했어요</h1><p>잠시 후 다시 열어 주세요.</p></body>',
       { status: 503, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' } });
   }
+}
+async function getNamesMap(env) {
+  const now = Date.now();
+  if (namesMem && now - namesMem.at < 3600e3) return namesMem.n;
+  try {
+    const r = await fetch(assetBase(env) + 'names.json', { signal: AbortSignal.timeout(8e3) });
+    if (!r.ok) return namesMem ? namesMem.n : null;
+    const j = await r.json();
+    if (j && j.n && typeof j.n === 'object') { namesMem = { at: now, n: j.n }; return j.n; }
+  } catch (e) { /* optional */ }
+  return namesMem ? namesMem.n : null;
+}
+async function getStockPage(request, env, ctx, code) {
+  try {
+    const [rawHtml, names] = await Promise.all([loadPageHtml(request, env, ctx), getNamesMap(env)]);
+    const rec = names && names[code];
+    const name = Array.isArray(rec) ? rec[0] : null;
+    const mkt = Array.isArray(rec) ? (rec[1] === 'Q' ? '코스닥' : '코스피') : '국내 증시';
+    const title = name ? `${name} (${code}) — 판세` : `${code} — 판세`;
+    const desc = name ? `${name}(${code}, ${mkt}) 실시간 시세·차트·호가·투자자 수급·재무·공시를 판세에서 확인하세요.` : `종목 ${code} 실시간 시세·차트·호가·수급 — 판세`;
+    const url = `${ORIGIN}/s/${code}`;
+    let html = rawHtml
+      .replace(/<title>[^<]*<\/title>/, `<title>${escHtml(title)}</title>`)
+      .replace(/(<meta\s+name="description"\s+content=")[^"]*(")/i, `$1${escHtml(desc)}$2`)
+      .replace(/(<meta\s+property="og:title"\s+content=")[^"]*(")/i, `$1${escHtml(title)}$2`)
+      .replace(/(<meta\s+property="og:description"\s+content=")[^"]*(")/i, `$1${escHtml(desc)}$2`)
+      .replace(/(<meta\s+property="og:url"\s+content=")[^"]*(")/i, `$1${escHtml(url)}$2`)
+      .replace(/(<link\s+rel="canonical"\s+href=")[^"]*(")/i, `$1${escHtml(url)}$2`);
+    return new Response(html, { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'public, max-age=60' } });
+  } catch (e) {
+    return getPage(request, env, ctx);
+  }
+}
+async function knownCodes(env) {
+  try {
+    await getUniverse(env);
+    const U = universeMem;
+    if (!U) return null;
+    if (!U.known) U.known = new Set([...U.map.keys(), ...U.extra.keys()]);
+    return U.known;
+  } catch (e) { return null; }
 }
 
 /* ── stock universe (ASSET_BASE/universe.json) ─────────────────────────────── */
@@ -471,6 +565,7 @@ async function quotesCore(env, only, all, ms) {
       tv: Math.round(num(s.accumulatedTradingValueRaw) / 1e8),  // 원 → 억원
       v: num(s.accumulatedTradingVolumeRaw),
     };
+    if (s.localTradedAt) row.t = s.localTradedAt;             // KRX 개별 체결시각(통합 비교용)
     ohlcInto(row, num(s.openPriceRaw), num(s.highPriceRaw), num(s.lowPriceRaw));   // KRX day candle (§3-13)
     if (limName === 'UPPER_LIMIT') row.lim = 1;
     else if (limName === 'LOWER_LIMIT') row.lim = -1;
@@ -528,6 +623,7 @@ function breadthRows(datas) {
   const rows = [];
   for (const s of datas) {
     if (s.localTradedAt && s.localTradedAt > asOf) asOf = s.localTradedAt;
+    if (isHalted(s)) continue;                               // 거래정지 종목은 보합(0.00%) 집계에서 제외
     const row = [s.itemCode, num(s.fluctuationsRatioRaw)];
     const ln = s.compareToPreviousPrice && s.compareToPreviousPrice.name;
     if (ln === 'UPPER_LIMIT') row.push(1); else if (ln === 'LOWER_LIMIT') row.push(-1);
@@ -761,8 +857,9 @@ async function getChart(code) {
   const rows = Array.isArray(raw) ? raw : (raw && raw.priceInfos) || [];
   if (!rows.length) return { day: null, points: [] };
   const day = String(rows[rows.length - 1].localDateTime).slice(0, 8);
+  const endCut = /^\d{4}$/.test(lastEndTime) ? lastEndTime : '1530';
   const points = rows
-    .filter(r => String(r.localDateTime).startsWith(day) && String(r.localDateTime).slice(8, 12) <= '1530')
+    .filter(r => String(r.localDateTime).startsWith(day) && String(r.localDateTime).slice(8, 12) <= endCut)
     .map(r => [String(r.localDateTime).slice(8, 12), num(r.currentPrice)]);
   return { day, points };
 }
@@ -1075,7 +1172,8 @@ async function getMarket() {
     const list = Array.isArray(rows) ? rows : [];
     if (!list.length) return null;
     const day = String(list[list.length - 1].localDateTime).slice(0, 8);
-    return list.filter(r => String(r.localDateTime).startsWith(day) && String(r.localDateTime).slice(8, 12) <= '1530')
+    const endCut = /^\d{4}$/.test(lastEndTime) ? lastEndTime : '1530';
+    return list.filter(r => String(r.localDateTime).startsWith(day) && String(r.localDateTime).slice(8, 12) <= endCut)
       .map(r => [kstSec(String(r.localDateTime)), pn(r.currentPrice)]);
   }).catch(() => null);
   const kosS = sparkP('KOSPI'), kqS = sparkP('KOSDAQ');
@@ -1130,16 +1228,34 @@ async function getNews(code) {
       title: decodeEntities(a.title || a.titleFull),
       press: a.officeName || null,
       datetime: /^\d{12}/.test(d) ? `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6, 8)}T${d.slice(8, 10)}:${d.slice(10, 12)}:00+09:00` : null,
-      url: a.mobileNewsUrl || (a.officeId && a.articleId ? `https://n.news.naver.com/mnews/article/${a.officeId}/${a.articleId}` : null),
+      url: safeNaverUrl(a.mobileNewsUrl) || (a.officeId && a.articleId && /^[0-9A-Za-z_-]+$/.test(String(a.officeId)) && /^[0-9A-Za-z_-]+$/.test(String(a.articleId)) ? `https://n.news.naver.com/mnews/article/${a.officeId}/${a.articleId}` : null),
     };
   });
   rows.sort((x, y) => (y.datetime || '').localeCompare(x.datetime || ''));
   return { rows: rows.slice(0, 20) };
 }
 // 공시: OpenDART when the DART_KEY secret is set and the stock has a corp_code (web/dart_corp.json),
+// respecting the shared DART cool-down (`dart:cool`) and daily cap (`STOCK_DART_MAX`) so abuse cannot drain DART_KEY;
 // otherwise — or when DART fails — Naver's feed (which also carries KRX market notices).
+async function canCallStockDart(env) {
+  const now = Date.now();
+  if (dtCoolMem > now) return false;
+  const day = ymd(kstNow());
+  if (stockDartMem.day !== day) stockDartMem = { day, n: 0 };
+  if (stockDartMem.n >= STOCK_DART_MAX) return false;
+  if (env && env.REPLAY) {
+    try {
+      const cool = await env.REPLAY.get(DT_COOL, 'json');
+      if (cool && cool.until > now) { dtCoolMem = cool.until; return false; }
+      const snap = await env.REPLAY.get(DT_KEY, 'json');
+      if (snap && snap.day === day && (snap.calls || 0) >= DT_HARD) return false;
+    } catch (e) { /* KV optional */ }
+  }
+  stockDartMem.n++;
+  return true;
+}
 async function getDisclosures(code, env) {
-  if (env && env.DART_KEY) {
+  if (env && env.DART_KEY && await canCallStockDart(env)) {
     try {
       const corp = (await getDartCorp(env)).get(code);
       if (corp) return await getDartList(corp, env.DART_KEY);
@@ -1148,10 +1264,11 @@ async function getDisclosures(code, env) {
   const raw = await naver(`https://m.stock.naver.com/api/stock/${code}/disclosure?pageSize=20`);
   const rows = (Array.isArray(raw) ? raw : []).map(r => {
     const d = String(r.datetime || '');
+    const id = r.disclosureId != null && /^[0-9A-Za-z_-]+$/.test(String(r.disclosureId)) ? encodeURIComponent(String(r.disclosureId)) : null;
     return {
       title: decodeEntities(r.title),
       datetime: d ? (/[zZ]|[+-]\d\d:?\d\d$/.test(d) ? d : d + '+09:00') : null,
-      url: `https://m.stock.naver.com/domestic/stock/${code}/notice/${r.disclosureId}`,
+      url: id ? `https://m.stock.naver.com/domestic/stock/${code}/notice/${id}` : null,
     };
   });
   rows.sort((x, y) => (y.datetime || '').localeCompare(x.datetime || ''));
@@ -1160,7 +1277,7 @@ async function getDisclosures(code, env) {
 let dartCorpMem = null;
 async function getDartCorp(env) {
   if (dartCorpMem && Date.now() - dartCorpMem.at < 6 * 3600e3) return dartCorpMem.map;
-  const r = await fetch(assetBase(env) + 'dart_corp.json');
+  const r = await fetch(assetBase(env) + 'dart_corp.json', { signal: AbortSignal.timeout(12e3) });
   if (!r.ok) throw new Error('dart_corp ' + r.status);
   const j = await r.json();                                   // {"005930":"00126380", …}
   dartCorpMem = { at: Date.now(), map: new Map(Object.entries(j.map || j)) };
@@ -1525,7 +1642,7 @@ function toWon(num, unit) {
   const n = parseFloat(String(num).replace(/,/g, ''));
   if (!Number.isFinite(n)) return null;
   const won = /만/.test(unit) ? Math.round(n * 10000) : Math.round(n);
-  return won >= 1000 && won <= 10000000 ? won : null;           // not sure → null
+  return won >= 100 && won <= 10000000 ? won : null;            // 동전주(100원~)까지 허용
 }
 function parseTarget(text) {
   const t = String(text || '');
@@ -1555,14 +1672,17 @@ async function getResearch(code) {
   const ci = g && g.consensusInfo;
   const tm = ci ? pn(ci.priceTargetMean) : null, om = ci ? pn(ci.recommMean) : null;
   const consensus = ci && (tm != null || om != null) ? { targetMean: tm, opinionMean: om, date: ci.createDate || null } : null;
-  const rows = (Array.isArray(list) ? list : []).map(r => ({
-    date: r.writeDate || null,
-    broker: r.brokerName || null,
-    title: decodeEntities(r.title),
-    target: parseTarget(r.previewContent),
-    opinion: parseOpinion(r.previewContent),
-    url: `https://m.stock.naver.com/research/company/${r.researchId}`,
-  }));
+  const rows = (Array.isArray(list) ? list : []).map(r => {
+    const id = r.researchId != null && /^[0-9A-Za-z_-]+$/.test(String(r.researchId)) ? encodeURIComponent(String(r.researchId)) : null;
+    return {
+      date: r.writeDate || null,
+      broker: r.brokerName || null,
+      title: decodeEntities(r.title),
+      target: parseTarget(r.previewContent),
+      opinion: parseOpinion(r.previewContent),
+      url: id ? `https://m.stock.naver.com/research/company/${id}` : null,
+    };
+  });
   return { consensus, rows };
 }
 
@@ -1856,7 +1976,9 @@ const ASSETS = {
   '/data/alerts.json': { file: 'alerts.json', type: JSON_T, ttl: 600, cors: true },   // 시장 경보 (§3-37 ⓐ, daily job 07:50 · 16:40)
   '/data/marks.json': { file: 'marks.json', type: JSON_T, ttl: 600, cors: true },     // 거래 급증 · 신고가 기준 (§3-2, daily job 16:40)
   '/manifest.webmanifest': { file: 'manifest.webmanifest', type: 'application/manifest+json', ttl: 3600 },
-  '/sw.js': { file: 'sw.js', type: 'text/javascript; charset=utf-8', ttl: 3600, extra: { 'service-worker-allowed': '/' } },
+  '/sw.js': { file: 'sw.js', type: 'text/javascript; charset=utf-8', ttl: 0, extra: { 'service-worker-allowed': '/', 'cache-control': 'no-cache' } },
+  '/vendor/d3.min.js': { file: 'vendor/d3.min.js', type: 'text/javascript; charset=utf-8', ttl: 86400 },
+  '/fonts/NotoSerifKR-head-subset.woff2': { file: 'fonts/NotoSerifKR-head-subset.woff2', type: 'font/woff2', ttl: 86400 },
   '/icon.svg': { file: 'icon.svg', type: 'image/svg+xml', ttl: 3600 },
   '/icon-192.png': { file: 'icon-192.png', type: 'image/png', ttl: 3600 },
   '/icon-512.png': { file: 'icon-512.png', type: 'image/png', ttl: 3600 },
@@ -1866,14 +1988,17 @@ const ASSETS = {
 const THEME_WHY_RE = /^\/data\/theme_why\/([1-9]\d{0,4})\.json$/;
 async function getAsset(request, env, ctx, path, spec = ASSETS[path]) {
   const cache = caches.default;
-  const cacheKey = new Request(new URL('/__cache/asset-' + spec.file, request.url).toString());
-  const hit = await cache.match(cacheKey);
-  if (hit) return hit;
-  const r = await fetch(assetBase(env) + spec.file);
+  const host = /^https?:\/\/(localhost|127\.0\.0\.1)\b/i.test(request.url) ? request.url : ORIGIN;
+  const cacheKey = new Request(new URL('/__cache/asset-' + spec.file, host).toString());
+  if (spec.ttl > 0) {
+    const hit = await cache.match(cacheKey);
+    if (hit) return hit;
+  }
+  const r = await fetch(assetBase(env) + spec.file, { signal: AbortSignal.timeout(12e3) });
   if (!r.ok) return fail(r.status === 404 ? 404 : 502, r.status === 404 ? '아직 만들어지지 않은 파일이에요' : '원본을 불러오지 못했어요');
-  const headers = { 'content-type': spec.type, 'cache-control': `public, max-age=${spec.ttl}`, ...(spec.cors ? { 'access-control-allow-origin': ORIGIN } : {}), ...(spec.extra || {}) };
+  const headers = { 'content-type': spec.type, 'cache-control': spec.ttl ? `public, max-age=${spec.ttl}` : 'no-cache', ...(spec.cors ? { 'access-control-allow-origin': ORIGIN } : {}), ...(spec.extra || {}) };
   const res = new Response(await r.arrayBuffer(), { headers });
-  ctx.waitUntil(cache.put(cacheKey, res.clone()));
+  if (spec.ttl > 0) ctx.waitUntil(cache.put(cacheKey, res.clone()));
   return res;
 }
 
@@ -2119,6 +2244,7 @@ async function saveStatus(env, res, prev, event) {
   };
   await env.REPLAY.put(STATUS_KEY, JSON.stringify(st));
   statusMem = st;
+  replayStatusMem = null;
   if (changed && !err) console.log(`replay recorder ${day} ${res.t}: ${res.result}`);
   return st;
 }
@@ -2126,20 +2252,25 @@ async function saveStatus(env, res, prev, event) {
 // GET /api/replay/status → replay:status + {now, nowKst, atKst, ageSec, due, recent, stale} (no-store).
 // due = a weekday 09:06 → session end (KST), when the last minutes should have frames; recent = which of the last
 // 5 minutes have a frame key (KV may answer ~60 s late); stale = due and none of them has one.
+let replayStatusMem = null;
 async function getReplayStatus(env) {
   if (!env.REPLAY) throw new HttpError(503, '리플레이 저장소가 연결되지 않았어요');
-  const now = Date.now(), k = kstNow(), day = ymd(k), wd = k.getUTCDay(), mins = k.getUTCHours() * 60 + k.getUTCMinutes();
+  const now = Date.now();
+  if (replayStatusMem && replayStatusMem.kv === env.REPLAY && Math.abs(now - replayStatusMem.at) < 15e3) return replayStatusMem.body;
+  const k = kstNow(), day = ymd(k), wd = k.getUTCDay(), mins = k.getUTCHours() * 60 + k.getUTCMinutes();
   const due = wd >= 1 && wd <= 5 && mins >= FIRST_MIN + 6 && mins <= hmMin(lastEndTime) + 1;
   const ts = due ? [1, 2, 3, 4, 5].map(i => minHm(mins - i)) : [];
   const got = await kvMany(env.REPLAY, [STATUS_KEY, ...ts.map(t => `replay:${day}:${t}`)], 'text');
   let st = null;
   try { st = JSON.parse(got.get(STATUS_KEY) || 'null'); } catch (e) { st = null; }
   const recent = due ? Object.fromEntries(ts.map(t => [t, got.get(`replay:${day}:${t}`) != null])) : null;
-  return {
+  const body = {
     ...(st && typeof st === 'object' ? st : { result: null }),
     now, nowKst: kstText(now),
     atKst: st && Number.isFinite(st.at) ? kstText(st.at) : null,
     ageSec: st && Number.isFinite(st.at) ? Math.round((now - st.at) / 1000) : null,
     due, recent, stale: due && !Object.values(recent).some(Boolean),
   };
+  replayStatusMem = { kv: env.REPLAY, at: now, body };
+  return body;
 }

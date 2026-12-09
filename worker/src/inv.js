@@ -15,7 +15,16 @@
 
 import { sha256hex, inviteRecord } from './kis.js';
 
-const OLD_IDX = 'inv:index', SLOTS = 20;
+const OLD_IDX = 'inv:index', SLOTS = 20, INV_TTL_S = 180 * 86400;
+const INV_ORIGINS = ['https://panse.pages.dev', 'https://korea-market-heatmap.ssslot.workers.dev'];
+const sameOriginMutation = (request, url) => {
+  const o = request.headers.get('origin');
+  const sfs = (request.headers.get('sec-fetch-site') || '').toLowerCase();
+  if (sfs && sfs !== 'same-origin' && sfs !== 'none') return false;
+  if (!o) return true;
+  if (INV_ORIGINS.includes(o)) return true;
+  return !!url && (url.hostname === 'localhost' || url.hostname === '127.0.0.1') && /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(o);
+};
 const slotKey = k => `inv:s:${k}`;
 const HEX64 = /^[0-9a-f]{64}$/;
 const out = (b, s = 200) => new Response(JSON.stringify(b), { status: s, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'private, no-store' } });
@@ -112,6 +121,7 @@ async function route(request, env, url) {
   if (path === '/api/inv') {
     if (method === 'GET') return out({ items: entries(await index(env, me, { heal: true })).map(x => item(x.e)) });
     if (method !== 'POST') return out({ error: 'GET · POST만 돼요' }, 405);
+    if (!sameOriginMutation(request, url)) return out({ error: 'forbidden' }, 403);
     const raw = await request.text().catch(() => '');
     if (raw.length > 2048) return out({ error: '보낸 내용이 너무 길어요' }, 413);
     let b = null;
@@ -121,7 +131,7 @@ async function route(request, env, url) {
     const list = await index(env, me);
     if (!list.some(x => !x.e)) return out({ error: `초대는 ${SLOTS}개까지 만들 수 있어요` }, 409);
     const token = newToken(), h = await sha256hex(token), at = today();
-    await env.REPLAY.put('inv:' + h, JSON.stringify({ n, at }));
+    await env.REPLAY.put('inv:' + h, JSON.stringify({ n, at }), { expirationTtl: INV_TTL_S });
     if (!(await claim(env, list, { h, n, at }))) {               // 칸을 못 가졌으면 기록도 되돌려요(목록에 없는 초대가 남지 않게)
       await env.REPLAY.delete('inv:' + h);
       return out({ error: `초대는 ${SLOTS}개까지 만들 수 있어요` }, 409);
@@ -131,6 +141,7 @@ async function route(request, env, url) {
   const m = path.match(/^\/api\/inv\/([^/]+)$/);
   if (!m) return out({ error: '없는 경로예요' }, 404);
   if (method !== 'DELETE') return out({ error: 'DELETE만 돼요' }, 405);
+  if (!sameOriginMutation(request, url)) return out({ error: 'forbidden' }, 403);
   const id = m[1];
   if (!/^[0-9a-f]{12}$/.test(id)) return out({ error: 'id가 올바르지 않아요' }, 400);
   const list = await index(env, me);

@@ -33,8 +33,8 @@ const handler = (op, params) => {
   return paged(rows, params);
 };
 const reset = (t = '2026-11-16T14:00:00') => { dgResetMemory(); net.calls.length = 0; net.handler = handler; fail = {}; pub.cap = pub.credit = '20261113'; edge.on = false; edge.store.clear(); edge.puts.length = 0; at(t); };
-async function get(env, path, colo) {
-  const req = new Request('https://panse.pages.dev' + path);
+async function get(env, path, colo, headers = {}) {
+  const req = new Request('https://panse.pages.dev' + path, { headers });
   if (colo) Object.defineProperty(req, 'cf', { value: { colo } });
   const pending = [];
   const res = await W.fetch(req, env, { waitUntil: p => pending.push(p) });
@@ -157,12 +157,16 @@ await R.test('status: counters, cool-down, last error, snapshot ages — no key;
   assert.equal(s0.key, true); assert.equal(s0.snapshots.funds, null); assert.equal(s0.apis.kofia.calls, 0); assert.equal(s0.apis.kofia.cap, 300);
   assert.equal(s0.expectedBasDt, '2026-11-13');
   net.handler = (op, params) => (op === 'getItemInfo_V2' ? paged([{ basDt: params.basDt, srtnCd: 'A005930', isinCd: 'KR7005930003', itmsNm: '삼성전자', crno: '1301110006246', corpNm: '삼성전자(주)', mrktCtg: 'KOSPI' }], params) : handler(op, params));
-  const s1 = (await get(env, '/api/datago/status?warm=1')).body;
+  assert.equal((await get(env, '/api/datago/status?warm=1')).status, 403, 'warm=1 requires dev invite');
+  const devTok = 'devTokenForDatagoWarmTest00001';
+  const digest = [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(devTok)))].map(b => b.toString(16).padStart(2, '0')).join('');
+  await kv.put('inv:' + digest, JSON.stringify({ n: 'dev', dev: 1 }));
+  const s1 = (await get(env, '/api/datago/status?warm=1', null, { 'x-panse-inv': devTok })).body;
   assert.equal(s1.snapshots.funds.basDt, '2026-11-13'); assert.equal(s1.snapshots.funds.points.deposit > 250, true);
   assert.equal(s1.snapshots.crno.n, 1); assert.equal(s1.apis.kofia.calls, 2); assert.equal(s1.apis.krx.calls, 1);
   assert.ok(!JSON.stringify(s1).includes('1301110006246'), 'the crno table itself is not published');
   const n = net.calls.length;
-  await get(env, '/api/datago/status?warm=1');
+  await get(env, '/api/datago/status?warm=1', null, { 'x-panse-inv': devTok });
   assert.equal(net.calls.length, n, 'nothing due → no calls');
   assert.equal((await get(env, '/api/datago/status')).cc, 'no-store');
 });

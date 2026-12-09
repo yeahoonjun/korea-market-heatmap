@@ -108,13 +108,16 @@ export async function kisGet(env, path, tr, params, { custtype = 'P', timeout = 
   }
 }
 
+const RAW_PATH_RE = /^\/uapi\/domestic-stock\/v1\/(quotations|ranking)\/[a-z0-9-]+$/;
+const KIS_ORIGIN = 'https://panse.pages.dev';
+
 export async function kisRawRoute(request, env, url) {
   const inv = await inviteOf(request, env);
-  const out = (b, s = 200) => new Response(JSON.stringify(b), { status: s, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'access-control-allow-origin': '*' } });
+  const out = (b, s = 200) => new Response(JSON.stringify(b), { status: s, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'access-control-allow-origin': KIS_ORIGIN } });
   if (!inv || !inv.dev) return out({ error: 'forbidden' }, 403);
   const path = url.searchParams.get('path') || '';
   const tr = url.searchParams.get('tr') || '';
-  if (!RAW_PATHS.some(p => path.startsWith(p)) || !/^[A-Za-z0-9]{6,16}$/.test(tr) || /\.\./.test(path)) return out({ error: 'bad path or tr' }, 400);
+  if (!RAW_PATH_RE.test(path) || !/^[A-Za-z0-9]{6,16}$/.test(tr)) return out({ error: 'bad path or tr' }, 400);
   const params = {};
   for (const [k, v] of url.searchParams) if (k !== 'path' && k !== 'tr' && k !== 'custtype') params[k] = v;
   try {

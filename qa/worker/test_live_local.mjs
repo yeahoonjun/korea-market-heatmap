@@ -16,7 +16,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 const ROOT = new URL('../../', import.meta.url).pathname;
-const MOD = process.env.WS_MODULES || (existsSync(ROOT + 'worker/node_modules/ws') ? ROOT + 'worker/node_modules/' : '/home/claude/heatmap/worker/node_modules/');
+const MOD = process.env.WS_MODULES || (existsSync(ROOT + 'worker/node_modules/ws') ? ROOT + 'worker/node_modules/' : ROOT + 'worker/node_modules/');
 const WebSocket = createRequire(MOD)('ws');
 const WRANGLER = MOD + '.bin/wrangler';
 const arg = (k, d) => { const i = process.argv.indexOf('--' + k); return i < 0 ? d : process.argv[i + 1]; };

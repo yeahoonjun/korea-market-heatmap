@@ -96,7 +96,7 @@ const row = i => {
   return r;
 };
 const rows = Array.from({ length: 600 }, (_, i) => row(i));
-const FAST = ['p', 'd', 'r', 'lim', 'op', 'hi', 'lo', 'hx'], SLOW = ['cap', 'tv', 'v'], NXF = ['p', 'd', 'r', 's', 'o', 'op', 'hi', 'lo'], NXS = ['v', 'tv', 't'];
+const FAST = ['p', 'd', 'r', 't', 'lim', 'op', 'hi', 'lo', 'hx'], SLOW = ['cap', 'tv', 'v'], NXF = ['p', 'd', 'r', 's', 'o', 't', 'op', 'hi', 'lo'], NXS = ['v', 'tv'];
 function mutate(o) {
   const n = cloneRow(o);
   for (const k of [...FAST, ...SLOW]) if (rnd() < 0.3) { if (rnd() < 0.1) delete n[k]; else n[k] = Math.round((n[k] || 1000) * (1 + (rnd() - 0.5) / 50)); }

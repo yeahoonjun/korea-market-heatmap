@@ -44,7 +44,7 @@ export async function liveRoute(request, env, ctx, url) {
   if (request.method !== 'GET') return jsonRes({ error: 'GET만 받아요' }, 405);
   if ((request.headers.get('upgrade') || '').toLowerCase() !== 'websocket') return jsonRes({ error: 'WebSocket 연결만 받아요' }, 426);
   const origin = request.headers.get('origin');
-  if (origin && !originOk(origin, env, url)) return jsonRes({ error: '허용되지 않은 출처예요' }, 403);
+  if ((!origin && !isLocal(url.hostname)) || (origin && !originOk(origin, env, url))) return jsonRes({ error: '허용되지 않은 출처예요' }, 403);
   const now = Date.now();
   if (!devOpen(env, url) && sessionState(now, null, null) !== 'open') return offSocket('closed', openAt(now, null));   // weekends, nights: no DO request
   const gate = await gateGet(request);
@@ -173,6 +173,7 @@ export class MarketHub {
     this.tick = 0;
     this.lastSent = 0;
     this.lastPollAt = 0;
+    this.lastAwakeAt = 0;
     this.backoff = 0;
     this.polling = false;         // an alarm is running: a connect must not schedule another one on top of it
     this.devHost = false;         // requests reach this hub through localhost (wrangler dev) — gates the test-only clock
@@ -192,7 +193,12 @@ export class MarketHub {
   begin(units) { const t = Date.now(); roll(this.g, t); charge(this.g, units); return t; }
   async finish(t0) {
     const now = Date.now();
-    charge(this.g, 0, Math.max(1, now - t0));        // handler wall time = the duration proxy
+    // 3초 알람은 Cloudflare Hibernation 유예(~10초)보다 짧아 소켓이 열린 동안 벽시계 전체가 과금됩니다.
+    const wall = this.lastAwakeAt && now - this.lastAwakeAt <= 10500 && this.state.getWebSockets().length > 0
+      ? Math.max(now - t0, now - this.lastAwakeAt)
+      : Math.max(1, now - t0);
+    this.lastAwakeAt = now;
+    charge(this.g, 0, wall);
     this.tripped(now);                                 // a limit reached by this event shuts the hub now, not on the next one
     // one SQLite row per event; a failed write must not lose the 101 of an accepted socket (it would hold a slot unseen)
     try { await this.state.storage.put('guard', this.g); }

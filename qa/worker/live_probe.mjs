@@ -6,7 +6,7 @@ import { createRequire } from 'node:module';
 import { existsSync } from 'node:fs';
 
 const ROOT = new URL('../../', import.meta.url).pathname;
-const MOD = process.env.WS_MODULES || (existsSync(ROOT + 'worker/node_modules/ws') ? ROOT + 'worker/node_modules/' : '/home/claude/heatmap/worker/node_modules/');
+const MOD = process.env.WS_MODULES || (existsSync(ROOT + 'worker/node_modules/ws') ? ROOT + 'worker/node_modules/' : ROOT + 'worker/node_modules/');
 const WebSocket = createRequire(MOD)('ws');
 const base = (process.argv.slice(2).find(a => /^https?:\/\//.test(a)) || 'https://panse.pages.dev').replace(/\/+$/, '');
 const i = process.argv.indexOf('--secs'), secs = i > 0 ? +process.argv[i + 1] : 20;

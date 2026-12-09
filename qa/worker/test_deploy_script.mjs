@@ -35,6 +35,7 @@ globalThis.fetch = async (url, init = {}) => {
     return new Response('{}', { status: 404 });
   }
   if (url.includes('/api/time')) return S.smokeOk ? new Response(JSON.stringify({ t: Date.now() })) : new Response('x', { status: 500 });
+  if (url.includes('/api/health')) return S.smokeOk ? new Response(JSON.stringify({ ok: true })) : new Response('x', { status: 500 });
   if (url.includes('/api/live/state')) return new Response(JSON.stringify({ sockets: 0, guard: { doRequests: { today: 1, dayLimit: 20000 }, trip: null } }));
   return new Response('?', { status: 404 });
 };

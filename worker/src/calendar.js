@@ -42,16 +42,41 @@ export const FOMC = [
   ['2026-01-28', 0], ['2026-03-18', 1], ['2026-04-29', 0], ['2026-06-17', 1], ['2026-07-29', 0], ['2026-09-16', 1], ['2026-10-28', 0], ['2026-12-09', 1],
   ['2027-01-27', 0], ['2027-03-17', 0], ['2027-04-28', 0], ['2027-06-09', 0], ['2027-07-28', 0], ['2027-09-15', 0], ['2027-10-27', 0], ['2027-11-17', 0],
 ].map(([d, sep]) => ({ d, sep: !!sep, tentative: d >= '2027-01-01' ? '연준: 직전 회의에서 확정' : null }));
-// KRX: closed days and special sessions (only what a source confirmed; calendar.md §2-4). Add the next year when KRX announces it.
+// KRX: closed days and special sessions (2026–2027 한국 공휴일 · 대체공휴일 · 연말 휴장 · 특수 개장).
 export const KRX_DAYS = {
+  '2026-01-01': { kind: 'closed', note: '휴장 · 신정' },
+  '2026-02-16': { kind: 'closed', note: '휴장 · 설날 연휴' },
+  '2026-02-17': { kind: 'closed', note: '휴장 · 설날' },
+  '2026-02-18': { kind: 'closed', note: '휴장 · 설날 연휴' },
+  '2026-03-02': { kind: 'closed', note: '휴장 · 삼일절 대체공휴일' },
   '2026-05-01': { kind: 'closed', note: '휴장 · 노동절' },
+  '2026-05-05': { kind: 'closed', note: '휴장 · 어린이날' },
+  '2026-05-25': { kind: 'closed', note: '휴장 · 부처님오신날 대체공휴일' },
   '2026-06-03': { kind: 'closed', note: '휴장 · 지방선거일' },
   '2026-07-17': { kind: 'closed', note: '휴장 · 제헌절' },
+  '2026-08-17': { kind: 'closed', note: '휴장 · 광복절 대체공휴일' },
+  '2026-09-24': { kind: 'closed', note: '휴장 · 추석 연휴' },
+  '2026-09-25': { kind: 'closed', note: '휴장 · 추석' },
+  '2026-10-05': { kind: 'closed', note: '휴장 · 개천절 대체공휴일' },
+  '2026-10-09': { kind: 'closed', note: '휴장 · 한글날' },
   '2026-11-19': { kind: 'special', note: '수능 · 정규장 10:00–16:30', open: '10:00', close: '16:30' },
   '2026-12-25': { kind: 'closed', note: '휴장 · 성탄절' },
   '2026-12-31': { kind: 'closed', note: '휴장 · 연말', tentative: '거래소 공지 전' },
   '2027-01-01': { kind: 'closed', note: '휴장 · 신정' },
   '2027-01-04': { kind: 'special', note: '첫 거래일 · 10:00 개장', open: '10:00', tentative: '거래소 공지 전' },
+  '2027-02-08': { kind: 'closed', note: '휴장 · 설날 연휴' },
+  '2027-02-09': { kind: 'closed', note: '휴장 · 설날 대체공휴일' },
+  '2027-03-01': { kind: 'closed', note: '휴장 · 삼일절' },
+  '2027-05-05': { kind: 'closed', note: '휴장 · 어린이날' },
+  '2027-05-13': { kind: 'closed', note: '휴장 · 부처님오신날' },
+  '2027-08-16': { kind: 'closed', note: '휴장 · 광복절 대체공휴일' },
+  '2027-09-14': { kind: 'closed', note: '휴장 · 추석 연휴' },
+  '2027-09-15': { kind: 'closed', note: '휴장 · 추석' },
+  '2027-09-16': { kind: 'closed', note: '휴장 · 추석 연휴' },
+  '2027-10-04': { kind: 'closed', note: '휴장 · 개천절 대체공휴일' },
+  '2027-10-11': { kind: 'closed', note: '휴장 · 한글날 대체공휴일' },
+  '2027-12-27': { kind: 'closed', note: '휴장 · 성탄절 대체공휴일' },
+  '2027-12-31': { kind: 'closed', note: '휴장 · 연말', tentative: '거래소 공지 전' },
 };
 // FRED releases (release_id → title, ET time or null when unconfirmed, base star, value series for after the release)
 // series value: u = FRED units transform, f = format (pct: signed %, rate: %, man: × mult → 만 단위, num)
@@ -370,7 +395,7 @@ async function dartRefresh(env, now, prev) {
           for (const x of j.list || []) {
             const t = String(x.report_nm || '').replace(/\s+/g, ' ').trim();
             const kind = CAP_RE.pifric.test(t) ? 'pifric' : CAP_RE.fric.test(t) ? 'fric' : CAP_RE.estk.test(t) ? 'estk' : null;
-            if (!kind || !/^\d{6}$/.test(x.stock_code || '') || filings[x.rcept_no]) continue;
+            if (!kind || !/^[0-9A-Z]{6}$/.test(x.stock_code || '') || filings[x.rcept_no]) continue;
             filings[x.rcept_no] = { c: x.stock_code, n: String(x.corp_name || '').trim(), corp: x.corp_code, kind, rd: x.rcept_dt, title: t };
           }
           if (!j.total_page || page >= +j.total_page) break;
@@ -674,13 +699,15 @@ export function corpClass(e) {
   return { cls: 'etc' };
 }
 const prevTrading = d => { let x = addDays(d, -1); for (let i = 0; i < 10 && !isTradingDay(x); i++) x = addDays(x, -1); return x; };
+// KRX T+2 결제 기준 권리락일: 기준일이 영업일이면 직전 영업일, 휴장일(예: 12/31)이면 직전 영업일(12/30)의 앞 영업일(12/29).
+export const exDateOf = d => prevTrading(isTradingDay(d) ? d : prevTrading(d));
 function tagCorp(e) {
   const { cls, minor } = corpClass(e);
   e.cls = cls;
   if (minor) { e.minor = true; e.star = 1; } else delete e.minor;
-  // a DART 신주배정기준일: the ex-rights day is the trading day before it (T+2 settlement) — the page shows it with the date
+  // a DART 신주배정기준일: the ex-rights day is T+2 settlement cutoff — the page shows it with the date
   if (cls === 'rights' && !minor && e.src === 'dart' && !/권리락/.test(e.sub || '')) {
-    const x = prevTrading(e.d);
+    const x = exDateOf(e.d);
     e.exd = x;
     e.sub = [`권리락 ${md(x)}`, e.sub].filter(Boolean).join(' · ');
   }

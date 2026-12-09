@@ -81,8 +81,12 @@ export function parseEst(j) {
   rows.sort((a, b) => a.no - b.no);
   return { no: rows.length ? rows[rows.length - 1].no : 0, rows };
 }
-// ① 응답 → 행 [코드, 이름, 금액(억원 소수 1), 수량(주), 현재가, 등락률]
-export function parseRank(j, who) {
+// ① 응답 → 행 [코드, 이름, 금액(억원 소수 1), 수량(주), 현재가, 등락률, 기관세부?]
+// side('buy'|'sell'): 방향이 어긋난 행(예: 얇은 장세에서 순매도 30행 하단에 섞인 순매수)을 걸러 부호 반전을 막아요.
+// who === 'i'일 때 이미 수신되는 기관 세부 주체(연기금·투신·보험·은행·종금·기타)를 7번째 칸에 선택적으로 보존해요.
+const INST_SUB = [['fund', 'fund_ntby_tr_pbmn'], ['ivtr', 'ivtr_ntby_tr_pbmn'], ['insu', 'insu_ntby_tr_pbmn'],
+  ['bank', 'bank_ntby_tr_pbmn'], ['mrbn', 'mrbn_ntby_tr_pbmn'], ['etc', 'etc_orgt_ntby_tr_pbmn'], ['corp', 'etc_corp_ntby_tr_pbmn']];
+export function parseRank(j, who, side = null) {
   const out = j && Array.isArray(j.output) ? j.output : [];
   const amtK = who === 'f' ? 'frgn_ntby_tr_pbmn' : 'orgn_ntby_tr_pbmn', qtyK = who === 'f' ? 'frgn_ntby_qty' : 'orgn_ntby_qty';
   const rows = [];
@@ -91,10 +95,23 @@ export function parseRank(j, who) {
     const c = String(x.mksc_shrn_iscd || '').trim();
     if (!CODE_RE.test(c)) continue;
     const amt = kn(x[amtK]), qty = kn(x[qtyK] != null ? x[qtyK] : x.ntby_qty);
+    const dirVal = amt != null ? amt : qty;
+    if (side === 'buy' && dirVal != null && dirVal <= 0) continue;
+    if (side === 'sell' && dirVal != null && dirVal >= 0) continue;
     let ratio = kn(x.prdy_ctrt);
     const sg = String(x.prdy_vrss_sign || '');
     if (ratio != null) ratio = sg === '4' || sg === '5' ? -Math.abs(ratio) : sg === '1' || sg === '2' ? Math.abs(ratio) : ratio;
-    rows.push([c, String(x.hts_kor_isnm || '').trim().slice(0, 40), amt == null ? null : r1(amt / 100), qty, kn(x.stck_prpr), ratio]);
+    const row = [c, String(x.hts_kor_isnm || '').trim().slice(0, 40), amt == null ? null : r1(amt / 100), qty, kn(x.stck_prpr), ratio];
+    if (who === 'i') {
+      const sub = {};
+      let any = false;
+      for (const [k, fk] of INST_SUB) {
+        const v = kn(x[fk]);
+        if (v != null && v !== 0) { sub[k] = r1(v / 100); any = true; }
+      }
+      if (any) row.push(sub);
+    }
+    rows.push(row);
   }
   return rows;
 }
@@ -191,7 +208,7 @@ async function fetchRanks(run, no) {
     if (!run.room()) break;
     const [m, w, s] = k.split('.');
     const r = await run.call(R1, TR1, { FID_COND_MRKT_DIV_CODE: 'V', FID_COND_SCR_DIV_CODE: '16449', FID_INPUT_ISCD: MK[m], FID_DIV_CLS_CODE: '1', FID_RANK_SORT_CLS_CODE: SIDE[s], FID_ETC_CLS_CODE: WHO[w] });
-    if (r.kind === 'ok') st.rnext.got[k] = parseRank(r.j, w);
+    if (r.kind === 'ok') st.rnext.got[k] = parseRank(r.j, w, s);
     else if (r.kind === 'perm' || r.kind === 'transient') noteErr(run.env, st, 'rank-' + r.code, r.msg, run.now);
   }
   if (rankKeys(no).every(k => st.rnext.got[k])) swapRank(st, run.now);
@@ -481,12 +498,23 @@ async function stockRoute(request, env, code) {
   return priv({ code, date, slots });
 }
 
-/* /api/flows/market — 공개 */
+/* /api/flows/market — 공개 (dealTrendInfo + 함께 내려오는 programTrendInfo) */
+export function programOf(j) {
+  const p = j && j.programTrendInfo;
+  if (!p || typeof p !== 'object') return null;
+  const arb = kn(p.arbiValue ?? p.arbitrageValue ?? p.arbi ?? p.arbitrageNetBuyValue);
+  const nonArb = kn(p.nonArbiValue ?? p.nonArbitrageValue ?? p.nonArbi ?? p.nonArbitrageNetBuyValue);
+  const total = kn(p.totalValue ?? p.totalProgramValue ?? p.total ?? p.programNetBuyValue);
+  if (arb == null && nonArb == null && total == null) return null;
+  return { arb, nonArb, total: total != null ? total : (arb != null && nonArb != null ? r1(arb + nonArb) : null) };
+}
 export function dealOf(j) {
   const d = j && j.dealTrendInfo;
   if (!d || typeof d !== 'object') return null;
   const v = { personal: kn(d.personalValue), foreign: kn(d.foreignValue), institutional: kn(d.institutionalValue) };
   if (v.personal == null && v.foreign == null && v.institutional == null) return null;
+  const prog = programOf(j);
+  if (prog) v.program = prog;
   return { v, date: /^\d{8}$/.test(String(d.bizdate || '')) ? String(d.bizdate) : null };
 }
 export function marketTtl(now) {

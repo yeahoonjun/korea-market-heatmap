@@ -669,6 +669,18 @@ section('12. Pages _worker.js passes header + method + body through');
   check('DELETE unchanged', seen.m === 'DELETE' && seen.h === OWNER);
 }
 
+section('13. parseRank sign filter + inst sub-types + dealOf programTrendInfo');
+{
+  const fmod = await import(new URL('worker/src/flows.js', ROOT).href);
+  const sellRows = fmod.parseRank({ output: [
+    { mksc_shrn_iscd: '005930', hts_kor_isnm: '삼성전자', orgn_ntby_tr_pbmn: '-15000', orgn_ntby_qty: '-2000', stck_prpr: '75000', prdy_ctrt: '1.2', prdy_vrss_sign: '5', fund_ntby_tr_pbmn: '-8000', ivtr_ntby_tr_pbmn: '-3000' },
+    { mksc_shrn_iscd: '000660', hts_kor_isnm: 'SK하이닉스', orgn_ntby_tr_pbmn: '5000', orgn_ntby_qty: '200', stck_prpr: '250000', prdy_ctrt: '2.0', prdy_vrss_sign: '2' },
+  ] }, 'i', 'sell');
+  check('sell filter drops positive row and preserves inst sub-types', sellRows.length === 1 && sellRows[0][0] === '005930' && sellRows[0][6] && sellRows[0][6].fund === -80 && sellRows[0][6].ivtr === -30, sellRows);
+  const dm = fmod.dealOf({ dealTrendInfo: { bizdate: '20261209', personalValue: '+100', foreignValue: '-200', institutionalValue: '+100' }, programTrendInfo: { arbiValue: '+50', nonArbiValue: '-180', totalValue: '-130' } });
+  check('dealOf extracts programTrendInfo alongside dealTrendInfo', dm && dm.v.program && dm.v.program.arb === 50 && dm.v.program.nonArb === -180 && dm.v.program.total === -130, dm);
+}
+
 console.log(`\nflows live: ${pass}/${pass + failed} passed`);
 Date.now = realNow;
 process.exit(failed ? 1 : 0);

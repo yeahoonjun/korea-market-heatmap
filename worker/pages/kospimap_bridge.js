@@ -14,7 +14,7 @@ a{display:inline-flex;align-items:center;min-height:44px;padding:0 18px;border-r
 <p>관심종목과 설정을 가지고 panse.pages.dev로 옮기는 중이에요.</p>
 <a id="go" href="${NEW}/">판세 열기</a></main>
 <script>(function(){var keep=location.hash.replace(/^#/,''),o={},n=0;
-try{for(var i=0;i<localStorage.length;i++){var k=localStorage.key(i);if(k&&k.indexOf('khm.')===0){o[k]=localStorage.getItem(k);n++;}}}catch(e){}
+try{for(var i=0;i<localStorage.length;i++){var k=localStorage.key(i);if(k&&k.indexOf('khm.')===0&&k!=='khm.inv'){o[k]=localStorage.getItem(k);n++;}}}catch(e){}
 var to='${NEW}/'+location.search;
 if(n){try{to+='#khm-import='+encodeURIComponent(btoa(unescape(encodeURIComponent(JSON.stringify(o)))))+(keep?'~'+keep:'');}catch(e){to+=keep?'#'+keep:'';}}
 else if(keep)to+='#'+keep;

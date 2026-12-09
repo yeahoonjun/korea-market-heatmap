@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
   calendarRoute, parseBok, parseKostat, etToKst, expiryEvents, datesIn, dartEvents, periodOf, groupCorp, fmtVal,
-  fscDivEvents, starKr, BOK_MEETINGS, corpClass,
+  fscDivEvents, starKr, BOK_MEETINGS, corpClass, exDateOf, KRX_DAYS,
 } from '../../worker/src/calendar.js';
 import { dgResetMemory } from '../../worker/src/datago.js';
 
@@ -415,6 +415,12 @@ await t('fscDivEvents: 우선주 · isin → code', () => {
   const e = fscDivEvents({ isinCd: 'KR7005935002', stckIssuCmpyNm: '삼성전자', dvdnBasDt: '20261231', stckGenrDvdnAmt: '1,445', scrsItmsKcdNm: '우선주' });
   assert.deepEqual([e[0].c, e[0].sub], ['005935', '1주당 1,445원 (우선주)']);
   assert.deepEqual(fscDivEvents({ isinCd: 'US0000000000' }), []);
+});
+await t('exDateOf: T+2 rule on trading vs holiday record dates & expanded KRX_DAYS', () => {
+  assert.equal(exDateOf('2026-12-01'), '2026-11-30');   // trading day record date → prev trading day
+  assert.equal(exDateOf('2026-12-31'), '2026-12-29');   // 12/31 KRX holiday → settle 12/30 → ex-date 12/29
+  assert.equal(KRX_DAYS['2026-09-25'].kind, 'closed');  // 추석 포함
+  assert.equal(KRX_DAYS['2027-09-15'].kind, 'closed');  // 2027 추석 포함
 });
 
 console.log = origLog;

@@ -115,10 +115,10 @@ export function overBudget(g, lim, ms) {
 /* ── delta rules: the page's applyPatch must stay identical (realtime.md §5-3) ──
    patch = {c, …only the keys that changed}; null = key removed; nx is merged key by key (null = NXT gone, a new nx comes whole).
    FAST keys every tick, SLOW keys every SLOW_EVERY-th tick. The hub keeps rows exactly as the pages hold them. */
-const FAST = ['p', 'd', 'r', 'lim', 'op', 'hi', 'lo', 'hx'];   // hx = 거래정지 (§3-37 ⓐ): 1 while halted, null when lifted
+const FAST = ['p', 'd', 'r', 't', 'lim', 'op', 'hi', 'lo', 'hx'];   // t = KRX 체결시각(통합 비교용), hx = 거래정지 (§3-37 ⓐ)
 const SLOW = ['cap', 'tv', 'v'];
-const NX_FAST = ['p', 'd', 'r', 's', 'o', 'op', 'hi', 'lo'];
-const NX_SLOW = ['v', 'tv', 't'];
+const NX_FAST = ['p', 'd', 'r', 's', 'o', 't', 'op', 'hi', 'lo'];  // t = NXT 체결시각(3초 델타에 포함 — 통합 비교 30초 지연 해소)
+const NX_SLOW = ['v', 'tv'];
 export function diffRow(o, n, slow) {
   let p = null;
   const put = (k, v) => { (p ||= { c: n.c })[k] = v === undefined ? null : v; };

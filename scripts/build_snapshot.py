@@ -357,7 +357,17 @@ def main():
                 p, d = kp, kp - base
                 r = round(d / base * 100, 2)
                 if moved:
-                    lim = 1 if r >= 29.5 else -1 if r <= -29.5 else 0
+                    # KRX unified tick-size limit check (handles penny stocks and avoids flagging IPO day-1 > 30.5%)
+                    def _tick(px):
+                        for cut, step in ((2000, 1), (5000, 5), (20000, 10), (50000, 50), (200000, 100), (500000, 500)):
+                            if px < cut:
+                                return step
+                        return 1000
+                    t_up = _tick(base * 1.3)
+                    t_dn = _tick(base * 0.7)
+                    ul = int(base * 1.3) // t_up * t_up
+                    ll = (int(base * 0.7) + t_dn - 1) // t_dn * t_dn
+                    lim = 1 if (28.5 <= r <= 30.5 and p >= ul) else (-1 if (-30.5 <= r <= -28.5 and p <= ll) else 0)
         tv = num(s.get("accumulatedTradingValueRaw"))
         tv = round(tv / 1e8) if tv is not None else round((num(s.get("accumulatedTradingValue")) or 0) / 100)
         v = num(s.get("accumulatedTradingVolumeRaw") or s.get("accumulatedTradingVolume"), int) or 0

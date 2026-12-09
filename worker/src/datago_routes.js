@@ -9,21 +9,32 @@ import { DG_APIS, dgApiStatus, dgPeek, dgSnapshot, dgJson, dgKey, kstIso, expect
 import { FUNDS_SPEC, FUNDS_KEY, fundsRoute } from './datago_funds.js';
 import { CRNO_SPEC, CRNO_KEY } from './datago_crno.js';
 import { LEND_IDX } from './stock_datago.js';
+import { inviteOf } from './kis.js';
 
 const ymdOrNull = s => (typeof s === 'string' && /^\d{8}$/.test(s) ? dashYmd(s) : null);
+let statusMem = null;
 
 export async function datagoRoute(request, env, ctx, url) {
   env = env || {};
   if (url.pathname === '/api/datago/status') {
-    if (url.searchParams.get('warm') === '1') {
+    const warm = url.searchParams.get('warm') === '1';
+    if (warm) {
+      let inv = null;
+      try { inv = await inviteOf(request, env); }
+      catch (e) { if (e && e.status === 503) return dgJson({ error: 'unavailable' }, 503); throw e; }
+      if (!inv || !inv.dev) return dgJson({ error: 'forbidden' }, 403);
+      statusMem = null;
       await Promise.all([dgSnapshot(env, ctx, FUNDS_SPEC), dgSnapshot(env, null, CRNO_SPEC)]);
     }
     const now = Date.now();
+    if (!warm && statusMem && statusMem.kv === env.REPLAY && Math.abs(now - statusMem.at) < 30e3) {
+      return dgJson(statusMem.body);
+    }
     const [kofia, krx, lend, corp, divi, funds, crno, lendIdx] = await Promise.all([
       dgApiStatus(env, DG_APIS.kofia, now), dgApiStatus(env, DG_APIS.krx, now),
       dgApiStatus(env, DG_APIS.lend, now), dgApiStatus(env, DG_APIS.corp, now), dgApiStatus(env, DG_APIS.divi, now),   // 종목 페이지 (stock_datago.js)
       dgPeek(env, FUNDS_KEY), dgPeek(env, CRNO_KEY), dgPeek(env, LEND_IDX)]);
-    return dgJson({
+    const body = {
       now: kstIso(now), key: !!dgKey(env), expectedBasDt: dashYmd(expectedBasDt(now)),
       apis: { kofia, krx, lend, corp, divi },
       snapshots: {
@@ -37,7 +48,9 @@ export async function datagoRoute(request, env, ctx, url) {
           days: Object.values(lendIdx.days).filter(n => n > 0).length, empty: Object.values(lendIdx.days).filter(n => !(n > 0)).length,
           rows: lendIdx.basDt ? lendIdx.days[lendIdx.basDt] : 0 } : null,
       },
-    });
+    };
+    statusMem = { kv: env.REPLAY, at: now, body };
+    return dgJson(body);
   }
   return fundsRoute(request, env, ctx, url);
 }

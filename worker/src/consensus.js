@@ -50,7 +50,7 @@ async function getJSON(url, ms = CONS.TIMEOUT) {
 // 상위 n 보통주(코드 끝자리 0 — 우선주 제외) by cap, 두 시장 합쳐서
 export function topCodes(snap, n = CONS.TOP_N) {
   const rows = (snap && Array.isArray(snap.stocks) ? snap.stocks : [])
-    .filter(s => s && /^\d{5}0$/.test(String(s.c)) && Number(s.cap) > 0);
+    .filter(s => s && /^[0-9A-Z]{5}0$/.test(String(s.c)) && Number(s.cap) > 0);
   rows.sort((a, b) => Number(b.cap) - Number(a.cap) || String(a.c).localeCompare(String(b.c)));
   return rows.slice(0, n).map(s => ({ c: String(s.c), n: s.n || '', m: s.m === 'Q' ? 'Q' : 'K' }));
 }

@@ -179,6 +179,8 @@ console.log('test-only overrides cannot loosen anything (nit)');
   NOW = K('2026-11-16T10:00:00');
   const r1 = await liveRoute(mk('panse.pages.dev'), env, ctx, new URL(`https://panse.pages.dev/api/live`));
   ok('LIVE_ORIGINS ignored on the public host → 403', r1.status === 403 && hubCalls === 0);
+  const rNoOrig = await liveRoute(new Request('https://panse.pages.dev/api/live', { headers: { upgrade: 'websocket' } }), env, ctx, new URL('https://panse.pages.dev/api/live'));
+  ok('missing Origin on the public host → 403', rNoOrig.status === 403 && hubCalls === 0);
   const r2 = await liveRoute(mk('127.0.0.1'), env, ctx, new URL(`http://127.0.0.1:8911/api/live`));
   ok('LIVE_ORIGINS honoured on 127.0.0.1 (reaches the hub)', r2.status === 101 && hubCalls === 1);
 }

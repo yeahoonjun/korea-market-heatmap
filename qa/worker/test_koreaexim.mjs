@@ -83,9 +83,9 @@ function reset(t = '2026-11-16T12:00:00') {
   edge.on = false; edge.store.clear(); edge.puts.length = 0; at(t);
   KX.DAY_MAX = 120; KX.WALK_MAX = 6;
 }
-async function get(path, env = env0(kv), method = 'GET') {
+async function get(path, env = env0(kv), method = 'GET', headers = {}) {
   const ctx = ctxOf();
-  const res = await W.fetch(new Request('https://panse.pages.dev' + path, { method }), env, ctx);
+  const res = await W.fetch(new Request('https://panse.pages.dev' + path, { method, headers }), env, ctx);
   await ctx.flush();
   const text = await res.text();
   let body = null; try { body = JSON.parse(text); } catch (e) { /* not JSON */ }
@@ -346,16 +346,20 @@ await R.test('TONA appears in rate items only when the source sends it', async (
   const r = await rate();
   assert.ok(r.body.items.some(x => x.key === 'TONAON' && x.family === 'TONA' && x.cur === 'JPY'));
 });
-await R.test('validation: kind missing / wrong → 400, POST → 405; probe still answers without the key in it', async () => {
+await R.test('validation: kind missing / wrong → 400, POST → 405; probe requires dev invite and hides keys', async () => {
   reset();
   assert.equal((await get('/api/koreaexim')).status, 400);
   assert.equal((await get('/api/koreaexim?kind=swap')).status, 400);
   assert.equal((await get('/api/koreaexim?kind=fx', env0(kv), 'POST')).status, 405);
-  const p = await get('/api/koreaexim/probe');
+  assert.equal((await get('/api/koreaexim/probe')).status, 403, 'probe without dev invite → 403');
+  const devTok = 'devTokenForKoreaEximProbeTest01';
+  const digest = [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(devTok)))].map(b => b.toString(16).padStart(2, '0')).join('');
+  await kv.put('inv:' + digest, JSON.stringify({ n: 'dev', dev: 1 }));
+  const p = await get('/api/koreaexim/probe', env0(kv), 'GET', { 'x-panse-inv': devTok });
   assert.equal(p.status, 200); assert.equal(p.body.fx.ok, true); assert.equal(p.body.rate.ok, true);
   assert.ok(kv.m.has('kxim:calls:20261116') && !kv.m.has('kxim:n:fx:20261116'), 'the probe keeps its own counter');
   fail = (k, q, url) => { throw new TypeError('connect failed ' + url); };
-  const p2 = await get('/api/koreaexim/probe?d=20261113');
+  const p2 = await get('/api/koreaexim/probe?d=20261113', env0(kv), 'GET', { 'x-panse-inv': devTok });
   assert.equal(p2.body.fx.ok, false);
   scanAll([p.text, p2.text]);
 });

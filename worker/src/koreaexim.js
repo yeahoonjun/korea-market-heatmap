@@ -22,6 +22,7 @@
 // 2분 · 그 밖 5분(언제나 KST 자정까지만). 하나도 없으면 503 {error, code}(캐시 안 함).
 // 키는 응답 · KV · 로그 어디에도 남지 않아요 — URL은 fetch에만 쓰고 버리고, 남기는 글자는 scrub()을 거쳐요.
 import { kstParts, kstYmd, dashYmd, addDays, isWeekday, kstIso, nextKstMidnight, dgEdge, dgJson } from './datago.js';
+import { inviteOf } from './kis.js';
 
 const BASE = 'https://oapi.koreaexim.go.kr/site/program/financial/';
 const APIS = { fx: { path: 'exchangeJSON', data: 'AP01', key: 'KOREAEXIM_FX_KEY' }, rate: { path: 'internationalJSON', data: 'AP03', key: 'KOREAEXIM_RATE_KEY' } };
@@ -383,6 +384,10 @@ async function one(env, api, date, secrets) {
 }
 
 async function probeRoute(request, env, ctx, url) {
+  let inv = null;
+  try { inv = await inviteOf(request, env); }
+  catch (e) { if (e && e.status === 503) return json({ error: 'unavailable' }, 503); throw e; }
+  if (!inv || !inv.dev) return json({ error: 'forbidden' }, 403);
   const d = url.searchParams.get('d');
   if (d && !/^\d{8}$/.test(d)) return json({ error: 'd는 YYYYMMDD' }, 400);
   const date = d || kstDay(), today = kstDay();
