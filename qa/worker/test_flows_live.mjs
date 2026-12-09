@@ -677,8 +677,8 @@ section('13. parseRank sign filter + inst sub-types + dealOf programTrendInfo');
     { mksc_shrn_iscd: '000660', hts_kor_isnm: 'SK하이닉스', orgn_ntby_tr_pbmn: '5000', orgn_ntby_qty: '200', stck_prpr: '250000', prdy_ctrt: '2.0', prdy_vrss_sign: '2' },
   ] }, 'i', 'sell');
   check('sell filter drops positive row and preserves inst sub-types', sellRows.length === 1 && sellRows[0][0] === '005930' && sellRows[0][6] && sellRows[0][6].fund === -80 && sellRows[0][6].ivtr === -30, sellRows);
-  const dm = fmod.dealOf({ dealTrendInfo: { bizdate: '20261209', personalValue: '+100', foreignValue: '-200', institutionalValue: '+100' }, programTrendInfo: { arbiValue: '+50', nonArbiValue: '-180', totalValue: '-130' } });
-  check('dealOf extracts programTrendInfo alongside dealTrendInfo', dm && dm.v.program && dm.v.program.arb === 50 && dm.v.program.nonArb === -180 && dm.v.program.total === -130, dm);
+  const dm = fmod.dealOf({ dealTrendInfo: { bizdate: '20261209', personalValue: '+100', foreignValue: '-200', institutionalValue: '+100' }, programTrendInfo: { bizdate: '20261209', indexDifferenceReal: '-574', indexBiDifferenceReal: '-6,062', indexTotalReal: '-6,637' } });
+  check('dealOf extracts live Naver programTrendInfo fields alongside dealTrendInfo', dm && dm.v.program && dm.v.program.arb === -574 && dm.v.program.nonArb === -6062 && dm.v.program.total === -6637, dm);
 }
 
 console.log(`\nflows live: ${pass}/${pass + failed} passed`);

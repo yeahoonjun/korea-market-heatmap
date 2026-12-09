@@ -502,9 +502,9 @@ async function stockRoute(request, env, code) {
 export function programOf(j) {
   const p = j && j.programTrendInfo;
   if (!p || typeof p !== 'object') return null;
-  const arb = kn(p.arbiValue ?? p.arbitrageValue ?? p.arbi ?? p.arbitrageNetBuyValue);
-  const nonArb = kn(p.nonArbiValue ?? p.nonArbitrageValue ?? p.nonArbi ?? p.nonArbitrageNetBuyValue);
-  const total = kn(p.totalValue ?? p.totalProgramValue ?? p.total ?? p.programNetBuyValue);
+  const arb = kn(p.indexDifferenceReal ?? p.arbiValue ?? p.arbitrageValue ?? p.arbi);
+  const nonArb = kn(p.indexBiDifferenceReal ?? p.nonArbiValue ?? p.nonArbitrageValue ?? p.nonArbi);
+  const total = kn(p.indexTotalReal ?? p.totalValue ?? p.totalProgramValue ?? p.total);
   if (arb == null && nonArb == null && total == null) return null;
   return { arb, nonArb, total: total != null ? total : (arb != null && nonArb != null ? r1(arb + nonArb) : null) };
 }
