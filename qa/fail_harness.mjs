@@ -1,7 +1,7 @@
 // QA-only harness on :8790 — serves the live page and a controllable /api/quotes to test failure/empty/closed states.
 import http from 'node:http';
 import { readFileSync } from 'node:fs';
-const pageNow = () => readFileSync('/home/claude/heatmap/web/index.html', 'utf8');
+const pageNow = () => readFileSync(new URL('../web/index.html', import.meta.url), 'utf8');
 let mode = 'ok';
 let cached = null;
 async function real(path) { const r = await fetch('http://127.0.0.1:8788' + path); return [r.status, await r.text()]; }

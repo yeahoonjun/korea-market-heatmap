@@ -83,7 +83,7 @@ def main():
     start()
     try:
         with sync_playwright() as p:
-            b = p.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--no-sandbox'])
+            b = p.chromium.launch(executable_path=os.environ.get('CHROME_PATH') or next((p for p in ('/usr/bin/google-chrome','/Applications/Google Chrome.app/Contents/MacOS/Google Chrome') if os.path.exists(p)), None), args=['--no-sandbox'])
             for theme in THEMES:
                 if ONLY and theme not in ONLY:
                     continue

@@ -2,14 +2,14 @@
 themes overview / drill-down, period colours, flow sizes, limit chips, watchlist, KH hooks (loadData, watch, layout, setReplay, kh:render)."""
 import os; HM_BASE = 'http://127.0.0.1:%s/' % os.environ.get('HM_PORT', '8806')   # dev Worker (harness) port
 import sys, json, re, math, urllib.request
-sys.path.insert(0, '/home/claude/hm-heatmap/qa/heatmap')
+sys.path.insert(0, str(__import__('pathlib').Path(__file__).resolve().parents[1] / 'heatmap'))
 from common import launch, Log, LABEL_CHECK_JS, VIEWPORTS
 from playwright.sync_api import sync_playwright
 
 build = sys.argv[1] if len(sys.argv) > 1 else 'snapshot'
 LIVE = build == 'live'
-URL = HM_BASE if LIVE else 'file:///home/claude/hm-heatmap/dist/index.html'
-ROOT = '/home/claude/hm-heatmap/'
+URL = HM_BASE if LIVE else (__import__('pathlib').Path(__file__).resolve().parents[1] / 'dist/index.html').as_uri()
+ROOT = str(__import__('pathlib').Path(__file__).resolve().parents[2]) + '/'
 THEMES = json.load(open(ROOT + 'web/themes.json'))
 PERIODS = json.load(open(ROOT + 'web/periods.json'))
 FLOWS = json.load(open(ROOT + 'web/flows.json'))

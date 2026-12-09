@@ -39,11 +39,18 @@ jobs:
         id: day
         if: github.event.schedule != '50 22 * * 0-4'
         run: |
-          if python3 scripts/build_daily.py --check-trading-day --wait-session-end; then
+          set +e
+          python3 scripts/build_daily.py --check-trading-day --wait-session-end
+          rc=$?
+          set -e
+          if [ "$rc" -eq 0 ]; then
             echo "trading=true" >> "$GITHUB_OUTPUT"
-          else
+          elif [ "$rc" -eq 10 ]; then
             echo "trading=false" >> "$GITHUB_OUTPUT"
             echo "No KRX trading today - skipping."
+          else
+            echo "::error::trading-day check failed with exit code $rc (not a holiday)"
+            exit "$rc"
           fi
 
       # .cache/ only lives for this run (KRX closes are reused between the steps below, never across runs)
@@ -75,16 +82,17 @@ jobs:
         if: steps.day.outputs.trading == 'true'
         run: python3 scripts/validate_daily.py
 
-      - name: Build pages
+      - name: Build data & snapshot pages
         if: steps.day.outputs.trading == 'true'
-        run: python3 scripts/build_page.py
+        run: python3 scripts/build_page.py --data-only
 
       - name: Commit and push
         if: steps.day.outputs.trading == 'true' || steps.morning.outputs.commit == 'true'
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add data web dist
+          # Never touch web/index.html from the daily data bot (avoids overwriting a concurrent frontend push)
+          git add data dist web/universe.json web/names.json web/close.json web/themes.json web/periods.json web/flows.json web/marks.json web/alerts.json web/market.json web/theme_why 2>/dev/null || git add data dist web -- ':!web/index.html'
           if git diff --cached --quiet; then
             echo "Nothing changed."
             exit 0
@@ -94,15 +102,14 @@ jobs:
           else
             git commit -m "data: daily refresh $(TZ=Asia/Seoul date +%F)"
           fi
-          # All of data/ web/ dist/ is this job's own output, so on a rebase conflict our (job) side wins.
-          # During `git rebase` "theirs" is the commit being replayed = our regenerated files.
+          # Only data files and dist/ belong to this job; web/index.html always stays on the remote branch side.
           for attempt in 1 2 3; do
             git fetch origin "${GITHUB_REF_NAME}"
             if ! git rebase -X theirs "origin/${GITHUB_REF_NAME}"; then
-              echo "::warning::rebase conflict (attempt $attempt) - taking the job's generated files"
-              # conflicts that -X theirs cannot settle (modify/delete etc.): generated paths -> ours-of-job
+              echo "::warning::rebase conflict (attempt $attempt) - taking the job's generated data files"
               git diff --name-only --diff-filter=U | while read -r f; do
                 case "$f" in
+                  web/index.html) git checkout --ours -- "$f" && git add -- "$f" ;;
                   data/*|web/*|dist/*) git checkout --theirs -- "$f" 2>/dev/null && git add -- "$f" || git rm -q -- "$f" ;;
                 esac
               done
@@ -155,3 +162,11 @@ jobs:
           done
           echo "::error::could not push the archive after 3 attempts"
           exit 1
+
+      - name: Notify failure (optional webhook)
+        if: failure() && env.WEBHOOK != ''
+        env:
+          WEBHOOK: ${{ secrets.ALERT_WEBHOOK_URL }}
+        run: |
+          MSG="[판세 daily-data 실패] run=${GITHUB_RUN_ID} event=${GITHUB_EVENT_NAME} https://github.com/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+          curl -fsS -X POST -H "content-type: application/json" -d "{\"content\":\"${MSG}\",\"text\":\"${MSG}\"}" "$WEBHOOK" || true

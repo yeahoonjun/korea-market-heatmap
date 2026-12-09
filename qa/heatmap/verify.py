@@ -1,5 +1,5 @@
 """Item-by-item checks for the heatmap fixes. usage: verify.py [snapshot|live]"""
-import sys, re, json; sys.path.insert(0, '/home/claude/hm-heatmap/qa/heatmap')
+import sys, re, json; sys.path.insert(0, str(__import__('pathlib').Path(__file__).resolve().parents[1] / 'heatmap'))
 from common import *
 build = sys.argv[1] if len(sys.argv) > 1 else 'snapshot'
 URL = BUILDS[build]

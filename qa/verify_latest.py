@@ -1,4 +1,4 @@
-import sys; sys.path.insert(0, '/home/claude/heatmap/qa')
+import sys; sys.path.insert(0, str(__import__('pathlib').Path(__file__).resolve().parent if __import__('pathlib').Path(__file__).resolve().parent.name == 'qa' else __import__('pathlib').Path(__file__).resolve().parents[1]))
 from common import *
 crumbs = lambda pg: pg.inner_text('#crumbs').replace('\n', ' ')
 rows = lambda pg: pg.evaluate("document.querySelectorAll('#tablewrap tbody tr').length")

@@ -161,7 +161,7 @@ const require = createRequire(import.meta.url);
 let pw;
 for (const p of ['playwright', '/opt/npm-tools/node_modules/playwright']) { try { pw = require(p); break; } catch (e) { } }
 assert.ok(pw, 'playwright를 찾지 못했어요 (--no-browser로 건너뛸 수 있어요)');
-const browser = await pw.chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--no-sandbox'] });
+const browser = await pw.chromium.launch({ executablePath: process.env.CHROME_PATH || ['/usr/bin/google-chrome', '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'].find(p => existsSync(p)) || undefined, args: ['--no-sandbox'] });
 try {
   const page = await browser.newPage();
   const errs = []; page.on('pageerror', e => errs.push(String(e))); page.on('console', m => { if (m.type() === 'error') errs.push(m.text()); });

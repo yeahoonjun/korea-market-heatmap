@@ -6,7 +6,7 @@ one poll interval, 10 s), and every price shown must be one a response actually 
 basis: the same with an NXT stock (삼성전자) under NXT: every view shows the NXT price. header: the market-root header row speaks in
 the index % (§3-20 follow-up). quality: 5 viewports, overflow / console."""
 import sys, os, json, time, re
-sys.path.insert(0, '/home/claude/hm-heatmap/qa/heatmap'); sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, str(__import__('pathlib').Path(__file__).resolve().parents[1] / 'heatmap')); sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from common import launch, Log, VIEWPORTS
 from playwright.sync_api import sync_playwright
 
@@ -14,7 +14,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 V = dict(VIEWPORTS, d1440=dict(viewport={'width': 1440, 'height': 900}))
 WANT = set(sys.argv[1:]) or {'sample', 'basis', 'header', 'chip', 'quality'}
 URL = 'http://127.0.0.1:%s/' % os.environ.get('HM_PORT', '8806')
-SNAP = 'file:///home/claude/hm-heatmap/dist/index.html'
+SNAP = (__import__('pathlib').Path(__file__).resolve().parents[1] / 'dist/index.html').as_uri()
 SHOTS = HERE + '/shots3/'
 res = []
 

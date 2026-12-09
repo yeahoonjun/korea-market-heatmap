@@ -697,7 +697,7 @@ def main():
             except Exception:
                 time.sleep(0.1)
         with sync_playwright() as p:
-            br = p.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--no-sandbox'])
+            br = p.chromium.launch(executable_path=os.environ.get('CHROME_PATH') or next((p for p in ('/usr/bin/google-chrome','/Applications/Google Chrome.app/Contents/MacOS/Google Chrome') if os.path.exists(p)), None), args=['--no-sandbox'])
             if ONLY not in ('design', 'refresh'):
                 run(br)
             if ONLY != 'refresh':

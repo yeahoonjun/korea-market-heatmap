@@ -3,16 +3,16 @@ table on phones, 정규장 종가/NXT 포함, replay player vs map, full-market 
 header, keyboard tiles, tap targets, 상/하한가 edges, hidden-tab polling, world tabs (stub KHWorld), leftovers."""
 import os; HM_BASE = 'http://127.0.0.1:%s/' % os.environ.get('HM_PORT', '8806')   # dev Worker (harness) port
 import sys, json, re, urllib.request
-sys.path.insert(0, '/home/claude/hm-heatmap/qa/heatmap')
+sys.path.insert(0, str(__import__('pathlib').Path(__file__).resolve().parents[1] / 'heatmap'))
 from common import launch, Log, LABEL_CHECK_JS, VIEWPORTS
 from playwright.sync_api import sync_playwright
-sys.path.insert(0, '/home/claude/hm-heatmap/qa/heatmap2')
+sys.path.insert(0, str(__import__('pathlib').Path(__file__).resolve().parents[1] / 'qa/heatmap2'))
 import nxt_fix   # §3-8: the price basis depends on the session phase, so the basis checks answer quotes from fixed phases
 
 build = sys.argv[1] if len(sys.argv) > 1 else 'snapshot'
 LIVE = build == 'live'
-URL = HM_BASE if LIVE else 'file:///home/claude/hm-heatmap/dist/index.html'
-ROOT = '/home/claude/hm-heatmap/'
+URL = HM_BASE if LIVE else (__import__('pathlib').Path(__file__).resolve().parents[1] / 'dist/index.html').as_uri()
+ROOT = str(__import__('pathlib').Path(__file__).resolve().parents[2]) + '/'
 CLOSE = json.load(open(ROOT + 'web/close.json'))
 NAMES = json.load(open(ROOT + 'web/names.json'))['n']
 SNAP = {s['c']: s for s in json.load(open(ROOT + 'data/snapshot.json'))['stocks']}

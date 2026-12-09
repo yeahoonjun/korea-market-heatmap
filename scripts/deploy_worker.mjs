@@ -119,13 +119,19 @@ async function liveClasses() {
   return new Set(b.filter(x => x.type === 'durable_object_namespace' && x.class_name && (!x.script_name || x.script_name === SCRIPT)).map(x => x.class_name));
 }
 async function smoke() {
+  const healthUrl = SMOKE.replace('/api/time', '/api/health');
   for (let i = 0; i < 8; i++) {
     await new Promise(r => setTimeout(r, i ? 4000 : 2500));
     try {
-      const r = await fetch(`${SMOKE}?deploy=${Date.now()}`, { headers: { 'cache-control': 'no-cache' } });
-      const j = r.ok ? await r.json() : null;
-      if (j && Number.isFinite(j.t)) { log(`smoke   ${SMOKE} → 200 {t:${j.t}}`); return true; }
-      log(`smoke   try ${i + 1}: http ${r.status}`);
+      const q = `?deploy=${Date.now()}`;
+      const [rt, rh] = await Promise.all([
+        fetch(SMOKE + q, { headers: { 'cache-control': 'no-cache' } }),
+        fetch(healthUrl + q, { headers: { 'cache-control': 'no-cache' } }),
+      ]);
+      const jt = rt.ok ? await rt.json() : null;
+      const jh = rh.ok ? await rh.json() : null;
+      if (jt && Number.isFinite(jt.t) && jh && jh.ok === true) { log(`smoke   ${SMOKE} → 200 {t:${jt.t}}, /api/health → 200 {ok:true}`); return true; }
+      log(`smoke   try ${i + 1}: time=${rt.status} health=${rh.status}`);
     } catch (e) { log(`smoke   try ${i + 1}: ${e.message}`); }
   }
   return false;

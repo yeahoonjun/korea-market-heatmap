@@ -1,4 +1,4 @@
-import sys, statistics; sys.path.insert(0, '/home/claude/hm-heatmap/qa/heatmap')
+import sys, statistics; sys.path.insert(0, str(__import__('pathlib').Path(__file__).resolve().parents[1] / 'heatmap'))
 from common import *
 INIT = r"""
 window.__lt = [];

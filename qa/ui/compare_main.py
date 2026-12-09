@@ -134,7 +134,7 @@ def main():
     bad = exact = 0
     try:
         with sync_playwright() as p:
-            br = p.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--no-sandbox'])
+            br = p.chromium.launch(executable_path=os.environ.get('CHROME_PATH') or next((p for p in ('/usr/bin/google-chrome','/Applications/Google Chrome.app/Contents/MacOS/Google Chrome') if os.path.exists(p)), None), args=['--no-sandbox'])
             pages = [('snapshot', (base / 'dist/index.html').as_uri(), (ROOT / 'dist/index.html').as_uri()),
                      ('live', f'http://127.0.0.1:{PORTS[0]}/', f'http://127.0.0.1:{PORTS[1]}/')]
             shoot(br, pages[0][2], 1440, 900, 'reduced', frozen, {})   # warm-up: the browser's first load can raster differently

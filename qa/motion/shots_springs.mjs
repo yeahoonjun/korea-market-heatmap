@@ -13,7 +13,7 @@ const OUT = join(ROOT, 'qa/shots/springs');
 mkdirSync(OUT, { recursive: true });
 const require = createRequire(import.meta.url);
 let pw; for (const p of ['playwright', '/opt/npm-tools/node_modules/playwright']) { try { pw = require(p); break; } catch (e) { } }
-const browser = await pw.chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--no-sandbox'] });
+const browser = await pw.chromium.launch({ executablePath: process.env.CHROME_PATH || ['/usr/bin/google-chrome', '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'].find(p => existsSync(p)) || undefined, args: ['--no-sandbox'] });
 const url = pathToFileURL(join(ROOT, 'drafts/springs.html')).href;
 const res = [];
 try {

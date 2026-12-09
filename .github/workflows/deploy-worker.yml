@@ -41,6 +41,7 @@ jobs:
       - run: npm ci --prefix worker --no-audit --no-fund
       - run: node scripts/build_worker.mjs
       - run: node --check worker/dist/worker.js
+      - run: node scripts/run_ci_tests.mjs --worker
       - run: node scripts/deploy_worker.mjs
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}

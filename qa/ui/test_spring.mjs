@@ -476,7 +476,7 @@ const PORT = +(process.env.SPRING_QA_PORT || 8940);
 assert.ok((PORT >= 8940 && PORT <= 8949) || (PORT >= 9070 && PORT <= 9079), 'ports 8940–8949 (or 9070–9079)');
 spawnSync('fuser', ['-k', `${PORT}/tcp`], { stdio: 'ignore' });
 const mock = spawn('python3', [join(ROOT, 'qa/news/mock_api.py'), String(PORT)], { stdio: 'ignore', env: { ...process.env, MOCK_WEB: join(ROOT, 'web') } });
-const browser = await pw.chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--no-sandbox'] });
+const browser = await pw.chromium.launch({ executablePath: process.env.CHROME_PATH || ['/usr/bin/google-chrome', '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'].find(p => existsSync(p)) || undefined, args: ['--no-sandbox'] });
 // the live page keeps its main thread busy for a while after load (3–11 frames/s seen at +1.5 s): wait for ≥ 24 frames/s first
 const quiet = async (page) => {
   for (let i = 0; i < 30; i++) {

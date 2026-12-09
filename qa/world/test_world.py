@@ -1319,7 +1319,7 @@ def main():
                 time.sleep(0.25)
     try:
         with sync_playwright() as p:
-            browser = p.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--no-sandbox'])
+            browser = p.chromium.launch(executable_path=os.environ.get('CHROME_PATH') or next((p for p in ('/usr/bin/google-chrome','/Applications/Google Chrome.app/Contents/MacOS/Google Chrome') if os.path.exists(p)), None), args=['--no-sandbox'])
             for kind in ('index', 'commodity'):
                 for w, hgt in list(WIDTHS.items()) + [(1440, 900)]:
                     list_pass(browser, kind, w, hgt)

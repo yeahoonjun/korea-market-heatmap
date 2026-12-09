@@ -1,4 +1,4 @@
-import sys; sys.path.insert(0, '/home/claude/heatmap/qa')
+import sys; sys.path.insert(0, str(__import__('pathlib').Path(__file__).resolve().parent if __import__('pathlib').Path(__file__).resolve().parent.name == 'qa' else __import__('pathlib').Path(__file__).resolve().parents[1]))
 from common import *
 res = {}
 with sync_playwright() as p:
@@ -36,4 +36,4 @@ with sync_playwright() as p:
             print(key, dump({k: (v if not isinstance(v, dict) or 'examples' not in v else {kk: vv for kk, vv in v.items() if kk != 'examples'}) for k, v in r.items()}))
             ctx.close()
     b.close()
-json.dump(res, open('/home/claude/heatmap/qa/shots_result.json', 'w'), ensure_ascii=False, indent=1)
+json.dump(res, open(str(__import__('pathlib').Path(__file__).resolve().parents[0] / 'qa/shots_result.json'), 'w'), ensure_ascii=False, indent=1)

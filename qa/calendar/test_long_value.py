@@ -1,3 +1,4 @@
+import os
 # python3 qa/calendar/test_long_value.py — 주 띠의 날을 하나씩 눌러 문서 · 줄의 가로 넘침이 0인지 (360 · 390)
 import subprocess, time, sys
 from playwright.sync_api import sync_playwright
@@ -6,7 +7,7 @@ srv=subprocess.Popen([sys.executable,'qa/calendar/mock_cal.py',str(P)],stdout=su
 time.sleep(2)
 try:
   with sync_playwright() as p:
-    br=p.chromium.launch(executable_path='/usr/bin/google-chrome',args=['--no-sandbox'])
+    br=p.chromium.launch(executable_path=os.environ.get('CHROME_PATH') or next((p for p in ('/usr/bin/google-chrome','/Applications/Google Chrome.app/Contents/MacOS/Google Chrome') if os.path.exists(p)), None),args=['--no-sandbox'])
     for w in (360,390):
       pg=br.new_page(viewport={'width':w,'height':800})
       pg.goto(f'http://127.0.0.1:{P}/#cal'); pg.wait_for_selector('#calendar .kc-ev',timeout=10000)

@@ -532,7 +532,7 @@ def main():
         if '--no-real' not in sys.argv:
             worker_pass()
         with sync_playwright() as p:
-            browser = p.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--no-sandbox'])
+            browser = p.chromium.launch(executable_path=os.environ.get('CHROME_PATH') or next((p for p in ('/usr/bin/google-chrome','/Applications/Google Chrome.app/Contents/MacOS/Google Chrome') if os.path.exists(p)), None), args=['--no-sandbox'])
             for theme in THEMES:
                 for w, hgt in ((390, 844), (1280, 800)):
                     ui_tab_pass(browser, theme, w, hgt)

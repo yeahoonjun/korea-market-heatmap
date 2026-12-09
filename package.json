@@ -1,0 +1,12 @@
+{
+  "name": "korea-market-heatmap-root",
+  "private": true,
+  "type": "commonjs",
+  "scripts": {
+    "test": "node scripts/run_ci_tests.mjs",
+    "test:worker": "node scripts/run_ci_tests.mjs --worker",
+    "build:page": "python3 scripts/build_page.py",
+    "build:worker": "node scripts/build_worker.mjs",
+    "check:tokens": "node scripts/design_tokens.mjs --check"
+  }
+}

@@ -3,13 +3,13 @@
 mock: quotes answered from fixtures/quotes_all.json.gz (a real scope=all response, 11/10 10:47) with the page clock in the session;
 timing / quality: the dev Worker harness as it is (real Naver)."""
 import sys, os, json, gzip, time
-sys.path.insert(0, '/home/claude/hm-heatmap/qa/heatmap'); sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, str(__import__('pathlib').Path(__file__).resolve().parents[1] / 'heatmap')); sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from common import launch, Log, LABEL_CHECK_JS, VIEWPORTS
 from playwright.sync_api import sync_playwright
 VIEWPORTS = dict(VIEWPORTS, d1440=dict(viewport={'width': 1440, 'height': 900}))
 WANT = set(sys.argv[1:]) or {'mock', 'timing', 'quality'}
 URL = 'http://127.0.0.1:%s/' % os.environ.get('HM_PORT', '8806')
-SNAP = 'file:///home/claude/hm-heatmap/dist/index.html'
+SNAP = (__import__('pathlib').Path(__file__).resolve().parents[1] / 'dist/index.html').as_uri()
 HERE = os.path.dirname(os.path.abspath(__file__))
 ALL = json.load(gzip.open(HERE + '/fixtures/quotes_all.json.gz'))
 TOP = dict(ALL, stocks=[s for s in ALL['stocks'] if s['m'] == 'K'][:300] + [s for s in ALL['stocks'] if s['m'] == 'Q'][:300])

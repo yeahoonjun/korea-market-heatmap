@@ -1,4 +1,4 @@
-import sys, time, urllib.request; sys.path.insert(0, '/home/claude/heatmap/qa')
+import sys, time, urllib.request; sys.path.insert(0, str(__import__('pathlib').Path(__file__).resolve().parent if __import__('pathlib').Path(__file__).resolve().parent.name == 'qa' else __import__('pathlib').Path(__file__).resolve().parents[1]))
 from common import *
 H = 'http://127.0.0.1:8790/'
 setmode = lambda m: urllib.request.build_opener(urllib.request.ProxyHandler({})).open(H + '__mode/' + m).read()

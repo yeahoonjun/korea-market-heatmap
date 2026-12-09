@@ -1,7 +1,7 @@
 """Tile label legibility: white text on the brightest fills, plain vs the old shadow vs the new halo.
 Effective contrast = white vs the mean colour of the pixels 1–2 css px around the glyph cores (what the eye compares the strokes with)."""
 import sys, io
-sys.path.insert(0, '/home/claude/hm-heatmap/qa/heatmap')
+sys.path.insert(0, str(__import__('pathlib').Path(__file__).resolve().parents[1] / 'heatmap'))
 from common import launch
 from playwright.sync_api import sync_playwright
 from PIL import Image
@@ -45,7 +45,7 @@ def plain(hexc):
     return round(1.05 / (float(lum(c[None, :])[0]) + 0.05), 2)
 
 
-URL = 'file:///home/claude/hm-heatmap/dist/index.html'
+URL = (__import__('pathlib').Path(__file__).resolve().parents[1] / 'dist/index.html').as_uri()
 if __name__ == '__main__':
   with sync_playwright() as p:
         b = launch(p); pg = b.new_page(viewport={'width': 900, 'height': 600}, device_scale_factor=2)

@@ -3,7 +3,7 @@ usage: candles3.py [section…]   sections: ohlc, lists, follow, side, perf, qua
 ohlc / lists / side run on mocked quotes (nxt_fix phases with synthetic op/hi/lo) through the dev Worker harness; quality runs the
 live harness as it is (real quotes) and the snapshot (no OHLC fields → squares)."""
 import sys, os, json, math
-sys.path.insert(0, '/home/claude/hm-heatmap/qa/heatmap'); sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, str(__import__('pathlib').Path(__file__).resolve().parents[1] / 'heatmap')); sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from common import launch, Log, LABEL_CHECK_JS, VIEWPORTS
 from playwright.sync_api import sync_playwright
 import nxt_fix
@@ -13,9 +13,9 @@ VIEWPORTS = dict(VIEWPORTS, d1440=dict(viewport={'width': 1440, 'height': 900}),
                  m390s=dict(VIEWPORTS['m390'], viewport={'width': 390, 'height': 700}))   # a shorter 390 phone: the 12-row sheet scrolls
 WANT = set(sys.argv[1:]) or {'ohlc', 'lists', 'follow', 'side', 'perf', 'quality'}
 LIVE = 'http://127.0.0.1:%s/' % os.environ.get('HM_PORT', '8806')
-SNAP = 'file:///home/claude/hm-heatmap/dist/index.html'
-SHOTS = '/home/claude/hm-heatmap/qa/heatmap2/shots3/'
-THEMES = json.load(open('/home/claude/hm-heatmap/web/themes.json'))['themes']
+SNAP = (__import__('pathlib').Path(__file__).resolve().parents[1] / 'dist/index.html').as_uri()
+SHOTS = str(__import__('pathlib').Path(__file__).resolve().parents[1] / 'qa/heatmap2/shots3/')
+THEMES = json.load(open(str(__import__('pathlib').Path(__file__).resolve().parents[1] / 'web/themes.json')))['themes']
 res = []
 
 

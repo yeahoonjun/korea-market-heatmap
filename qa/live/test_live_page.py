@@ -44,7 +44,7 @@ P = dict(web=B0, naver=B0 + 1, dev=B0 + 2, insp=B0 + 3, api=B0 + 4)
 DEV = f'http://127.0.0.1:{P["dev"]}/'
 API = f'http://127.0.0.1:{P["api"]}/'
 SNAP_URL = (ROOT / 'dist/index.html').as_uri()
-MOD = os.environ.get('WS_MODULES') or (str(ROOT / 'worker/node_modules') if (ROOT / 'worker/node_modules/.bin/wrangler').exists() else '/home/claude/heatmap/worker/node_modules')
+MOD = os.environ.get('WS_MODULES') or (str(ROOT / 'worker/node_modules') if (ROOT / 'worker/node_modules/.bin/wrangler').exists() else str(__import__('pathlib').Path(__file__).resolve().parents[1] / 'worker/node_modules'))
 WRANGLER = MOD.rstrip('/') + '/.bin/wrangler'
 SHOTS = '--shots' in sys.argv
 ONLY = sys.argv[sys.argv.index('--only') + 1] if '--only' in sys.argv else ''
@@ -978,7 +978,7 @@ def main():
         persist = tempfile.mkdtemp(prefix='live-qa-')
         A_PROC['wr'] = wrangler(persist)
     with sync_playwright() as p:
-        br = p.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--no-sandbox'])
+        br = p.chromium.launch(executable_path=os.environ.get('CHROME_PATH') or next((p for p in ('/usr/bin/google-chrome','/Applications/Google Chrome.app/Contents/MacOS/Google Chrome') if os.path.exists(p)), None), args=['--no-sandbox'])
         if ONLY != 'B':
             part_a(br, persist)
         if ONLY != 'A':

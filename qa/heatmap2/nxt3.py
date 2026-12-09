@@ -4,7 +4,7 @@ from it), the page clock set to that phase's KST time. real: the dev Worker harn
 sections: phases, values, int, dim, pick, size, replay, flash, quality, keys (default: all)."""
 import sys, os, json, re, math
 from datetime import datetime
-sys.path.insert(0, '/home/claude/hm-heatmap/qa/heatmap'); sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, str(__import__('pathlib').Path(__file__).resolve().parents[1] / 'heatmap')); sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from common import launch, Log, LABEL_CHECK_JS, VIEWPORTS
 from playwright.sync_api import sync_playwright
 import nxt_fix

@@ -8,7 +8,11 @@ const M = require(path.join(ROOT, 'src/news/match.js'));
 const snap = require(path.join(ROOT, 'data/snapshot.json'));
 const news = require(path.join(__dirname, 'fixtures/news.json'));
 const top = m => snap.stocks.filter(x => x.m === m && /0$/.test(x.c)).sort((a, b) => b.cap - a.cap).slice(0, 300);
-const IDX600 = M.build([...top('K'), ...top('Q')]);
+// 2026-11-13 fixture stocks that sat near the KOSPI #300 boundary (e.g. 삼양사) stay in IDX600 so cap drift doesn't flake the fixture
+const pin = new Set(['145990']);
+const top600 = [...top('K'), ...top('Q')];
+for (const c of pin) if (!top600.some(x => x.c === c)) { const r = snap.stocks.find(x => x.c === c); if (r) top600.push(r); }
+const IDX600 = M.build(top600);
 const IDXALL = M.build(snap.stocks.filter(x => /0$/.test(x.c)));
 const name = new Map(snap.stocks.map(x => [x.c, x.n]));
 const show = (t, idx) => { const m = M.match(t, idx); return m.marks.map(x => x.codes.map(c => name.get(c)).join('+')).join(' · '); };

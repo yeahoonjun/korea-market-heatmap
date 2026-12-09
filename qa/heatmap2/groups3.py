@@ -1,14 +1,14 @@
 """§3-11 watchlist groups: storage + migration, the KH.watch API, the ★관심 chips, the grouped treemap, the table column, the ☆ picker.
 usage: groups3.py [snapshot|live] [section…]   sections: api, ui, map, table, picker, quality (default: all)"""
 import sys, os, json
-sys.path.insert(0, '/home/claude/hm-heatmap/qa/heatmap')
+sys.path.insert(0, str(__import__('pathlib').Path(__file__).resolve().parents[1] / 'heatmap'))
 from common import launch, Log, LABEL_CHECK_JS, VIEWPORTS
 from playwright.sync_api import sync_playwright
 VIEWPORTS = dict(VIEWPORTS, d1440=dict(viewport={'width': 1440, 'height': 900}))
 build = sys.argv[1] if len(sys.argv) > 1 and sys.argv[1] in ('snapshot', 'live') else 'snapshot'
 WANT = set(a for a in sys.argv[1:] if a not in ('snapshot', 'live')) or {'api', 'ui', 'map', 'table', 'picker', 'quality'}
-URL = 'http://127.0.0.1:%s/' % os.environ.get('HM_PORT', '8806') if build == 'live' else 'file:///home/claude/hm-heatmap/dist/index.html'
-SHOTS = '/home/claude/hm-heatmap/qa/heatmap2/shots3/'
+URL = 'http://127.0.0.1:%s/' % os.environ.get('HM_PORT', '8806') if build == 'live' else (__import__('pathlib').Path(__file__).resolve().parents[1] / 'dist/index.html').as_uri()
+SHOTS = str(__import__('pathlib').Path(__file__).resolve().parents[1] / 'qa/heatmap2/shots3/')
 WAIT = 3500 if build == 'live' else 1300
 res = []
 

@@ -567,7 +567,7 @@ def main():
     start_mock()
     try:
         with sync_playwright() as pw:
-            br = pw.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--no-sandbox'])
+            br = pw.chromium.launch(executable_path=os.environ.get('CHROME_PATH') or next((p for p in ('/usr/bin/google-chrome','/Applications/Google Chrome.app/Contents/MacOS/Google Chrome') if os.path.exists(p)), None), args=['--no-sandbox'])
             for name, fn in (('public', public), ('invite', invite), ('map', map_checks), ('owner', owner), ('cadence', cadence), ('layout', layout)):
                 if name in parts:
                     print(f'── {name}')

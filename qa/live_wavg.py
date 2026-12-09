@@ -1,4 +1,4 @@
-import sys, json, urllib.request; sys.path.insert(0, '/home/claude/heatmap/qa')
+import sys, json, urllib.request; sys.path.insert(0, str(__import__('pathlib').Path(__file__).resolve().parent if __import__('pathlib').Path(__file__).resolve().parent.name == 'qa' else __import__('pathlib').Path(__file__).resolve().parents[1]))
 from common import *
 def gc(l):
     a = b = 0

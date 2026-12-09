@@ -4,7 +4,7 @@ live / poll / replay: /api/quotes and /api/market answered from fixtures/ix_quot
 with the page clock at 13:02:50 KST; snapshot: dist/index.html as built (no embedded /api/market → no line) and a copy with a
 synthetic <script id="kh-data-market"> of the snapshot's day; quality: the dev Worker harness as it is (real Naver) + the snapshot."""
 import sys, os, json, gzip, copy, re, time
-sys.path.insert(0, '/home/claude/hm-heatmap/qa/heatmap'); sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, str(__import__('pathlib').Path(__file__).resolve().parents[1] / 'heatmap')); sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from common import launch, Log, VIEWPORTS
 from playwright.sync_api import sync_playwright
 
@@ -12,7 +12,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 V = dict(VIEWPORTS, d1024=dict(viewport={'width': 1024, 'height': 800}), d1440=dict(viewport={'width': 1440, 'height': 900}))
 WANT = set(sys.argv[1:]) or {'live', 'states', 'poll', 'replay', 'snapshot', 'quality'}
 URL = 'http://127.0.0.1:%s/' % os.environ.get('HM_PORT', '8806')
-SNAP = 'file:///home/claude/hm-heatmap/dist/index.html'
+SNAP = (__import__('pathlib').Path(__file__).resolve().parents[1] / 'dist/index.html').as_uri()
 SHOTS = HERE + '/shots3/'
 MK = json.load(open(HERE + '/fixtures/ix_market.json'))
 Q = json.load(gzip.open(HERE + '/fixtures/ix_quotes.json.gz'))
@@ -289,7 +289,7 @@ with sync_playwright() as p:
                and r['sbh'] == SBH[vp], (r['on'], r['sbh'], errs(log)[:2]))
             ctx.close()
         # a build that embeds the day's /api/market: a synthetic 11/09 spark ending at the snapshot's close
-        snap = json.load(open('/home/claude/hm-heatmap/data/snapshot.json'))
+        snap = json.load(open(str(__import__('pathlib').Path(__file__).resolve().parents[1] / 'data/snapshot.json')))
         items = []
         import datetime
         for k in ('KOSPI', 'KOSDAQ'):
@@ -297,7 +297,7 @@ with sync_playwright() as p:
             t0 = int(datetime.datetime(2026, 11, 9, 0, 0, tzinfo=datetime.timezone.utc).timestamp())      # 09:00 KST
             spk = [[t0 + i * 300, round(base + (x['value'] - base) * i / 78 + (base * 0.002 if i % 7 == 3 else 0), 2)] for i in range(79)]
             items.append({'key': k, 'name': k, 'value': x['value'], 'change': x['change'], 'ratio': x['ratio'], 'spark': spk})
-        html = open('/home/claude/hm-heatmap/dist/index.html', encoding='utf-8').read()
+        html = open(str(__import__('pathlib').Path(__file__).resolve().parents[1] / 'dist/index.html'), encoding='utf-8').read()
         blk = '<script id="kh-data-market" type="application/json">' + json.dumps({'asOf': '2026-11-09T06:30:00Z', 'items': items, 'session': {'start': '0900', 'end': '1530'}}) + '</script>'
         tmp = '/tmp/hm2_snap_ix.html'
         open(tmp, 'w', encoding='utf-8').write(html.replace('</body>', blk + '</body>', 1) if '</body>' in html else html + blk)

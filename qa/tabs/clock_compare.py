@@ -1,9 +1,9 @@
 """Map top at 390×844 per clock mode: this build vs a base build (live + snapshot). Usage: clock_compare.py BASE_LIVE BASE_SNAP"""
 import json, sys
-sys.path.insert(0, '/home/claude/hm-tabs/qa')
+sys.path.insert(0, str(__import__('pathlib').Path(__file__).resolve().parent if __import__('pathlib').Path(__file__).resolve().parent.name == 'qa' else __import__('pathlib').Path(__file__).resolve().parents[1]))
 from common import launch, VIEWPORTS
 from playwright.sync_api import sync_playwright
-BUILDS = {'new-live': 'http://127.0.0.1:8812/', 'new-snap': 'file:///home/claude/hm-tabs/dist/index.html',
+BUILDS = {'new-live': 'http://127.0.0.1:8812/', 'new-snap': (__import__('pathlib').Path(__file__).resolve().parents[1] / 'dist/index.html').as_uri(),
           'base-live': sys.argv[1], 'base-snap': sys.argv[2]}
 G = {"v": 1, "groups": [{"id": "g0", "name": "기본", "codes": ["005930", "000660", "035420"]}], "active": "all"}
 res = {}

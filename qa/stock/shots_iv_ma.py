@@ -1,3 +1,4 @@
+import os
 #!/usr/bin/env python3
 """Screenshots for the 분 picker + 이동평균 legend (사용자 2026-11-14 08:10 · "이동평균선 … 개선") against the mock API.
 
@@ -94,7 +95,7 @@ if __name__ == '__main__':
             except Exception:
                 time.sleep(0.1)
         with sync_playwright() as p:
-            b = p.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--no-sandbox'])
+            b = p.chromium.launch(executable_path=os.environ.get('CHROME_PATH') or next((p for p in ('/usr/bin/google-chrome','/Applications/Google Chrome.app/Contents/MacOS/Google Chrome') if os.path.exists(p)), None), args=['--no-sandbox'])
             (shots_before if BEFORE else shots_after)(b)
             b.close()
     finally:

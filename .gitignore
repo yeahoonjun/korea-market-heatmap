@@ -9,3 +9,6 @@ __pycache__/
 worker/src/page.js
 worker/src/universe.js
 worker/dist/
+qa/desktop_*.json
+qa/shots_result.json
+qa/stock/results*.json

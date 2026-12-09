@@ -39,7 +39,7 @@ for m in 'KQ':
     l = sorted([s for s in q['stocks'] if s['m']==m and s['c'][-1]=='0' and s['cap']>0], key=lambda s:-s['cap'])[:300]
     print(f'live {m} top300 gc = {gc(l):+.3f}% (n={len(l)})')
 # snapshot vs live cap ratio for shares sanity
-snap = {s['c']: s for s in json.load(open('/home/claude/heatmap/qa/snapshot_in_dist.json'))['stocks']}
+snap = {s['c']: s for s in json.load(open(str(__import__('pathlib').Path(__file__).resolve().parents[1] / 'data/snapshot.json')))['stocks']}
 for c in ['005930','000660','247540','196170']:
     a = snap[c]; b = by[c]
     print(f'  {c} snap cap/p={a["cap"]*1e8/a["p"]:.0f} live cap/p={b["cap"]*1e8/b["p"]:.0f} snap tv={a["tv"]} live tv={b["tv"]}')

@@ -494,7 +494,7 @@ def main():
         if want('stock'):
             mocks.append(start([sys.executable, str(ROOT / 'qa/stock/mock_api.py'), '--port', str(SPORT)], SURL))
         with sync_playwright() as p:
-            br = p.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--no-sandbox'])
+            br = p.chromium.launch(executable_path=os.environ.get('CHROME_PATH') or next((p for p in ('/usr/bin/google-chrome','/Applications/Google Chrome.app/Contents/MacOS/Google Chrome') if os.path.exists(p)), None), args=['--no-sandbox'])
             try:
                 for k, fn in (('seg', t_seg), ('switch', t_switch), ('drag', t_drag), ('chip', t_chip), ('star', t_star), ('reduced', t_reduced), ('sweep', t_sweep)):
                     if want(k):

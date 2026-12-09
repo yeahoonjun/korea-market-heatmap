@@ -1,12 +1,14 @@
 """Shared helpers for the QA scripts (Playwright, Chrome)."""
 import json
+import os
+from pathlib import Path
 from playwright.sync_api import sync_playwright
 
-import os
-SNAP_URL = os.environ.get('SNAP_URL', 'file:///home/claude/hm-heatmap/dist/index.html')
-LIVE_URL = 'http://127.0.0.1:8794/'
+ROOT = Path(__file__).resolve().parents[2]
+SNAP_URL = os.environ.get('SNAP_URL', (ROOT / 'dist/index.html').as_uri())
+LIVE_URL = os.environ.get('LIVE_URL', 'http://127.0.0.1:8794/')
 BUILDS = {'snapshot': SNAP_URL, 'live': LIVE_URL}
-SHOTS = '/home/claude/hm-heatmap/qa/shots'
+SHOTS = str(ROOT / 'qa/shots')
 
 VIEWPORTS = {
     'm360': dict(viewport={'width': 360, 'height': 740}, is_mobile=True, has_touch=True, device_scale_factor=2),
@@ -17,8 +19,27 @@ VIEWPORTS = {
 }
 
 
-def launch(p):
-    return p.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--no-sandbox'])
+def chrome_path():
+    env = os.environ.get('CHROME_PATH')
+    if env and Path(env).exists():
+        return env
+    for cand in (
+        '/usr/bin/google-chrome',
+        '/usr/bin/chromium',
+        '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+    ):
+        if Path(cand).exists():
+            return cand
+    return None
+
+
+def launch(p, **extra):
+    opts = {'args': ['--no-sandbox']}
+    opts.update(extra)
+    cp = chrome_path()
+    if cp and 'executable_path' not in extra:
+        opts['executable_path'] = cp
+    return p.chromium.launch(**opts)
 
 
 class Log:

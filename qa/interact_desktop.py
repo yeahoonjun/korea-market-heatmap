@@ -1,5 +1,5 @@
 import sys, traceback
-sys.path.insert(0, '/home/claude/heatmap/qa')
+sys.path.insert(0, str(__import__('pathlib').Path(__file__).resolve().parent if __import__('pathlib').Path(__file__).resolve().parent.name == 'qa' else __import__('pathlib').Path(__file__).resolve().parents[1]))
 from common import *
 
 BUILD = sys.argv[1] if len(sys.argv) > 1 else 'snapshot'
@@ -357,4 +357,4 @@ with sync_playwright() as p:
     print('[reduced_motion]', dump(rm))
     ctx.close()
     b.close()
-json.dump(R, open(f'/home/claude/heatmap/qa/desktop_{BUILD}.json', 'w'), ensure_ascii=False, indent=1)
+json.dump(R, open(fstr(__import__('pathlib').Path(__file__).resolve().parents[0] / 'qa/desktop_{BUILD}.json'), 'w'), ensure_ascii=False, indent=1)

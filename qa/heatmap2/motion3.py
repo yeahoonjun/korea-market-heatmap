@@ -1,7 +1,7 @@
 """§3-5 / §3-6 hooks and 화려하게 effects in src/template.html (numbers, not eyeballing). usage: motion3.py [snapshot|live] [section…]
 sections: hooks, view (지도 · 표 — §3-9 removed the 3D view), flash (live), intro, tween, quality (default: all)."""
 import sys, os, json, re
-sys.path.insert(0, '/home/claude/hm-heatmap/qa/heatmap')
+sys.path.insert(0, str(__import__('pathlib').Path(__file__).resolve().parents[1] / 'heatmap'))
 from common import launch, Log, LABEL_CHECK_JS, VIEWPORTS
 from playwright.sync_api import sync_playwright
 VIEWPORTS = dict(VIEWPORTS, d1440=dict(viewport={'width': 1440, 'height': 900}))
@@ -10,8 +10,8 @@ build = sys.argv[1] if len(sys.argv) > 1 else 'snapshot'
 LIVE = build == 'live'
 WANT = set(sys.argv[2:]) or {'hooks', 'view', 'flash', 'intro', 'tween', 'quality'}
 HM_BASE = 'http://127.0.0.1:%s/' % os.environ.get('HM_PORT', '8806')
-URL = HM_BASE if LIVE else 'file:///home/claude/hm-heatmap/dist/index.html'
-ROOT = '/home/claude/hm-heatmap/'
+URL = HM_BASE if LIVE else (__import__('pathlib').Path(__file__).resolve().parents[1] / 'dist/index.html').as_uri()
+ROOT = str(__import__('pathlib').Path(__file__).resolve().parents[2]) + '/'
 SHOTS = ROOT + 'qa/heatmap2/shots3/'
 WAIT = 4000 if LIVE else 1300
 res = []

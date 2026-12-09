@@ -326,7 +326,7 @@ def main():
     start(PORT, a.web)
     try:
         with sync_playwright() as p:
-            br = p.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--no-sandbox'])
+            br = p.chromium.launch(executable_path=os.environ.get('CHROME_PATH') or next((p for p in ('/usr/bin/google-chrome','/Applications/Google Chrome.app/Contents/MacOS/Google Chrome') if os.path.exists(p)), None), args=['--no-sandbox'])
             if 'contrast' in parts:
                 contrast_part(br, PORT)
             if 'pixels' in parts:

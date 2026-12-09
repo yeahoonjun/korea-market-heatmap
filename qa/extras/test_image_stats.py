@@ -170,7 +170,7 @@ def main():
             except Exception:
                 time.sleep(0.2)
         with sync_playwright() as p:
-            b = p.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--no-sandbox'])
+            b = p.chromium.launch(executable_path=os.environ.get('CHROME_PATH') or next((p for p in ('/usr/bin/google-chrome','/Applications/Google Chrome.app/Contents/MacOS/Google Chrome') if os.path.exists(p)), None), args=['--no-sandbox'])
             seen = {}
             for width in (390, 1440):
                 seen[('K', width)] = case(b, width, '#kospi', 'kospi', want_scope='코스피 전 종목')

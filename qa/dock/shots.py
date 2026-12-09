@@ -76,7 +76,7 @@ def main():
     errs, miss = [], []
     try:
         with sync_playwright() as p:
-            br = p.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--no-sandbox'])
+            br = p.chromium.launch(executable_path=os.environ.get('CHROME_PATH') or next((p for p in ('/usr/bin/google-chrome','/Applications/Google Chrome.app/Contents/MacOS/Google Chrome') if os.path.exists(p)), None), args=['--no-sandbox'])
             for w, h in SIZES:
                 for th in THEMES:
                     ctx = br.new_context(viewport={'width': w, 'height': h}, is_mobile=True, has_touch=True, device_scale_factor=2)

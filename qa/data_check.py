@@ -1,6 +1,6 @@
 import json, random, urllib.request, time, gzip, sys
-sys.path.insert(0, '/home/claude/heatmap/qa')
-SNAP = json.load(open('/home/claude/heatmap/qa/snapshot_in_dist.json'))
+sys.path.insert(0, str(__import__('pathlib').Path(__file__).resolve().parent if __import__('pathlib').Path(__file__).resolve().parent.name == 'qa' else __import__('pathlib').Path(__file__).resolve().parents[1]))
+SNAP = json.load(open(str(__import__('pathlib').Path(__file__).resolve().parents[1] / 'data/snapshot.json')))
 S = SNAP['stocks']
 UA = {'User-Agent': 'Mozilla/5.0', 'Accept-Encoding': 'gzip'}
 def get(url):

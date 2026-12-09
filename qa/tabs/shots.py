@@ -1,11 +1,11 @@
 """§3-16 screenshots: header region (and full page) per viewport, live + snapshot. Usage: shots.py TAG [vps] [builds]"""
 import json, sys
-sys.path.insert(0, '/home/claude/hm-tabs/qa')
+sys.path.insert(0, str(__import__('pathlib').Path(__file__).resolve().parent if __import__('pathlib').Path(__file__).resolve().parent.name == 'qa' else __import__('pathlib').Path(__file__).resolve().parents[1]))
 from common import launch, VIEWPORTS
 from playwright.sync_api import sync_playwright
 
-URLS = {'live': 'http://127.0.0.1:8812/', 'snapshot': 'file:///home/claude/hm-tabs/dist/index.html'}
-OUT = '/home/claude/hm-tabs/qa/tabs/shots'
+URLS = {'live': 'http://127.0.0.1:8812/', 'snapshot': (__import__('pathlib').Path(__file__).resolve().parents[1] / 'dist/index.html').as_uri()}
+OUT = str(__import__('pathlib').Path(__file__).resolve().parents[1] / 'qa/tabs/shots')
 GROUPS = {"v": 1, "groups": [{"id": "g0", "name": "기본", "codes": ["005930", "000660", "035420", "005380", "247540"]},
                              {"id": "gsemi", "name": "반도체", "codes": ["005930", "000660", "042700", "403870", "058470"]}], "active": "all"}
 
