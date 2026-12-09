@@ -1371,7 +1371,7 @@ html[data-theme^="glass"] :is(.card,.dock)::after{background:var(--gl-ring-card)
 html[data-theme^="glass"] :is(.kw-sec,.sp-chartwrap,.sp-side,.xwc,.kc-card){position:relative}
 html[data-theme^="glass"] :is(.kw-sec,.sp-chartwrap,.sp-side,.xwc,.kc-card)::after{content:"";position:absolute;inset:0;border-radius:inherit;padding:var(--gl-rw);pointer-events:none;
   background:var(--gl-ring-card);-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0)}
-html[data-theme^="glass"] .kc-dlg{-webkit-backdrop-filter:var(--blur);backdrop-filter:var(--blur);--fg2:var(--gl-ink2);--muted:var(--gl-ink2);--faint:var(--gl-ink2)}
+html[data-theme^="glass"] :is(.kc-dlg,.sc-dlg,.pf-dlg,.sy-dlg,.cn-dlg,.gr-dlg,.rt-dlg,.nt-dlg){-webkit-backdrop-filter:var(--blur);backdrop-filter:var(--blur);--fg2:var(--gl-ink2);--muted:var(--gl-ink2);--faint:var(--gl-ink2)}
 html[data-theme^="glass"] .card{position:relative}   /* the ring's box (measured: no descendant moves — the absolute ones already sat in a positioned box) */
 /* the summary card grows on a skin while it opens / closes (src/summary .sm-anim): the ring rides the skin, not the card's final box */
 html[data-theme^="glass"] .msum .sm-skin::after{content:"";position:absolute;inset:0;border-radius:inherit;padding:var(--gl-rw);pointer-events:none;
@@ -2771,6 +2771,7 @@ const capOrder = () => state.groupBy === 'cap' && GROUPABLE.includes(state.marke
 // tile marks (KH.marks, disclosure.md §13 ②): name → Map(code → {size, label, title, fresh}); MARK_ONLY = the name whose marks light the map
 const MARKS = new Map(), NO_MARKS = new Map();
 let MARK_ONLY = null;
+let CODE_FILTER = null;   // { set: Set<string>, label: string } | null — 조건 검색 등 외부 모듈의 지도 필터 강조(Phase 2)
 // the module rows under headBlock in the tooltip / quick view (KH.cardExtra) and the legend items (KH.legendItem): key → fn
 const CARD_EXTRA = new Map(), LEGEND_EXTRA = new Map();
 /* §3-20 today's index line in the map header row (state here; the drawing follows renderCrumbs) */
@@ -2891,7 +2892,7 @@ const metricShort = () => isFlow() ? flowShort() : COLOR_METRICS[state.colorBy].
 const metricLong = () => isFlow() ? `${FLOW_WHO[state.sizeBy]} 순매수 ${flowWinText()}` : COLOR_METRICS[state.colorBy].long;
 
 /* ───────────────── daily data (themes / periods / flows) ───────────────── */
-const DATA_NAMES = ['themes', 'periods', 'flows', 'names', 'close', 'alerts', 'marks'];   // marks: 지도 배지 (AGENTS §3-41)
+const DATA_NAMES = ['themes', 'periods', 'flows', 'names', 'close', 'alerts', 'marks', 'groups'];   // marks: 지도 배지, groups: 기업집단 (§3-36)
 const dataMemo = new Map();
 // fresh: skip the memo and revalidate (used to pick up a newer close.json after the daily build)
 function loadData(name, fresh) {
@@ -2913,6 +2914,47 @@ function loadData(name, fresh) {
   p.then(j => { if (j == null) dataMemo.delete(name); });   // forget failures so a later call retries
   return p;
 }
+/* 공용 JSON 요청 캐시 버스 (Phase 1): 여러 모듈이 같은 /api/* · /data/* 경로를 중복 호출하지 않도록 in-flight 합치기 + TTL 캐시 */
+const sharedMemo = new Map();       // url → { data, at }
+const sharedInFlight = new Map();   // url → Promise<any>
+function sharedFetch(url, opts) {
+  const o = opts || {};
+  const ttl = isFinite(+o.ttl) ? Math.max(0, +o.ttl) : 60e3;
+  const force = !!o.force;
+  const timeout = isFinite(+o.timeout) && +o.timeout > 0 ? +o.timeout : 12e3;
+  const key = String(url);
+  if (!force && ttl > 0) {
+    const hit = sharedMemo.get(key);
+    if (hit && Date.now() - hit.at < ttl) return Promise.resolve(hit.data);
+  }
+  if (!force && sharedInFlight.has(key)) return sharedInFlight.get(key);
+  const p = (async () => {
+    const ac = new AbortController();
+    const timer = setTimeout(() => ac.abort(), timeout);
+    try {
+      const init = Object.assign({ cache: 'no-store' }, o.init || {}, { signal: ac.signal });
+      const res = await fetch(key, init);
+      if (!res.ok) { const err = new Error('HTTP ' + res.status); err.status = res.status; throw err; }
+      const data = await res.json();
+      if (ttl > 0) sharedMemo.set(key, { data, at: Date.now() });
+      return data;
+    } finally {
+      clearTimeout(timer);
+      if (sharedInFlight.get(key) === p) sharedInFlight.delete(key);
+    }
+  })();
+  sharedInFlight.set(key, p);
+  return p;
+}
+sharedFetch.peek = url => {
+  const hit = sharedMemo.get(String(url));
+  return hit ? { data: hit.data, at: hit.at } : null;
+};
+sharedFetch.clear = prefix => {
+  if (!prefix) { sharedMemo.clear(); return; }
+  const pre = String(prefix);
+  for (const k of sharedMemo.keys()) if (k.startsWith(pre)) sharedMemo.delete(k);
+};
 const DS = { themes: { st: 'idle', j: null }, periods: { st: 'idle', j: null }, flows: { st: 'idle', j: null } };
 let THEMES = null;   // {asOf, list:[{id,name,cap,codes}], byId}
 function need(name) {
@@ -5046,8 +5088,8 @@ function renderFilterBar() {
   const bar = $('#fltBar');
   if (!bar) return;
   if (isWorld()) { bar.hidden = true; return; }
-  const q = state.query.trim(), b = state.bucket, mks = [...BLIT], mo = MARK_ONLY;
-  if (!q && b == null && !mks.length && !mo) { bar.hidden = true; return; }
+  const q = state.query.trim(), b = state.bucket, mks = [...BLIT], mo = MARK_ONLY, cf = CODE_FILTER;
+  if (!q && b == null && !mks.length && !mo && !cf) { bar.hidden = true; return; }
   const tags = [h('span', { class: 'fl-k', text: '필터' })];
   if (q) tags.push(h('span', { class: 'fl-t', text: `검색 "${q}"` }));
   if (b != null) tags.push(h('span', { class: 'fl-t', text: '등락 구간' }));
@@ -5056,6 +5098,7 @@ function renderFilterBar() {
     tags.push(h('span', { class: 'fl-t', text: `표식 ${names}` }));
   }
   if (mo) tags.push(h('span', { class: 'fl-t', text: mo === 'disc' ? '오늘 공시만' : mo }));
+  if (cf) tags.push(h('span', { class: 'fl-t', text: cf.label || `조건 ${cf.set.size}종목` }));
   tags.push(h('button', { type: 'button', class: 'fl-x', onclick: clearAllFilters, text: '모두 해제' }));
   bar.replaceChildren(...tags);
   bar.hidden = false;
@@ -5064,7 +5107,9 @@ function clearAllFilters() {
   qEl.value = ''; state.query = ''; suggIdx = 0; sugg.classList.remove('open');
   state.bucket = null; state.hoverSector = null;
   if (BLIT.size) { BLIT.clear(); bgLegend(); }
-  if (MARK_ONLY) { MARK_ONLY = null; document.dispatchEvent(new CustomEvent('kh:clearfilters')); }
+  const hadExtra = !!(MARK_ONLY || CODE_FILTER);
+  MARK_ONLY = null; CODE_FILTER = null;
+  if (hadExtra) document.dispatchEvent(new CustomEvent('kh:clearfilters'));
   render(); renderSide(); applyHighlights();
   uiLive('적용된 필터를 모두 해제했어요.');
 }
@@ -5073,12 +5118,12 @@ function applyHighlights() {
   const forms = q ? queryForms(q) : [], isCho = forms.length > 0 && CHO_RE.test(forms[0]);
   const dimOn = !!q || b != null || !!hs;
   const mo = MARK_ONLY ? (MARKS.get(MARK_ONLY) || NO_MARKS) : null;
+  const cf = CODE_FILTER ? CODE_FILTER.set : null;
   for (const el of nodes.values()) {
     if (el.classList.contains('sec')) { el.classList.toggle('hot', !!hs && el.dataset.s === hs); continue; }
     if (!el.classList.contains('tile')) continue;
-    // KH.marks.only: the stocks without that mark dim (ANDed with the highlight below — a tile must pass both to stay bright)
-    // 지도 배지 chips (§3-41): the stocks with none of the pressed kinds dim too — AND with the 공시 switch
-    el.classList.toggle('mdim', !!el.dataset.c && ((!!mo && !mo.has(el.dataset.c)) || (BLIT.size > 0 && !bgLitHas(el.dataset.c))));
+    // KH.marks.only / 지도 배지 chips / KH.filterCodes(조건 검색): 모두 AND로 묶여 통과한 종목만 밝게 남겨요
+    el.classList.toggle('mdim', !!el.dataset.c && ((!!mo && !mo.has(el.dataset.c)) || (BLIT.size > 0 && !bgLitHas(el.dataset.c)) || (!!cf && !cf.has(el.dataset.c))));
     if (el.dataset.t) {
       const t = themeRow(+el.dataset.t);
       if (!t) continue;
@@ -8406,7 +8451,8 @@ window.KH = {
   // → elements (o null → an empty slot of the same size)
   ohlc: khOhlc, candleIcon, candleBar,
   h,
-  loadData: name => loadData(name),
+  loadData: (name, fresh) => loadData(name, fresh),
+  sharedFetch,
   // 시장 경보 (AGENTS §3-37 ⓐ): of(code) → {keys, labels, live, file, when, quoteAt} | null · tags(code, {max, cls}) → the badges | null ·
   // note(code) → "한국거래소 지정 · M/D HH:MM 기준" | '' · aria(code) → ", 투자경고" | '' · info() → {asOf, at, n, count, fresh, when} | null;
   // 'kh:alerts' {detail: info} on document after a load changed them
@@ -8444,6 +8490,30 @@ window.KH = {
   autoSteps: unit => (unit === 'bp' || unit === '%' ? AUTO_STEPS_ZONE[unit] : AUTO_STEPS).slice(),
   market: () => ({ THEME: 'theme', WATCH: 'watch', WORLD: 'world', CMDTY: 'cmdty', CAL: 'cal' })[state.market] || state.market,
   basis: basisId,
+  setBasis(v) {
+    if (!BASIS.opts.includes(v) || v === BASIS.v) return false;
+    basisPick = { v, phase: BASIS.phase, at: Date.now() };
+    store.set('basis', basisPick);
+    if (!syncBasis()) return false;
+    snapShown();
+    render({ animate: true }); renderCrumbs(); renderSide(); renderLegend(); renderFooter(); renderStatus();
+    refreshOpenViews();
+    emitBasis();
+    return true;
+  },
+  basisOpts: () => BASIS.opts.slice(),
+  filterCodes(codes, label) {
+    if (codes == null) {
+      if (!CODE_FILTER) return;
+      CODE_FILTER = null;
+    } else {
+      const set = new Set([...codes].map(String));
+      CODE_FILTER = set.size ? { set, label: String(label || `조건 ${set.size}종목`) } : null;
+    }
+    applyHighlights();
+    renderFilterBar();
+  },
+  filteredCodes: () => (CODE_FILTER ? { codes: [...CODE_FILTER.set], label: CODE_FILTER.label } : null),
   sessionEnd,
   exportViewModel() {
     const crumbs = [];

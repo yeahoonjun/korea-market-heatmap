@@ -40,10 +40,11 @@
     on: false, day: null,
     kinds: new Set(Array.isArray(saved.kinds) && saved.kinds.length ? saved.kinds.filter(k => KINDS[k]) : Object.keys(KINDS)),
     hi: !!saved.hi, weekly: !!saved.weekly, detail: !!saved.detail,
+    cdMin: 3,
     open: new Set(),         // days whose company details are opened in the list (this visit only)
     all: new Set(),          // days whose hidden rows were asked for from the empty-day line (this visit only)
     blocks: new Map(),       // blockStart → {at, body} | {at, err}
-    pending: new Map(), timer: null, error: null, map: new Set(),
+    pending: new Map(), timer: null, cdTimer: null, error: null, map: new Set(),
   };
   if (!st.kinds.size) Object.keys(KINDS).forEach(k => st.kinds.add(k));
   const save = () => { try { localStorage.setItem('khm.cal', JSON.stringify({ kinds: [...st.kinds], hi: st.hi, weekly: st.weekly, detail: st.detail })); } catch (e) { /* private mode */ } };
@@ -58,15 +59,21 @@
     if (st.pending.has(b)) return st.pending.get(b);
     const p = (async () => {
       try {
-        const r = await fetch(`api/calendar?from=${b}&to=${addD(b, BLOCK - 1)}`, { cache: 'no-store' });
-        if (r.status === 404) throw Object.assign(new Error('none'), { code: 404 });
-        if (!r.ok) throw new Error('http ' + r.status);
-        const body = await r.json();
+        const url = `api/calendar?from=${b}&to=${addD(b, BLOCK - 1)}`;
+        let body;
+        if (typeof KH.sharedFetch === 'function') {
+          body = await KH.sharedFetch(url, { ttl: REFRESH_MS, force: !!force, timeout: 12e3 });
+        } else {
+          const r = await fetch(url, { cache: 'no-store' });
+          if (r.status === 404) throw Object.assign(new Error('none'), { code: 404 });
+          if (!r.ok) throw new Error('http ' + r.status);
+          body = await r.json();
+        }
         const v = { at: nowMs(), body };
         st.blocks.set(b, v);
         return v;
       } catch (e) {
-        const v = Object.assign({}, have || {}, { at: (have && have.at) || 0, err: e.code === 404 ? 'none' : 'fail' });
+        const v = Object.assign({}, have || {}, { at: (have && have.at) || 0, err: (e && (e.code === 404 || e.status === 404)) ? 'none' : 'fail' });
         st.blocks.set(b, v);
         return v;
       } finally { st.pending.delete(b); }
@@ -80,6 +87,129 @@
     if (!need.length) return;
     await Promise.all(need.map(b => loadBlock(b, force)));
     if (st.on) refresh();
+    if (KH.cardExtra && typeof KH.cardExtra.refresh === 'function') KH.cardExtra.refresh();
+    document.dispatchEvent(new CustomEvent('kh:calendar'));
+  }
+  function ensureUpcoming(force) {
+    if (KH.MODE === 'snapshot') return Promise.resolve();
+    const t = today();
+    return ensure(addD(t, -7), addD(t, 14), force);
+  }
+  // ── ② 일정 카운트다운 (§3-37 ② B안: 분 단위, 시각 없으면 "시각 미정", tentative는 카운트다운 없음)
+  const evEpoch = (d, t) => {
+    const [y, mo, da] = d.split('-').map(Number), [hh, mm] = t.split(':').map(Number);
+    return Date.UTC(y, mo - 1, da, hh, mm) - KST;
+  };
+  function formatCountdown(e, now) {
+    if (!e || !e.d) return null;
+    const ms = now != null ? now : nowMs(), tDay = new Date(ms + KST).toISOString().slice(0, 10);
+    const diffDays = Math.round((dUTC(e.d) - dUTC(tDay)) / DAY);
+    if (e.tentative) {
+      if (diffDays < 0) return null;
+      return { state: 'tentative', badge: '예정', text: `${e.title} · ${label(e.d)} (${WD[wday(e.d)]}) 예정`, short: `${e.title} · ${label(e.d)} 예정`, within24h: false, diffMin: null };
+    }
+    if (!e.t || !/^\d{2}:\d{2}$/.test(e.t)) {
+      if (diffDays < 0) return null;
+      const b = diffDays === 0 ? '오늘 · 시각 미정' : `D-${diffDays} · 시각 미정`;
+      return { state: 'notime', badge: b, text: `${e.title} · ${label(e.d)} (${WD[wday(e.d)]}) 시각 미정`, short: `${e.title} · ${b}`, within24h: false, diffMin: null };
+    }
+    const diffMin = Math.round((evEpoch(e.d, e.t) - ms) / 60e3);
+    if (diffMin <= 0) {
+      if (diffMin < -360) return null;   // 발표 후 6시간 지나면 다음 일정으로
+      const vt = e.value && e.value.text ? ` · ${e.value.text}` : '';
+      return { state: 'done', badge: '발표됐어요', text: `${e.title} · 발표됐어요${vt}`, short: `${e.title} 발표됐어요${vt}`, within24h: true, diffMin };
+    }
+    const dayW = diffDays === 0 ? '오늘' : diffDays === 1 ? '내일' : `${label(e.d)} (${WD[wday(e.d)]})`;
+    if (diffMin < 60) {
+      const rem = `${diffMin}분 뒤`;
+      return { state: 'soon', badge: rem, text: `${dayW} ${e.t} ${e.title} · ${rem}`, short: `${dayW} ${e.t} ${e.title} · ${rem}`, within24h: true, diffMin };
+    }
+    if (diffMin < 1440) {
+      const hh = Math.floor(diffMin / 60), mm = diffMin % 60;
+      const rem = mm ? `${hh}시간 ${mm}분 뒤` : `${hh}시간 뒤`;
+      return { state: 'day', badge: rem, text: `${dayW} ${e.t} ${e.title} · ${rem}`, short: `${dayW} ${e.t} ${e.title} · ${rem}`, within24h: true, diffMin };
+    }
+    const days = Math.floor(diffMin / 1440), rem = `${days}일 뒤`;
+    const hh = +e.t.slice(0, 2), ap = hh < 6 ? `새벽 ${hh}:${e.t.slice(3)}` : e.t;
+    return { state: 'future', badge: rem, text: `${e.title} · ${label(e.d)} (${WD[wday(e.d)]}) ${ap} · ${rem}`, short: `${e.title} · ${rem}`, within24h: false, diffMin };
+  }
+  function nextEvent(opts) {
+    const ms = opts && opts.now != null ? opts.now : nowMs();
+    const minStar = opts && opts.minStar ? +opts.minStar : st.cdMin;
+    const tDay = new Date(ms + KST).toISOString().slice(0, 10), endDay = addD(tDay, 14);
+    const seen = new Set(), timed = [], notime = [], done = [];
+    for (let d = tDay; d <= endDay; d = addD(d, 1)) {
+      for (const e of eventsOn(d)) {
+        if (!e || seen.has(e.id) || e.weekly || isMinor(e)) continue;
+        seen.add(e.id);
+        if (starOf(e) < minStar) continue;
+        const cd = formatCountdown(e, ms);
+        if (!cd) continue;
+        const item = Object.assign({ event: e }, cd);
+        if (cd.state === 'done') done.push(item);
+        else if (cd.state === 'notime' || cd.state === 'tentative') notime.push(item);
+        else timed.push(item);
+      }
+    }
+    timed.sort((a, b) => a.diffMin - b.diffMin || starOf(b.event) - starOf(a.event));
+    if (timed.length) return timed[0];
+    if (done.length) return done[done.length - 1];
+    notime.sort((a, b) => a.event.d.localeCompare(b.event.d) || starOf(b.event) - starOf(a.event));
+    return notime[0] || null;
+  }
+  function cdBanner() {
+    const nx = nextEvent();
+    if (!nx) return null;
+    const e = nx.event, s = starOf(e);
+    return h('button', { type: 'button', class: 'kc-cd', 'data-part': 'cd', 'aria-label': `다음 큰 일정: ${nx.text} · 자세히 보기`, onclick: ev => openDetail(e, ev.currentTarget) },
+      h('span', { class: 'kc-cdk', text: '다음 큰 일정' }),
+      stars(s),
+      h('span', { class: 'kc-cdt', text: nx.text }),
+      h('span', { class: 'kc-badge num', text: nx.badge }),
+      svg(IC.chev));
+  }
+  function refreshCd() {
+    const box = root(); if (!box || !st.on) return;
+    const old = box.querySelector('[data-part="cd"]'), fresh = cdBanner();
+    if (old && fresh) old.replaceWith(fresh);
+    else if (old && !fresh) old.remove();
+    else if (!old && fresh) { const host = box.querySelector('.kc-phone, .kc-desk'); if (host) host.prepend(fresh); }
+  }
+  // ── ⑤-ⓑ 권리락 · 배당락 표시 (§3-37 ⑤-ⓑ): /api/calendar의 rights · div(KRX T+2 exd) 재사용
+  function exDatesOf(code) {
+    const c = String(code || '');
+    if (!c) return [];
+    const tDay = today(), from = addD(tDay, -14), to = addD(tDay, 14);
+    const out = [], seen = new Set();
+    for (const v of bodiesIn(from, to)) {
+      if (!v.body) continue;
+      for (const e of v.body.events || []) {
+        if (!e || e.k !== 'corp' || (e.cls !== 'rights' && e.cls !== 'div') || e.minor === true) continue;
+        const hit = e.c === c || (Array.isArray(e.codes) && e.codes.includes(c));
+        if (!hit) continue;
+        const d = e.exd || e.d;
+        if (!d) continue;
+        const k = `${d}|${e.cls}`;
+        if (seen.has(k)) continue;
+        seen.add(k);
+        const diffDays = Math.round((dUTC(d) - dUTC(tDay)) / DAY);
+        const kindLabel = e.cls === 'rights' ? '권리락' : '배당락';
+        out.push({ date: d, kind: e.cls, label: kindLabel, title: e.title || '', sub: e.sub || '', diffDays, ev: e });
+      }
+    }
+    return out.sort((a, b) => a.date.localeCompare(b.date));
+  }
+  function exCardExtra(stRow) {
+    if (!stRow || !stRow.c || KH.MODE === 'snapshot') return null;
+    const rows = exDatesOf(stRow.c).filter(x => x.diffDays >= -2 && x.diffDays <= 5);
+    if (!rows.length) return null;
+    rows.sort((a, b) => Math.abs(a.diffDays) - Math.abs(b.diffDays));
+    const x = rows[0];
+    const when = x.diffDays === 0 ? `오늘 ${x.label}` : x.diffDays > 0 ? `${label(x.date)} ${x.label} 예정 (D-${x.diffDays})` : `${label(x.date)} ${x.label}`;
+    const detail = x.sub && !x.sub.includes(x.label) ? x.sub : x.title;
+    return h('div', { class: 'kc-ex' },
+      h('span', { class: 'kc-badge', text: x.diffDays === 0 ? `오늘 ${x.label}` : x.label }),
+      h('span', { class: 'kc-ext', text: detail ? `${when} · ${detail}` : when }));
   }
   const rangeNow = () => wide() ? (() => { const g = gridStart(); return [g, addD(g, 41 + 7)]; })() : [monday(st.day), addD(st.day, 6)];
   function bodiesIn(from, to) { return blocksFor(from, to).map(b => st.blocks.get(b)).filter(Boolean); }
@@ -95,7 +225,7 @@
   const watched = c => !!(c && KH.watch && typeof KH.watch.has === 'function' && KH.watch.has(c));
   const onMap = c => !!c && (st.map.has(c) || !!(typeof KH.stock === 'function' && KH.stock(c)));
   // a company detail: the Worker's `minor` (or an old answer's nothing), and 주총 of a stock that is neither watched nor on the map
-  const isMinor = e => e.k === 'corp' && (e.minor === true || (e.cls === 'agm' && !watched(e.c) && !onMap(e.c)));
+  const isMinor = e => e.k === 'corp' && (e.minor === true || ((e.cls === 'agm' || e.cls === 'ir') && !watched(e.c) && !onMap(e.c)));
   const starOf = e => isMinor(e) ? 1 : Math.min(3, (e.star || 1) + (e.k === 'corp' && watched(e.c) ? 1 : 0));
   const passBase = e => st.kinds.has(e.k) && (!e.weekly || st.weekly);
   const passHi = e => !st.hi || starOf(e) >= 2;
@@ -286,6 +416,7 @@
   function phone() {
     const m = monday(st.day), e = addD(m, 6), sameMonth = m.slice(5, 7) === e.slice(5, 7);
     const wrap = h('div', { class: 'kc-phone' },
+      cdBanner(),
       h('div', { class: 'kc-hd' },
         h('h2', {}, `${label(m)} – ${sameMonth ? +e.slice(8) + '일' : label(e)}`, h('small', { text: '한국 시간' })),
         key('kc-ik', '지난주', IC.l, () => pick(addD(st.day, -7))), key('kc-ik', '다음 주', IC.r, () => pick(addD(st.day, 7))), todayKey()),
@@ -312,6 +443,7 @@
     const [y, mo] = st.day.split('-').map(Number), g = gridStart();
     const step = n => { const o = new Date(Date.UTC(y, mo - 1 + n, 1)); pick(o.toISOString().slice(0, 10)); };
     const wrap = h('div', { class: 'kc-desk' },
+      cdBanner(),
       h('div', { class: 'kc-bar' }, h('h2', { text: `${y}년 ${mo}월` }),
         key('kc-ik', '지난달', IC.l, () => step(-1)), key('kc-ik', '다음 달', IC.r, () => step(1)), todayKey(), chips()));
     const grid = h('div', { class: 'kc-mg', role: 'grid', 'aria-label': `${y}년 ${mo}월` }, ['월', '화', '수', '목', '금', '토', '일'].map(x => h('div', { class: 'h', role: 'columnheader', text: x })));
@@ -430,7 +562,10 @@
     if (e.k === 'mkt' && e.star === 3) return '선물과 옵션 만기가 겹치는 날이에요(3 · 6 · 9 · 12월 둘째 목요일). 장 마감 무렵 거래가 몰릴 수 있어요.';
     if (e.weekly) return '코스피200 위클리 옵션의 마지막 거래일이에요. 매주 월 · 목이라 기본으로는 숨겨요.';
     if (e.k === 'corp' && isMinor(e)) return e.cls === 'agm' ? '주주총회예요. 관심종목과 지도에 있는 종목의 주총만 기본으로 보여 주고, 나머지는 "기업 세부 일정"에 있어요.'
+      : e.cls === 'ir' ? '기업설명회(IR)예요. 관심종목과 지도에 있는 종목만 기본으로 보여 주고, 나머지는 "기업 세부 일정"에 있어요.'
       : '권리 행사 절차의 세부 일정이에요(통지 · 접수 시한, 명부폐쇄, 교부 · 상장일 같은 것). 기본으로는 숨기고 "기업 세부 일정"을 켜면 보여요.';
+    if (e.k === 'corp' && e.cls === 'earn') return `거래소 공정공시에서 추출한 실적 일정이에요.${watched(e.c) ? ' 관심종목이라 별을 하나 더했어요.' : ''}`;
+    if (e.k === 'corp' && e.cls === 'ir') return `거래소 공정공시에서 추출한 기업설명회(IR) 일정이에요.${watched(e.c) ? ' 관심종목이라 별을 하나 더했어요.' : ''}`;
     if (e.k === 'corp' && e.pct != null) return `풀리는 주식이 상장주식의 ${e.pct}%예요. 별 기준: 10% 이상 ★★★ · 3% 이상 ★★ · 그 밖 ★, 1% 미만은 세부 일정으로 숨겨요.${watched(e.c) ? ' 관심종목이라 하나 더했어요.' : ''}`;
     if (e.k === 'corp' && e.exd) return `권리락은 기준일 전 영업일(${label(e.exd)})이에요. 그날부터 산 주식에는 새 주식이 배정되지 않아요.${watched(e.c) ? ' 관심종목이라 별을 하나 더했어요.' : ''}`;
     if (e.k === 'corp') return `회사 일정이에요.${watched(e.c) ? ' 관심종목이라 별을 하나 더했어요.' : ''}`;
@@ -587,8 +722,24 @@
     clearTimeout(closeT);
     if (dlg && dlg.open) { dlg.classList.remove('on'); dlg.close(); }
   }
+  if (typeof KH.addSetting === 'function' && KH.MODE !== 'snapshot') {
+    KH.addSetting({ key: 'calCdMin', label: '일정 카운트다운', default: 3,
+      options: [{ v: 3, label: '★★★ 주요만' }, { v: 2, label: '★★ 이상' }],
+      hint: '일정 탭 맨 위 · 시장 띠 · 요약 카드(24시간 안)에 보여 줄 다음 일정 기준이에요.',
+      onChange: v => { st.cdMin = +v === 2 ? 2 : 3; refreshCd(); document.dispatchEvent(new CustomEvent('kh:calendar')); } });
+  }
+  if (KH.cardExtra && typeof KH.cardExtra.add === 'function') KH.cardExtra.add('exdate', exCardExtra);
+  if (KH.MODE !== 'snapshot') {
+    setTimeout(() => ensureUpcoming(), 1800);
+    st.cdTimer = setInterval(() => {
+      if (document.hidden) return;
+      if (st.on) refreshCd();
+      document.dispatchEvent(new CustomEvent('kh:calendar'));
+    }, 60e3);
+  }
   addEventListener('resize', onResize);
   document.addEventListener('kh:watch', () => { if (st.on) refresh(); });
   document.addEventListener('visibilitychange', () => { if (!document.hidden && st.on) { const [a, b] = rangeNow(); ensure(a, b); } });
-  window.KHCal = { show, hide, isOn: () => st.on, detailOpen: () => !!(dlg && dlg.open), footText: () => FOOT };
+  window.KHCal = { show, hide, isOn: () => st.on, detailOpen: () => !!(dlg && dlg.open), footText: () => FOOT,
+    next: nextEvent, ensureUpcoming, openEvent: (e, el) => openDetail(e, el), exDates: exDatesOf, formatCountdown };
 })();

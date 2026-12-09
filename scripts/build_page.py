@@ -133,15 +133,25 @@ def module(folder: str, name: str) -> str:
 def stock_module() -> str:
     """The stock page (src/stock/), the extras (src/extras/), world (src/world/), news (src/news/), disclosure (src/disclosure/),
     policy (src/policy/) and live (src/live/) are inlined after the heatmap script."""
-    return (module("ui", "spring") + module("stock", "stock") + module("extras", "extras") + module("world", "world") + module("news", "match") + module("news", "news")
+    return (module("ui", "spring") + module("compare", "compare") + module("stock", "stock") + module("extras", "extras") + module("world", "world") + module("news", "match") + module("news", "news")
             + module("disclosure", "disc") + module("policy", "policy") + module("live", "live")
-            + module("calendar", "calendar")   # 일정 tab (AGENTS §3-33)
+            + module("calendar", "calendar")   # 일정 tab (AGENTS §3-33 · §3-37 ② · ⑤-ⓑ)
+            + module("why", "why")             # 같은 날 소식 · 관심종목 소식 모아보기 (AGENTS §3-37 ① · ⑤-ⓒ)
+            + module("alerts", "alerts")       # 화면 안 알림 (AGENTS §3-37 ④)
+            + module("screener", "screener")   # 조건 검색 스크리너 (Phase 2)
+            + module("sync", "sync")           # E2EE 암호화 동기화 · 백업 (Phase 3)
+            + module("portfolio", "portfolio") # 보유 종목 손익 · 메모 · 내 보유 히트맵 (Phase 3)
+            + module("consensus", "consensus") # 컨센서스 변화 추이 — 초대 전용 (Phase 3)
+            + module("groups", "groups")       # 핵심 기업집단(그룹) 보기 (Phase 4, §3-36)
+            + module("rotation", "rotation")   # 장중 섹터 회전 타임라인 · 요약 1장 이미지 저장 (Phase 4)
+            + module("notify", "notify")       # 가격 알림 · 장전/마감 브리핑 (Phase 4)
             + module("flows", "flows")         # 투자자별 순매수 카드 (AGENTS §3-40): before summary, which shares its /api/flows/market (KHFlows.market)
             # 오늘의 시장 요약 카드 (docs/standards/market-summary.md, AGENTS §3-34): last — it reads what the others already hold (KH.disclosures …)
-            + module("summary", "summary"))
+            + module("summary", "summary")
+            + module("nxt", "nxt"))            # 프리·애프터마켓 NXT 장외 흐름 카드 (Phase 2, #summary 바로 뒤)
 
 
-DATA_FILES = ("themes", "periods", "flows", "market", "alerts", "marks")   # alerts: 시장 경보 (AGENTS §3-37 ⓐ); market: /api/market after the close (index spark for the §3-20 header line); marks: 지도 배지 (§3-41)
+DATA_FILES = ("themes", "periods", "flows", "market", "alerts", "marks", "groups")   # alerts: 시장 경보 (AGENTS §3-37 ⓐ); market: /api/market after the close; marks: 지도 배지 (§3-41); groups: 핵심 기업집단 (§3-36)
 
 
 def embedded_data() -> str:
@@ -156,6 +166,8 @@ def embedded_data() -> str:
 
 
 (ROOT / "web").mkdir(exist_ok=True)
+if (ROOT / "data/groups.json").exists():
+    shutil.copyfile(ROOT / "data/groups.json", ROOT / "web/groups.json")
 live_kb = None
 if not DATA_ONLY:
     live_html = page("live")

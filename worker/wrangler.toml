@@ -12,7 +12,7 @@ binding = "REPLAY"
 id = "bfdaeef6e5204d0ba223a568f76d3c85"
 
 [triggers]
-crons = ["* 0-7 * * 2-6"]   # Mon–Fri: Cloudflare counts weekdays 1 = Sunday … 7 = Saturday (the old "1-5" was Sun–Thu)
+crons = ["* 0-7 * * 2-6", "45 23 * * 1-5"]   # Mon–Fri 09:00–16:59 KST + 08:45 KST 장전 브리핑 (Cloudflare 1 = Sun … 7 = Sat)
 
 # 실시간 갱신 (AGENTS §3-23b, docs/standards/realtime.md): one Durable Object hub `MarketHub` (worker/src/live.js) pushes the
 # top 300 × 2 over WebSocket during the regular session. Budget guard: live_core.js LIMITS — inside the $5 plan, no overage.

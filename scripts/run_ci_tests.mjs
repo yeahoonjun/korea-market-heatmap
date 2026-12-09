@@ -20,9 +20,12 @@ const WORKER_TESTS = [
   ['node', ['qa/worker/test_live_core.mjs']],
   ['node', ['qa/worker/test_live_hub.mjs']],
   ['node', ['qa/worker/test_stock_datago.mjs']],
+  ['node', ['qa/worker/test_sync.mjs']],
+  ['node', ['qa/worker/test_notify.mjs']],
   ['node', ['qa/datago/test_crno.mjs']],
   ['node', ['qa/datago/test_datago.mjs']],
   ['node', ['qa/datago/test_funds.mjs']],
+  ['node', ['qa/datago/test_customs.mjs']],
   ['node', ['qa/policy/worker_test.mjs']],
 ];
 if (existsSync(join(ROOT, 'worker/dist/worker.js'))) {
@@ -31,6 +34,17 @@ if (existsSync(join(ROOT, 'worker/dist/worker.js'))) {
 
 const EXTRA_TESTS = [
   ['node', ['qa/news/match_test.cjs']],
+  ['node', ['qa/alerts/test_alert_rules.mjs']],
+  ['node', ['qa/why/test_why_and_cal.mjs']],
+  ['node', ['qa/screener/test_screener.mjs']],
+  ['node', ['qa/nxt/test_nxt.mjs']],
+  ['node', ['qa/compare/test_compare.mjs']],
+  ['node', ['qa/sync/test_sync_crypto.mjs']],
+  ['node', ['qa/portfolio/test_portfolio.mjs']],
+  ['node', ['qa/consensus/test_consensus_ui.mjs']],
+  ['node', ['qa/groups/test_groups.mjs']],
+  ['node', ['qa/rotation/test_rotation.mjs']],
+  ['node', ['qa/notify/test_notify_ui.mjs']],
   ['node', ['qa/motion/test_springs.mjs', '--no-browser']],
   ['node', ['scripts/design_tokens.mjs', '--check']],
   ['python3', ['qa/daily/test_extra_daily.py']],

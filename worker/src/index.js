@@ -52,6 +52,8 @@ import { stockDatagoRoute } from './stock_datago.js';   // 종목 페이지 대�
 import { consensusTick, consensusRoute } from './consensus.js';   // 「왕이 될 상」 컨센서스 스냅숏 — 비공개, 초대 토큰만 (AGENTS §3-41)
 import { flowsTick, flowsRoute, configureFlows } from './flows.js';   // 장중 수급 순위 — 시장 전체(공개) · 한국투자 가집계(초대만) (AGENTS §3-40)
 import { invRoute } from './inv.js';   // 가족 보기 초대 /api/inv* (AGENTS §3-40 계약)
+import { syncRoute } from './sync.js'; // E2EE 암호화 동기화 /api/sync/* (Phase 3)
+import { notifyRoute, notifyTick, configureNotify } from './notify.js'; // 가격 알림 · 장전/마감 브리핑 /api/notify/* (Phase 4)
 export { MarketHub };                // the Durable Object class (wrangler.toml [exports.MarketHub]) must be exported by the main module
 // the hub polls the same rows as /api/quotes (quotesCore is a hoisted function declaration below)
 configureLive((env, ms) => quotesCore(env, null, false, ms));
@@ -59,6 +61,22 @@ configureLive((env, ms) => quotesCore(env, null, false, ms));
 configureFlows({
   naver: (u, ms) => naver(u, ms),
   codes: async env => { await getUniverse(env); const U = universeMem; return U.codes || (U.codes = [...U.map.keys()]); },
+});
+configureNotify({
+  quotes: env => quotesCore(env, null, false),
+  market: () => getMarket(),
+  calendar: async (day, env) => {
+    const u = new URL(`${ORIGIN}/api/calendar?from=${day}&to=${day}`);
+    const r = await calendarRoute(new Request(u), env || {}, null, u);
+    const j = r && r.ok ? await r.json().catch(() => null) : null;
+    return (j && Array.isArray(j.events) ? j.events : []).filter(e => (e.star || 1) >= 2);
+  },
+  flows: async env => {
+    const u = new URL(`${ORIGIN}/api/flows/market`);
+    const r = await flowsRoute(new Request(u), env, null, u);
+    const j = r && r.ok ? await r.json().catch(() => null) : null;
+    return j && Array.isArray(j.all) ? j : null;
+  },
 });
 
 const DEFAULT_ASSET_BASE = 'https://raw.githubusercontent.com/yeahoonjun/korea-market-heatmap/main/web/';
@@ -104,10 +122,12 @@ export default {
     const run = runRecorder(event, env || {});   // never rejects: errors → console.error + KV replay:status
     const cons = consensusTick(env || {});       // §3-41: weekdays 16:10–16:59 KST, once a day; never rejects, no KV outside that hour
     const flows = flowsTick(event, env || {});   // §3-40: after each KIS input round; never rejects, nothing without the KIS keys / outside 09:34–16:29
-    if (ctx && typeof ctx.waitUntil === 'function') { ctx.waitUntil(run); ctx.waitUntil(cons); ctx.waitUntil(flows); }
+    const notf = notifyTick(event, env || {});   // Phase 4: 장전 08:45 · 장중 3분 가격알림 · 마감 15:40; never rejects
+    if (ctx && typeof ctx.waitUntil === 'function') { ctx.waitUntil(run); ctx.waitUntil(cons); ctx.waitUntil(flows); ctx.waitUntil(notf); }
     await run;
     await cons;
     await flows;
+    await notf;
   },
 };
 
@@ -117,7 +137,7 @@ async function routeFetch(request, env, ctx, url) {
     let m;
     try {
       if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: {
-        'access-control-allow-origin': ORIGIN, 'access-control-allow-methods': 'GET, POST, DELETE, OPTIONS',
+        'access-control-allow-origin': ORIGIN, 'access-control-allow-methods': 'GET, POST, PUT, DELETE, OPTIONS',
         'access-control-allow-headers': 'X-Panse-Inv, Content-Type', 'access-control-max-age': '86400', vary: 'origin',
       } });
       if (path === '/' || path === '/index.html') return await getPage(request, env, ctx);
@@ -129,7 +149,7 @@ async function routeFetch(request, env, ctx, url) {
       if (path === '/api/health') return json({ ok: true });
       if (path === '/api/live' || path === '/api/live/state') return await liveRoute(request, env, ctx, url);   // 실시간 갱신 (live.js)
       if (path === '/api/time') return json({ t: Date.now() });   // §3-17: server clock (ms) for the page clock's offset — never cached
-      if (path === '/api/funds' || path.startsWith('/api/funds/') || path === '/api/datago/status') return await datagoRoute(request, env, ctx, url);   // 증시 자금 · 상태
+      if (path === '/api/funds' || path.startsWith('/api/funds/') || path === '/api/customs' || path.startsWith('/api/customs/') || path === '/api/datago/status') return await datagoRoute(request, env, ctx, url);   // 증시 자금 · 관세청 수출 · 상태
       if (path === '/api/quotes') {
         const raw = url.searchParams.get('codes'), scope = url.searchParams.get('scope');
         if (scope != null && scope !== 'all') return fail(400, 'scope는 all만 쓸 수 있어요');
@@ -199,6 +219,8 @@ async function routeFetch(request, env, ctx, url) {
       if (path === '/api/kis/raw') return await kisRawRoute(request, env, url);   // 확인용 — dev 초대 토큰만 (kis.js)
       if (path === '/api/flows/market' || path === '/api/flows/live' || path.startsWith('/api/flows/live/')) return await flowsRoute(request, env, ctx, url);   // §3-40 (flows.js)
       if (path === '/api/inv' || path.startsWith('/api/inv/')) return await invRoute(request, env, url);   // 초대 (inv.js)
+      if (path === '/api/sync' || path.startsWith('/api/sync/')) return await syncRoute(request, env, url); // E2EE 동기화 (sync.js)
+      if (path === '/api/notify' || path.startsWith('/api/notify/')) return await notifyRoute(request, env, url); // 가격 알림 · 브리핑 (notify.js)
       if (path === '/api/archive/consensus' || path.startsWith('/api/archive/consensus/')) return await consensusRoute(request, env, url);   // 초대 토큰만 (consensus.js)
       if (ASSETS[path]) return await getAsset(request, env, ctx, path);
       m = path.match(THEME_WHY_RE);                                   // 테마 편입 이유 (§3-37 ①): one small file per theme
@@ -1975,6 +1997,7 @@ const ASSETS = {
   '/data/close.json': { file: 'close.json', type: JSON_T, ttl: 600, cors: true },
   '/data/alerts.json': { file: 'alerts.json', type: JSON_T, ttl: 600, cors: true },   // 시장 경보 (§3-37 ⓐ, daily job 07:50 · 16:40)
   '/data/marks.json': { file: 'marks.json', type: JSON_T, ttl: 600, cors: true },     // 거래 급증 · 신고가 기준 (§3-2, daily job 16:40)
+  '/data/groups.json': { file: 'groups.json', type: JSON_T, ttl: 3600, cors: true },  // 핵심 기업집단(그룹) 상장 계열사 (§3-36, Phase 4)
   '/manifest.webmanifest': { file: 'manifest.webmanifest', type: 'application/manifest+json', ttl: 3600 },
   '/sw.js': { file: 'sw.js', type: 'text/javascript; charset=utf-8', ttl: 0, extra: { 'service-worker-allowed': '/', 'cache-control': 'no-cache' } },
   '/vendor/d3.min.js': { file: 'vendor/d3.min.js', type: 'text/javascript; charset=utf-8', ttl: 86400 },

@@ -84,6 +84,9 @@ const hhmm = t => String(t).replace(/^(\d\d):?(\d\d)$/, '$1:$2');
 const kstYmd = d => new Intl.DateTimeFormat('en-CA', { timeZone: KST, year: 'numeric', month: '2-digit', day: '2-digit' }).format(d);
 
 async function getJSON(url, ms = 12000) {
+  if (typeof KH.sharedFetch === 'function' && /^api\/(market|world\?|themes)/.test(String(url))) {
+    return KH.sharedFetch(url, { ttl: 25000, timeout: ms });
+  }
   const ac = new AbortController();
   const timer = setTimeout(() => ac.abort(), ms);
   try {
@@ -155,9 +158,18 @@ function krwShort(v) {
 /* 등락 색상 by side (template 2026-11-16): a ticker item is a 국내 value (코스피 · 코스닥, a stock, a 관심 group's stocks) or a 해외 · 지표
    one (해외 지수 · 선물 · 원자재 · 환율 · 가상자산); the latter carry .pal-w, so their text reads the 해외 · 지표 palette wherever the
    ticker is. The key is the strip key (KOSPI, USDKRW …) or a picked id (m: · w: · s: · g:) */
-const tkKr = key => { const k = String(key); return k.startsWith('s:') || k.startsWith('g:') || /^(?:[mw]:)?KOSPI$|^(?:[mw]:)?KOSDAQ$/.test(k); };
+const tkKr = key => { const k = String(key); return k.startsWith('s:') || k.startsWith('g:') || k.startsWith('ev:') || /^(?:[mw]:)?KOSPI$|^(?:[mw]:)?KOSDAQ$/.test(k); };
 const palCls = key => (tkKr(key) ? '' : ' pal-w');
 function stripItem(it) {
+  if (it && it.kind === 'cal') {
+    // ② 일정 카운트다운 티커 항목 (§3-37 ② B안: 중립 색, 누르면 일정 상세 시트)
+    const e = it.event, badge = it.badge || '', title = (e && e.title) || '다음 큰 일정';
+    const desc = `${it.text || title} · 누르면 자세히 봐요`;
+    return h('div', { class: 'xs-item xs-ev', role: 'button', tabindex: '0', 'aria-haspopup': 'dialog', 'data-k': 'ev:next', title: desc, 'aria-label': desc },
+      h('span', { class: 'xs-txt' },
+        h('span', { class: 'xs-l1' }, h('span', { class: 'xs-k', text: '다음 일정' }), badge ? h('span', { class: 'xs-d', text: badge }) : null),
+        h('span', { class: 'xs-l2' }, h('span', { class: 'xs-v', text: title }))));
+  }
   const def = it.def || STRIP[it.key] || { label: it.name || it.key, dp: 2 };
   const v = +it.value, c = +it.change, r = +it.ratio;
   if (it.none) {          // a picked item whose data did not arrive: grey "—" (§3-22)
@@ -252,14 +264,27 @@ function tkIndexItem(it) {
     return Object.assign({}, it, { value: +x.value, change: +x.change, ratio: +x.ratio });
   } catch (e) { return it; }
 }
+function tkCalItem() {
+  const C = window.KHCal;
+  if (!C || typeof C.next !== 'function') return null;
+  const nx = C.next();
+  return nx ? Object.assign({ key: 'ev:next', kind: 'cal' }, nx) : null;
+}
 function tkSource() {
   const ids = tkIds();
-  if (!ids || !strip.items) return strip.items && strip.items.map(tkIndexItem);     // the Worker's own set, in its order
+  if (!ids || !strip.items) {
+    if (!strip.items) return null;
+    const base = strip.items.map(tkIndexItem);
+    const cal = tkCalItem();
+    if (cal) base.push(cal);
+    return base;
+  }
   const byKey = new Map(strip.items.map(i => [i.key, tkIndexItem(i)]));
   const out = [], seen = new Set();
   const push = it => { if (!seen.has(it.key)) { seen.add(it.key); out.push(it); } };
   for (const id of ids) {
-    if (id.startsWith('m:')) { const k = id.slice(2); push(byKey.get(k) || { key: k, name: (STRIP[k] || {}).label || k, none: true, def: { label: (STRIP[k] || {}).label || k, dp: 2 } }); }
+    if (id === 'ev:next') { const cal = tkCalItem(); if (cal) push(cal); }
+    else if (id.startsWith('m:')) { const k = id.slice(2); push(byKey.get(k) || { key: k, name: (STRIP[k] || {}).label || k, none: true, def: { label: (STRIP[k] || {}).label || k, dp: 2 } }); }
     else if (id.startsWith('w:')) {
       const k = id.slice(2), it = tkx.w.get(k), nm = (it && it.name) || tkx.names.get(k) || k;
       push(it && it.value != null ? { key: id, name: nm, value: +it.value, change: +it.change, ratio: +it.ratio, def: { label: nm, dp: 2, full: nm } } : { key: id, name: nm, none: true, def: { label: nm, dp: 2 } });
@@ -364,8 +389,8 @@ function tkBindPointer(vp) {
 // tap / Enter → the item's detail
 let tkWatch = 0, tkOpener = null;
 function tkDetailOpen() {
-  const k = window.KHStock, w = window.KHWorld;
-  return !!((k && k.isOpen && k.isOpen()) || (w && w.detailOpen && w.detailOpen()) || document.querySelector('dialog.xk-info[open]'));
+  const k = window.KHStock, w = window.KHWorld, c = window.KHCal;
+  return !!((k && k.isOpen && k.isOpen()) || (w && w.detailOpen && w.detailOpen()) || (c && c.detailOpen && c.detailOpen()) || document.querySelector('dialog.xk-info[open]'));
 }
 function tkDetailHold(on) {
   tkHold.detail = on; tkHoldApply();
@@ -397,6 +422,11 @@ async function tkOpen(rawId, el) {
   const name = (src && (src.name || (src.def && src.def.label))) || (STRIP[key] || {}).label || key;
   tkOpener = el; tkDetailHold(true);
   try {
+    if (id === 'ev:next') {
+      const C = window.KHCal, nx = C && typeof C.next === 'function' ? C.next() : null;
+      if (nx && nx.event && typeof C.openEvent === 'function') { C.openEvent(nx.event, el); return; }
+      tkDetailHold(false); return;
+    }
     if (id.startsWith('s:')) {
       if (window.KHStock && window.KHStock.open) { window.KHStock.open(key, { opener: el }); return; }
       tkInfo(id, name, src, el); return;
@@ -436,10 +466,12 @@ const TK_FIXED = {
   fx: [['m:USDKRW', '원/달러']],
   fut: [['m:SPX_F', 'S&P 500 선물'], ['m:NDX_F', '나스닥 100 선물']],
   cr: [['m:BTC', '비트코인']],
+  ev: [['ev:next', '다음 큰 일정']],
 };
-const TK_CATS = [['dom', '국내 지수'], ['wi', '해외 지수'], ['fx', '환율'], ['fut', '선물'], ['cm', '원자재'], ['cr', '가상자산'], ['st', '개별 종목'], ['wl', '관심종목']];
-const tkDefaultIds = () => (strip.items || []).map(i => 'm:' + i.key);
+const TK_CATS = [['dom', '국내 지수'], ['wi', '해외 지수'], ['fx', '환율'], ['fut', '선물'], ['cm', '원자재'], ['cr', '가상자산'], ['ev', '일정'], ['st', '개별 종목'], ['wl', '관심종목']];
+const tkDefaultIds = () => (strip.items || []).map(i => 'm:' + i.key).concat(['ev:next']);
 function tkLabel(id) {
+  if (id === 'ev:next') return '다음 큰 일정';
   if (id.startsWith('m:')) { const k = id.slice(2), f = Object.values(TK_FIXED).flat().find(x => x[0] === id); return f ? f[1] : (STRIP[k] || {}).label || k; }
   if (id.startsWith('w:')) return tkx.names.get(id.slice(2)) || id.slice(2);
   if (id.startsWith('s:')) return tkx.names.get(id) || id.slice(2);
@@ -860,6 +892,7 @@ function initStrip() {
     // every quotes poll (and every store update): stock / index items follow the heatmap's numbers at once
     document.addEventListener('kh:data', () => { if (strip.items && !tkHold.down) renderStrip(); else syncTail(); });
     document.addEventListener('kh:basis', () => { if (strip.items) renderStrip(); });          // KRX · NXT · 통합 picked: stock items follow
+    document.addEventListener('kh:calendar', () => { if (strip.items && !tkHold.down) renderStrip(); });
     document.addEventListener('kh:watch', () => { const a = tkIds(); if (a && a.some(x => x.startsWith('g:'))) tkAux().then(() => renderStrip()).catch(() => {}); });
     document.addEventListener('visibilitychange', () => {
       if (document.hidden) { clearTimeout(strip.timer); return; }
@@ -1396,6 +1429,8 @@ function imgTheme() {
     rule: /^(|transparent|rgba\(0,\s*0,\s*0,\s*0\))$/.test(rule) ? '' : rule,
     acc: g('--acc', '#ffb547'), accBd: g('--acc-bd', 'rgba(255,181,71,.45)'), accSoft: g('--acc-soft', 'rgba(255,181,71,.12)'),
     limBar: g('--lim-bar', '#fff'), limsw: g('--limsw', '#5a5e69'), dmFlap: g('--dm-flap', '#eef0f3'),
+    bmBg: g('--bm-bg', g('--badge-bg', 'rgba(0,0,0,.62)')), bmFg: g('--bm-fg', g('--badge-fg', '#fff')),
+    bmRing: g('--bm-ring', g('--badge-ring', 'rgba(255,255,255,.45)')), bmInk: g('--bm-ink', '#000'),
     ink28: light ? withAlpha(fg, .28) : 'rgba(255,255,255,.28)', ink30: light ? withAlpha(fg, .3) : 'rgba(255,255,255,.3)',
   };
 }
@@ -1519,6 +1554,69 @@ function drawMap(nodes, wt) {
     const x = n.x + n.w, y = n.y + n.h;
     ctx.fillStyle = IMG.map; ctx.beginPath(); ctx.moveTo(x - s, y); ctx.lineTo(x, y - s); ctx.lineTo(x, y); ctx.closePath(); ctx.fill();
     ctx.fillStyle = IMG.dmFlap; ctx.beginPath(); ctx.moveTo(x - s, y); ctx.lineTo(x, y - s); ctx.lineTo(x - s, y - s); ctx.closePath(); ctx.fill();
+  }
+  // 지도 배지 (AGENTS §3-41 A안 · Phase 1 마감): 타일 왼쪽 아래 중립 표식 판(52주 신고·신저 · 거래 급증 · 연속 순매수) + 작은 litTick
+  {
+    const glyphs = (KH.marks && KH.marks.glyphs) || null;
+    for (const n of tiles) {
+      if (n.badges && n.badges.items && n.badges.items.length) {
+        const P = n.badges, s = +P.s || 0, lift = +P.lift || 0;
+        if (s > 0) {
+          const padB = +P.pad || 1, gapB = +P.gap || 1, fsB = +P.fs || Math.round(s * 0.76);
+          const bw = Math.min(n.w, +P.w || 0);
+          if (bw > 2) {
+            const bx = n.x, by = n.y + n.h - lift - s, rad = s * 0.32;
+            ctx.save();
+            ctx.beginPath(); ctx.rect(n.x, n.y, n.w, n.h); ctx.clip();
+            ctx.beginPath();
+            ctx.roundRect(bx, by, bw, s, lift > 0 ? [0, rad, rad, 0] : [0, rad, 0, 0]);
+            ctx.fillStyle = IMG.bmBg; ctx.fill();
+            ctx.strokeStyle = IMG.bmRing; ctx.lineWidth = 1; ctx.stroke();
+            let ix = bx + padB;
+            const cy = by + s / 2, gs = Math.max(4, s - 2);
+            for (const g of P.items) {
+              if (g.k === 'flow' || g.k === 'sell') {
+                const who = String(g.who || '');
+                ctx.font = `700 ${fsB}px ${fam}`;
+                const tw = ctx.measureText(who).width;
+                if (g.k === 'sell') {
+                  const triW = fsB * 0.44, pw = tw + triW + 3, ph = Math.min(s - 1, fsB + 2);
+                  ctx.fillStyle = IMG.bmFg;
+                  ctx.beginPath(); ctx.roundRect(ix, cy - ph / 2, pw, ph, 1.5); ctx.fill();
+                  ctx.fillStyle = IMG.bmInk; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+                  ctx.fillText(who, ix + 1, cy + 0.5);
+                  const tx = ix + 1 + tw + 1, ty = cy - fsB * 0.12;
+                  ctx.beginPath(); ctx.moveTo(tx, ty); ctx.lineTo(tx + triW, ty); ctx.lineTo(tx + triW / 2, ty + fsB * 0.32); ctx.closePath(); ctx.fill();
+                  ix += pw + gapB;
+                } else {
+                  ctx.fillStyle = IMG.bmFg; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+                  ctx.fillText(who, ix, cy + 0.5);
+                  ix += tw + gapB;
+                }
+              } else if (glyphs) {
+                const gk = g.k === 'vol' ? 'v' + (g.tier || 3) : g.k;
+                const d = glyphs[gk];
+                if (d) {
+                  const sc = gs / 16;
+                  const path = new Path2D();
+                  path.addPath(new Path2D(d), new DOMMatrix([sc, 0, 0, sc, ix, by + (s - gs) / 2]));
+                  ctx.fillStyle = IMG.bmFg;
+                  if (gk === 'al') ctx.fill(path, 'evenodd'); else ctx.fill(path);
+                }
+                ix += gs + gapB;
+              }
+            }
+            ctx.restore();
+          }
+        }
+      } else if (n.litTick > 0) {
+        const ts = +n.litTick, tx = n.x, ty = n.y + n.h - ts;
+        ctx.save();
+        ctx.fillStyle = IMG.bmFg; ctx.fillRect(tx, ty, ts, ts);
+        ctx.strokeStyle = IMG.bmBg; ctx.lineWidth = 1; ctx.strokeRect(tx + 0.5, ty + 0.5, Math.max(0, ts - 1), Math.max(0, ts - 1));
+        ctx.restore();
+      }
+    }
   }
   const header = (g, H, size, weight, bg, fg) => {
     if (!H || !g.label) return;

@@ -46,6 +46,9 @@ html.sm-noanchor{overflow-anchor:none}
 .sm-band .sm-nv .sm-nm{overflow:hidden;text-overflow:ellipsis;min-width:2em}
 .sm-band .sm-nv .sm-n{flex:none}
 .sm-band .sm-k{flex:0 1 auto;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.sm-band .sm-cdbtn{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;border:0;background:none;padding:0;font:inherit;font-size:var(--fs-sm);font-weight:600;color:var(--fg2);text-align:left;cursor:pointer}
+@media (hover:hover) and (pointer:fine){.sm-band .sm-cdbtn:hover{color:var(--fg)}}
+.sm-band .sm-cdbtn:focus-visible{outline:var(--focus-w) solid var(--focus);outline-offset:var(--focus-off);border-radius:var(--r-mark)}
 /* 오른 · 내린 막대: 데이터 막대라 모서리 --r-mark, 색은 팔레트(빨강 · 보합 · 초록) */
 .sm-bar{display:flex;flex:none;width:calc(var(--space-8) * 2);height:var(--space-3);gap:1px;border-radius:var(--r-mark);overflow:hidden}
 .sm-bar i{display:block;height:100%}

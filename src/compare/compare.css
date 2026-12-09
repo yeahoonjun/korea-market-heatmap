@@ -1,0 +1,58 @@
+/* 종목 페이지 동종업종·테마 멀티 비교 탭 (Phase 2, docs/standards/design.md).
+   토큰 전용: --fs-* · --lh-* · --space-* · --r-* · --h-* · --c-fast. 앰버는 포커스·선택만, 빨강·초록은 수치에만. */
+.cmp-wrap{--cmp-0:#7c6ef6;--cmp-1:#38bdf8;--cmp-2:#14b8a6;--cmp-3:#f97316;--cmp-4:#e879f9;display:flex;flex-direction:column;gap:var(--space-4);min-width:0;color:var(--fg);font-size:var(--fs-sm);line-height:var(--lh-row)}
+.cmp-wrap :focus-visible{outline:var(--focus-w) solid var(--focus);outline-offset:var(--focus-off);border-radius:var(--r-mark)}
+
+.cmp-top{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-3);justify-content:space-between}
+.cmp-segs{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-2)}
+
+/* 비교 종목 칩 + 추가 검색 */
+.cmp-chips{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-2)}
+.cmp-chip{position:relative;display:inline-flex;align-items:center;gap:var(--space-2);height:var(--h-chip);padding:0 var(--space-3);border-radius:var(--r-pill);background:var(--fill-1);box-shadow:inset 0 0 0 1px var(--line2);font-size:var(--fs-xs);font-weight:600;color:var(--fg);white-space:nowrap}
+.cmp-chip.base{background:var(--fill-2)}
+.cmp-dot{flex:none;width:var(--space-3);height:var(--space-3);border-radius:50%;background:var(--c)}
+.cmp-rm{border:0;background:none;padding:0;margin:0;color:var(--muted);font:inherit;font-size:var(--fs-md);line-height:1;cursor:pointer}
+.cmp-addbox{position:relative;min-width:0}
+.cmp-in{height:var(--h-chip);width:140px;padding:0 var(--space-3);border:1px solid var(--line2);border-radius:var(--r-pill);background:var(--page);color:var(--fg);font:inherit;font-size:var(--fs-xs)}
+.cmp-sugg{position:absolute;left:0;top:calc(100% + var(--space-1));z-index:20;min-width:190px;max-height:calc(var(--h-chip) * 8);overflow:auto;padding:var(--space-1);border-radius:var(--r-card);background:var(--pop-bg);box-shadow:inset 0 0 0 1px var(--tip-bd),var(--pop-sh);display:flex;flex-direction:column}
+.cmp-sugg[hidden]{display:none}
+.cmp-sugg button{display:flex;align-items:center;justify-content:space-between;gap:var(--space-2);width:100%;min-height:var(--h-chip);padding:var(--space-1) var(--space-3);border:0;border-radius:var(--r-row);background:none;color:var(--fg);font:inherit;font-size:var(--fs-xs);text-align:left;cursor:pointer}
+.cmp-sugg button small{color:var(--muted);font-variant-numeric:tabular-nums}
+
+/* 정규화 상대 강도 차트 */
+.cmp-card{display:flex;flex-direction:column;gap:var(--space-2);padding:var(--space-4);border-radius:var(--r-card);background:var(--fill-1)}
+.cmp-read{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-2) var(--space-4);font-size:var(--fs-xs);color:var(--muted);font-variant-numeric:tabular-nums}
+.cmp-read .cmp-dt{font-weight:700;color:var(--fg2)}
+.cmp-ri{display:inline-flex;align-items:center;gap:var(--space-1);color:var(--fg)}
+.cmp-ri b{font-weight:700}
+.cmp-ri .up,.cmp-tbl .up{color:var(--up-text)}
+.cmp-ri .dn,.cmp-tbl .dn{color:var(--dn-text)}
+.cmp-ri .flat,.cmp-tbl .flat{color:var(--muted)}
+.cmp-svg{display:block;width:100%;height:auto;aspect-ratio:600 / 220;touch-action:pan-y;user-select:none}
+.cmp-grid{stroke:var(--line);stroke-width:1}
+.cmp-zero{stroke:var(--line2);stroke-width:1;stroke-dasharray:4 4}
+.cmp-ax{fill:var(--muted);font-size:var(--fs-xs);font-variant-numeric:tabular-nums}
+.cmp-xhair{stroke:var(--line2);stroke-width:1}
+.cmp-ln{fill:none;stroke-linejoin:round;stroke-linecap:round}
+.cmp-msg{margin:0;padding:var(--space-6) var(--space-3);text-align:center;font-size:var(--fs-sm);color:var(--muted)}
+
+/* 지표 나란히 비교 표 */
+.cmp-tbox{overflow-x:auto;-webkit-overflow-scrolling:touch;border-radius:var(--r-card);box-shadow:inset 0 0 0 1px var(--line)}
+.cmp-tbl{width:100%;border-collapse:collapse;font-size:var(--fs-xs);font-variant-numeric:tabular-nums;white-space:nowrap}
+.cmp-tbl th,.cmp-tbl td{padding:var(--space-3) var(--space-3);border-top:1px solid var(--line);text-align:right}
+.cmp-tbl thead th{border-top:0;background:var(--th-bg,var(--fill-1));color:var(--muted);font-weight:600}
+.cmp-tbl th:first-child,.cmp-tbl td:first-child{text-align:left;position:sticky;left:0;background:var(--page)}
+.cmp-tbl thead th:first-child{background:var(--th-bg,var(--fill-1))}
+.cmp-tbl tr.base td:first-child{font-weight:700}
+.cmp-go{display:inline-flex;align-items:center;gap:var(--space-2);border:0;background:none;padding:0;color:var(--fg);font:inherit;font-weight:600;cursor:pointer}
+.cmp-note{margin:0;font-size:var(--fs-xs);color:var(--muted);line-height:var(--lh-ui)}
+
+@media (hover:hover) and (pointer:fine){
+  .cmp-sugg button:hover{background:var(--fill-2)}
+  .cmp-go:hover{text-decoration:underline;text-underline-offset:var(--space-1)}
+  .cmp-rm:hover{color:var(--fg)}
+}
+@media (pointer:coarse){
+  .cmp-rm{position:relative}
+  .cmp-rm::before{content:"";position:absolute;left:50%;top:50%;width:44px;height:44px;transform:translate(-50%,-50%)}
+}

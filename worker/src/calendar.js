@@ -88,31 +88,32 @@ export const FRED_REL = {
   46: { title: '미국 생산자물가(PPI)', et: '08:30', star: 2, vals: [{ s: 'PPIFIS', u: 'pc1', f: 'pct', l: '전년 대비' }] },
   9: { title: '미국 소매판매', et: '08:30', star: 2, vals: [{ s: 'RSAFS', u: 'pch', f: 'pct', l: '전월 대비' }] },
   192: { title: '미국 구인 · 이직(JOLTS)', et: '10:00', star: 2, vals: [{ s: 'JTSJOL', u: 'lin', f: 'man', m: 1000, l: '구인', unit: '건' }] },
-  13: { title: '미국 산업생산 · 설비가동률', et: null, star: 1, vals: [{ s: 'INDPRO', u: 'pch', f: 'pct', l: '전월 대비' }] },
-  91: { title: '미국 미시간대 소비자심리', et: null, star: 1, vals: [{ s: 'UMCSENT', u: 'lin', f: 'num', l: '지수' }] },
+  13: { title: '미국 산업생산 · 설비가동률', et: '09:15', star: 1, vals: [{ s: 'INDPRO', u: 'pch', f: 'pct', l: '전월 대비' }] },
+  91: { title: '미국 미시간대 소비자심리', et: '10:00', star: 1, vals: [{ s: 'UMCSENT', u: 'lin', f: 'num', l: '지수' }] },
   180: { title: '미국 주간 신규 실업수당 청구', et: '08:30', star: 1, vals: [{ s: 'ICSA', u: 'lin', f: 'man', m: 1, l: '청구', unit: '건' }] },
   27: { title: '미국 주택착공', et: '08:30', star: 1, vals: [{ s: 'HOUST', u: 'lin', f: 'man', m: 1000, l: '연율', unit: '호' }] },
   97: { title: '미국 신규주택판매', et: '10:00', star: 1, vals: [{ s: 'HSN1F', u: 'lin', f: 'man', m: 1000, l: '연율', unit: '호' }] },
   11: { title: '미국 고용비용지수(ECI)', et: '08:30', star: 1, vals: [{ s: 'ECIALLCIV', u: 'pch', f: 'pct', l: '전분기 대비' }] },
+  95: { title: '미국 내구재 주문', et: '08:30', star: 1, vals: [{ s: 'DGORDER', u: 'pch', f: 'pct', l: '전월 대비' }] },
 };
 // FOMC value after the decision: the target range (FRED DFEDTARL · DFEDTARU)
 const FOMC_VALS = [{ s: 'DFEDTARL', u: 'lin' }, { s: 'DFEDTARU', u: 'lin' }];
 // 한국은행 / 국가데이터처 titles → star, and the ECOS KeyStatisticList names that carry the released value
 export const KR_RULES = [
-  { re: /국내총생산\(속보\)/, star: 3, ecos: ['경제성장률(실질, 계절조정 전기대비)'] },
-  { re: /국민소득\(잠정\)/, star: 2, ecos: ['경제성장률(실질, 계절조정 전기대비)'] },
-  { re: /국제수지\(잠정\)/, star: 2, ecos: ['경상수지'] },
-  { re: /수출입물가지수/, star: 2, ecos: ['수출물가지수', '수입물가지수'] },
-  { re: /소비자동향조사/, star: 2, ecos: ['소비자심리지수'] },
-  { re: /기업경기조사/, star: 2, ecos: ['경제심리지수'] },
-  { re: /가계신용/, star: 2, ecos: ['가계신용'] },
-  { re: /생산자물가지수/, star: 1, ecos: ['생산자물가지수'] },
-  { re: /통화 및 유동성/, star: 1, ecos: ['M2(광의통화, 평잔)'] },
-  { re: /가중평균금리/, star: 1, ecos: ['예금은행 대출금리', '예금은행 수신금리'] },
+  { re: /국내총생산\(속보\)/, star: 3, t: '08:00', ecos: ['경제성장률(실질, 계절조정 전기대비)'] },
+  { re: /국민소득\(잠정\)/, star: 2, t: '08:00', ecos: ['경제성장률(실질, 계절조정 전기대비)'] },
+  { re: /국제수지\(잠정\)/, star: 2, t: '08:00', ecos: ['경상수지'] },
+  { re: /수출입물가지수/, star: 2, t: '06:00', ecos: ['수출물가지수', '수입물가지수'] },
+  { re: /소비자동향조사/, star: 2, t: '06:00', ecos: ['소비자심리지수'] },
+  { re: /기업경기조사/, star: 2, t: '06:00', ecos: ['경제심리지수'] },
+  { re: /가계신용/, star: 2, t: '12:00', ecos: ['가계신용'] },
+  { re: /생산자물가지수/, star: 1, t: '06:00', ecos: ['생산자물가지수'] },
+  { re: /통화 및 유동성/, star: 1, t: '12:00', ecos: ['M2(광의통화, 평잔)'] },
+  { re: /가중평균금리/, star: 1, t: '12:00', ecos: ['예금은행 대출금리', '예금은행 수신금리'] },
   // 국가데이터처 (only these three are taken from its 보도계획)
-  { re: /소비자물가동향/, star: 2, ecos: ['소비자물가지수'], kostat: true },
-  { re: /고용동향/, star: 2, ecos: ['실업률', '고용률'], kostat: true },
-  { re: /산업활동동향/, star: 2, ecos: ['전산업생산지수'], kostat: true },
+  { re: /소비자물가동향/, star: 2, t: '08:00', ecos: ['소비자물가지수'], kostat: true },
+  { re: /고용동향/, star: 2, t: '08:00', ecos: ['실업률', '고용률'], kostat: true },
+  { re: /산업활동동향/, star: 2, t: '08:00', ecos: ['전산업생산지수'], kostat: true },
 ];
 const KOSTAT_KEEP = /^\d{4}년 \d{1,2}월(?: 및 연간)? (소비자물가동향|고용동향|산업활동동향)$/;
 
@@ -374,6 +375,44 @@ async function dartJson(env, path, params, st) {
   return j;
 }
 const CAP_RE = { fric: /주요사항보고서\(무상증자결정\)/, pifric: /주요사항보고서\(유무상증자결정\)/, estk: /증권신고서\(지분증권\)/ };
+// 캘린더 2단계: OpenDART list.json 제목에서 추가 상세 호출 없이 잠정실적 · IR · 주총 소집결의를 슬림 추출해요.
+const HEADLINE_RE = {
+  earn: /영업\(잠정\)실적|매출액또는손익구조|연결재무제표기준영업.*실적/,
+  ir: /기업설명회|\bIR\s*(?:개최|안내)/i,
+  agm: /주주총회\s*소집\s*결의|(?:정기|임시)\s*주주총회\s*(?:소집|개최)/,
+};
+export function parseDartHeadline(x) {
+  if (!x || !/^[0-9A-Z]{6}$/.test(x.stock_code || '') || !/^\d{8}$/.test(x.rcept_dt || '') || !x.rcept_no) return null;
+  const raw = String(x.report_nm || '').replace(/\s+/g, ' ').trim();
+  if (!raw) return null;
+  const rceptDate = `${x.rcept_dt.slice(0, 4)}-${x.rcept_dt.slice(4, 6)}-${x.rcept_dt.slice(6, 8)}`;
+  const clean = raw.replace(/^\[[^\]]+\]\s*/, '').trim();
+  const base = { k: 'corp', src: 'dart', c: x.stock_code, n: String(x.corp_name || '').trim(), r: x.rcept_no, url: 'https://dart.fss.or.kr/dsaf001/main.do?rcpNo=' + x.rcept_no, t: null };
+  // 제목 안에 명시된 날짜(YYYY.MM.DD 또는 M월 D일)가 있으면 그날을, 없으면 공시 접수일을 써요
+  const titleDate = () => {
+    const ds = datesIn(clean);
+    if (ds.length) return ds[0];
+    const mdm = /(\d{1,2})월\s*(\d{1,2})일/.exec(clean);
+    if (mdm) {
+      const y = +rceptDate.slice(0, 4), mo = +mdm[1], da = +mdm[2];
+      const yr = mo < +rceptDate.slice(5, 7) - 6 ? y + 1 : y;
+      const cand = `${yr}-${pad(mo)}-${pad(da)}`;
+      if (validDate(cand)) return cand;
+    }
+    return rceptDate;
+  };
+  if (HEADLINE_RE.earn.test(raw)) {
+    const isPrelim = /잠정/.test(raw);
+    return { ...base, id: `dart:${x.rcept_no}:earn`, d: rceptDate, star: 2, cls: 'earn', title: isPrelim ? '잠정실적 공시' : '실적(매출·손익) 공시', sub: clean.slice(0, 60), api: 'headline' };
+  }
+  if (HEADLINE_RE.ir.test(raw)) {
+    return { ...base, id: `dart:${x.rcept_no}:ir`, d: titleDate(), star: 1, cls: 'ir', title: '기업설명회(IR)', sub: clean.slice(0, 60), api: 'headline' };
+  }
+  if (HEADLINE_RE.agm.test(raw)) {
+    return { ...base, id: `dart:${x.rcept_no}:agm`, d: titleDate(), star: 1, cls: 'agm', title: '주주총회 소집결의', sub: clean.slice(0, 60), api: 'headline' };
+  }
+  return null;
+}
 async function dartRefresh(env, now, prev) {
   if (!env.DART_KEY) throw new CalErr('no key');
   const cool = await kvGet(env, 'dart:cool');                        // §3-29: the 공시 배지's cool-down applies to the same key
@@ -386,13 +425,24 @@ async function dartRefresh(env, now, prev) {
   const evs = Object.assign({}, (prev && prev.evs) || {});               // rcept_no → [events]
   const days = [today];
   for (let i = 1, n = 0; i <= DART_BACK_DAYS && n < DART_DAYS_PER_RUN; i++) { const d = addDays(today, -i); if (!scanned[d] && wday(d) >= 1 && wday(d) <= 5) { days.push(d); n++; } }
+  const headlineCut = addDays(today, -5);
   let err = null;
   try {
     for (const d of days) {
-      for (const ty of ['B001', 'C001']) for (const cls of ['Y', 'K']) {
-        for (let page = 1; page <= 3; page++) {
+      const types = d >= headlineCut ? ['B001', 'C001', 'I001', 'E001'] : ['B001', 'C001'];
+      for (const ty of types) for (const cls of ['Y', 'K']) {
+        for (let page = 1; page <= (ty === 'B001' || ty === 'C001' ? 3 : 2); page++) {
           const j = await dartJson(env, 'list.json', { bgn_de: ymd(d), end_de: ymd(d), pblntf_detail_ty: ty, corp_cls: cls, page_no: page, page_count: 100 }, st);
           for (const x of j.list || []) {
+            if (ty === 'I001' || ty === 'E001') {
+              if (evs[x.rcept_no]) continue;
+              const hev = parseDartHeadline(x);
+              if (hev) {
+                filings[x.rcept_no] = { c: hev.c, n: hev.n, kind: 'headline', rd: x.rcept_dt, title: hev.title };
+                evs[x.rcept_no] = [hev];
+              }
+              continue;
+            }
             const t = String(x.report_nm || '').replace(/\s+/g, ' ').trim();
             const kind = CAP_RE.pifric.test(t) ? 'pifric' : CAP_RE.fric.test(t) ? 'fric' : CAP_RE.estk.test(t) ? 'estk' : null;
             if (!kind || !/^[0-9A-Z]{6}$/.test(x.stock_code || '') || filings[x.rcept_no]) continue;
@@ -404,7 +454,7 @@ async function dartRefresh(env, now, prev) {
       if (d !== today) scanned[d] = 1;
     }
     // details for filings not read yet (newest first)
-    const todo = Object.keys(filings).filter(r => !evs[r]).sort().reverse().slice(0, 30);
+    const todo = Object.keys(filings).filter(r => !evs[r] && filings[r].kind !== 'headline').sort().reverse().slice(0, 30);
     for (const r of todo) {
       const f = filings[r];
       const api = f.kind === 'fric' ? 'fricDecsn.json' : f.kind === 'pifric' ? 'pifricDecsn.json' : 'estkRs.json';
@@ -608,8 +658,9 @@ export function buildEvents(from, to, snaps, now) {
   const vals = (snaps.vals && snaps.vals.data) || {}, dart = snaps.dart && snaps.dart.data, fsc = snaps.fsc && snaps.fsc.data;
   for (const [src, data] of [['bok', bok], ['kostat', kostat]]) for (const r of (data && data.rows) || []) {
     const rule = krRule(r.title);
-    push({ id: `${src}:${r.d}:${r.title}`, d: r.d, t: r.t, k: 'kr', star: rule ? rule.star : 1, src, title: r.title, note: r.note || undefined,
-      at: kstMs(r.d, r.t), val: rule && rule.ecos ? { ecos: rule.ecos, period: periodOf(r.title, r.d) } : undefined });
+    const tm = r.t || (rule && rule.t) || null;
+    push({ id: `${src}:${r.d}:${r.title}`, d: r.d, t: tm, k: 'kr', star: rule ? rule.star : 1, src, title: r.title, note: r.note || undefined,
+      at: tm ? kstMs(r.d, tm) : dUTC(r.d) + DAY_MS, val: rule && rule.ecos ? { ecos: rule.ecos, period: periodOf(r.title, r.d) } : undefined });
   }
   for (const r of (fred && fred.rows) || []) {
     const rel = FRED_REL[r.rid]; if (!rel) continue;
@@ -694,6 +745,11 @@ export function corpClass(e) {
     if (/배당|분배/.test(kind)) return { cls: 'div', minor: !/^기준일$|권리락|지급/.test(what) };
     if (/증자/.test(kind)) return { cls: 'rights', minor: !/권리락/.test(what) };
     return { cls: 'etc', minor: true };
+  }
+  if (e.src === 'dart' && e.api === 'headline') {
+    if (e.cls === 'earn') return { cls: 'earn' };
+    if (e.cls === 'ir') return { cls: 'ir', minor: false };
+    if (e.cls === 'agm') return { cls: 'agm', minor: false };
   }
   if (e.src === 'dart' && /증자/.test(e.title)) return { cls: 'rights', minor: !/배정기준일/.test(e.title) };
   return { cls: 'etc' };

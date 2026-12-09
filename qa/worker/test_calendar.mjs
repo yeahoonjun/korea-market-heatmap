@@ -3,8 +3,8 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
-  calendarRoute, parseBok, parseKostat, etToKst, expiryEvents, datesIn, dartEvents, periodOf, groupCorp, fmtVal,
-  fscDivEvents, starKr, BOK_MEETINGS, corpClass, exDateOf, KRX_DAYS,
+  calendarRoute, parseBok, parseKostat, etToKst, expiryEvents, datesIn, dartEvents, parseDartHeadline, periodOf, groupCorp, fmtVal,
+  fscDivEvents, starKr, BOK_MEETINGS, corpClass, exDateOf, KRX_DAYS, FRED_REL,
 } from '../../worker/src/calendar.js';
 import { dgResetMemory } from '../../worker/src/datago.js';
 
@@ -90,6 +90,11 @@ function fakeFetch(url) {
         { rcept_no: '20261113000113', corp_code: '00999003', corp_name: '다른공시', stock_code: '900003', report_nm: '주요사항보고서(자기주식취득결정)', rcept_dt: '20261113' }] });
       if (ty === 'C001' && cls === 'Y' && d === '20261112') return ok({ status: '000', total_page: 1, list: [
         { rcept_no: '20261112000222', corp_code: '00999004', corp_name: '테스트증권', stock_code: '900004', report_nm: '[발행조건확정]증권신고서(지분증권)', rcept_dt: '20261112' }] });
+      if (ty === 'I001' && cls === 'Y' && d === '20261113') return ok({ status: '000', total_page: 1, list: [
+        { rcept_no: '20261113000333', corp_code: '00999005', corp_name: '테스트반도체', stock_code: '900005', report_nm: '연결재무제표기준영업(잠정)실적(공정공시)', rcept_dt: '20261113' },
+        { rcept_no: '20261113000334', corp_code: '00999006', corp_name: '테스트로봇', stock_code: '900006', report_nm: '기업설명회(IR)개최(안내공시) 2026.11.20', rcept_dt: '20261113' }] });
+      if (ty === 'E001' && cls === 'K' && d === '20261113') return ok({ status: '000', total_page: 1, list: [
+        { rcept_no: '20261113000444', corp_code: '00999007', corp_name: '테스트제약', stock_code: '900007', report_nm: '주주총회소집결의(임시주주총회 12월 4일)', rcept_dt: '20261113' }] });
       return ok({ status: '013', message: '조회된 데이타가 없습니다.' });
     }
     if (p === 'fricDecsn.json') return ok({ status: '000', list: [{ rcept_no: '20261113000111', nstk_asstd: '2026년 12월 01일', nstk_lstprd: '2026년 12월 22일', nstk_ascnt_ps_ostk: '1' }] });
@@ -185,6 +190,17 @@ await t('dartEvents: 무상 (incl. 유무상 prefix) and 유상 (estkRs)', () =>
   assert.equal(s[0].sub, '청약 ~11/27 · 납입 12/3');
   assert.deepEqual(dartEvents(f, 'R9', { list: [] }), []);
 });
+await t('parseDartHeadline: 잠정실적 · IR · 주총 소집결의 슬림 추출 (캘린더 2단계)', () => {
+  const e1 = parseDartHeadline({ rcept_no: '20261113000333', corp_name: '테스트반도체', stock_code: '900005', report_nm: '연결재무제표기준영업(잠정)실적(공정공시)', rcept_dt: '20261113' });
+  assert.equal(e1.cls, 'earn'); assert.equal(e1.d, '2026-11-13'); assert.equal(e1.title, '잠정실적 공시'); assert.equal(e1.star, 2);
+  const e2 = parseDartHeadline({ rcept_no: '20261113000334', corp_name: '테스트로봇', stock_code: '900006', report_nm: '기업설명회(IR)개최(안내공시) 2026.11.20', rcept_dt: '20261113' });
+  assert.equal(e2.cls, 'ir'); assert.equal(e2.d, '2026-11-20'); assert.equal(e2.title, '기업설명회(IR)');
+  const e3 = parseDartHeadline({ rcept_no: '20261113000444', corp_name: '테스트제약', stock_code: '900007', report_nm: '주주총회소집결의(임시주주총회 12월 4일)', rcept_dt: '20261113' });
+  assert.equal(e3.cls, 'agm'); assert.equal(e3.d, '2026-12-04'); assert.equal(e3.title, '주주총회 소집결의');
+  assert.equal(parseDartHeadline({ rcept_no: '20261113000999', corp_name: '비관련', stock_code: '900008', report_nm: '단일판매·공급계약체결', rcept_dt: '20261113' }), null);
+  assert.equal(corpClass(e1).cls, 'earn'); assert.equal(corpClass(e2).cls, 'ir');
+  assert.equal(FRED_REL[13].et, '09:15'); assert.equal(FRED_REL[91].et, '10:00'); assert.equal(FRED_REL[95].et, '08:30');
+});
 await t('groupCorp: >12 same-day dividends → one row', () => {
   const evs = Array.from({ length: 15 }, (_, i) => ({ id: 'x' + i, d: '2026-12-31', k: 'corp', grp: 'div-rec', c: String(900100 + i), title: '배당 기준일', src: 'fsc', star: 1 }));
   const g = groupCorp(evs.concat([{ id: 'y', d: '2026-12-30', k: 'corp', grp: 'div-rec', c: '900999', title: '배당 기준일', star: 1 }]));
@@ -233,13 +249,16 @@ await t('route: first answer builds every source (awaited) — kr · us · cb ·
   assert.equal(ev('kostat:2026-12-02:11월 소비자물가동향').t, '08:00');
   const cpi = ev('fred:10:2026-12-10');
   assert.deepEqual([cpi.d, cpi.t, cpi.star, cpi.orig.t], ['2026-12-10', '22:30', 3, '08:30']);
-  const ip = ev('fred:13:2026-11-17'); assert.equal(ip.t, null, 'unconfirmed time → date only');
+  const ip = ev('fred:13:2026-11-17'); assert.deepEqual([ip.d, ip.t, ip.orig.t], ['2026-11-17', '23:15', '09:15'], '산업생산 09:15 ET → 23:15 KST (2단계 시각 보강)');
+  assert.ok(ev('dart:20261113000333:earn') && ev('dart:20261113000334:ir') && ev('dart:20261113000444:agm'), '공정공시 잠정실적 · IR · 주총 소집결의 슬림 추출');
   const fomc = ev('cb:fomc:2026-12-09'); assert.deepEqual([fomc.d, fomc.t, fomc.sub], ['2026-12-10', '04:00', '경제전망(SEP) 함께']);
   assert.ok(ev('cb:bok:2026-11-26') && ev('cb:bokmin:2026-12-15') && ev('cb:fomcmin:2026-11-18'));
   assert.ok(ev('rule:exp:2026-12-10') && ev('rule:exp:2026-11-12'));
   assert.ok(b.events.some(e => e.weekly), 'weekly expiries are in the answer, flagged');
-  const fr = b.events.filter(e => e.src === 'dart');
+  const fr = b.events.filter(e => e.src === 'dart' && e.api !== 'headline');
   assert.deepEqual(fr.map(e => e.d + ' ' + e.title).sort(), ['2026-11-10 유상증자 배정기준일', '2026-11-26 유상증자 청약', '2026-12-01 무상증자 신주배정기준일'].sort());
+  const hl = b.events.filter(e => e.src === 'dart' && e.api === 'headline');
+  assert.deepEqual(hl.map(e => e.cls).sort(), ['agm', 'earn', 'ir']);
   // 미국 · 한국 (the page groups each day 미국 first): FRED and FOMC rows carry rg 'us', nothing else does
   assert.ok(b.events.filter(e => e.k === 'us').every(e => e.rg === 'us') && fomc.rg === 'us' && ev('cb:fomcmin:2026-11-18').rg === 'us');
   assert.ok(b.events.filter(e => e.rg).every(e => e.k === 'us' || /^cb:fomc/.test(e.id)), 'only 미국 rows are tagged');
@@ -259,11 +278,14 @@ await t('route: first answer builds every source (awaited) — kr · us · cb ·
   assert.ok(b.events.every((e, i, a) => i === 0 || a[i - 1].d <= e.d), 'sorted by day');
   assert.ok(b.sources.bok.ok && b.sources.kostat.ok && b.sources.fred.ok && b.sources.dart.ok);
 });
-await t('route: OpenDART budget — 4 list calls a day + details, backfill ≤ 6 weekdays a run', async () => {
+await t('route: OpenDART budget — B001/C001 + recent I001/E001 list calls + details only for capital increases', async () => {
   const dart = CALLS.filter(u => u.hostname === 'opendart.fss.or.kr');
   const lists = dart.filter(u => u.pathname.endsWith('list.json'));
-  assert.equal(lists.length, 4 * 7, 'today + 6 backfill days × B001/C001 × Y/K');
-  assert.equal(dart.length - lists.length, 2, 'two detail calls');
+  const capLists = lists.filter(u => ['B001', 'C001'].includes(u.searchParams.get('pblntf_detail_ty')));
+  const hlLists = lists.filter(u => ['I001', 'E001'].includes(u.searchParams.get('pblntf_detail_ty')));
+  assert.equal(capLists.length, 4 * 7, 'today + 6 backfill days × B001/C001 × Y/K');
+  assert.ok(hlLists.length > 0 && hlLists.length <= 4 * 4, 'recent 5-day window for I001/E001 headline scan');
+  assert.equal(dart.length - lists.length, 2, 'two detail calls only (zero for headline events)');
   const calls = JSON.parse(ENV.REPLAY.m.get('cal:dart:calls:20261116')).n;
   assert.equal(calls, dart.length);
 });

@@ -79,7 +79,7 @@ const SHORT = {
   US2YT: '미 국채 2년', US10YT: '미 국채 10년', US30YT: '미 국채 30년', JP10YT: '일 국채 10년',
 };
 /* 환율 · 금리 (AGENTS §3-28): the groups the Worker adds with `with=fx,rates` */
-const MACRO_NOTE = { fx: '오르면 원화 약세', rates: '변화는 bp(0.01%p)', funds: '색은 늘고 준 것만' };   // beside the section title
+const MACRO_NOTE = { fx: '오르면 원화 약세', rates: '변화는 bp(0.01%p)', funds: '색은 늘고 준 것만', customs: '전년 동월 대비' };   // beside the section title
 const FX_SUB = { DXY: '오르면 달러 강세', USDJPY: '오르면 엔화 약세' };                    // rows the section note does not cover
 const FX_UNIT = {
   FX_USDKRW: '원 (1달러당)', FX_JPYKRW: '원 (100엔당)', FX_EURKRW: '원 (1유로당)', FX_CNYKRW: '원 (1위안당)',
@@ -97,6 +97,9 @@ const RATE_NOTE = '값은 연 수익률(%)이고 변화는 bp(1bp = 0.01%p)로 �
    is not "good" or "bad" here, exactly like a yield. */
 const FUNDS_URL = 'api/funds', FUNDS_POLL_MS = 10 * 60e3, FUNDS_RETRY_MS = 2 * 60e3, FUND_PFX = 'fd:';
 const FUNDS = { data: null, tried: 0, gone: false, busy: null, chartGone: false };
+const CUSTOMS_URL = 'api/customs', CUSTOMS_PFX = 'cu:';
+const CUSTOMS = { data: null, tried: 0, gone: false, busy: null, chartGone: false };
+const CUSTOMS_SRC = '관세청 · 월별 수출(백만 달러) · 공공데이터포털';
 const FUND_SRC = '금융투자협회 · 하루 한 번(전 영업일 기준)';
 const FUND_SUB = { forced: '하루 금액', forcedRatio: '미수금 대비' };
 const FUND_NOTE = {
@@ -117,7 +120,7 @@ const UNITS = {
   KRW: ['원', '원'], JPY: ['엔', '엔'],
 };
 // rates carry their unit in the value ("3.756%")
-const unitOf = it => { if (!it.unit || isRate(it) || isFund(it)) return null;   // 증시 자금 carries 조원 / 억원 in its value text
+const unitOf = it => { if (!it.unit || isRate(it) || isFund(it) || isCustoms(it)) return null;   // 증시 자금 · 수출액 carries unit in value text
   const u = UNITS[String(it.unit).toUpperCase()]; return u || [String(it.unit), String(it.unit)]; };
 /* exchange time zones → a place name for "지금 열린 시장" */
 const CET = '유럽 중부';
@@ -148,8 +151,10 @@ function dpOf(it) {
   if (d > was) DP.set(it.key, d);
   return Math.max(d, was);
 }
-const isFx = it => it.gkey === 'fx', isRate = it => it.gkey === 'rates', isFund = it => it.gkey === 'funds';
-const isMacro = it => isFx(it) || isRate(it) || isFund(it);
+const isFx = it => it.gkey === 'fx', isRate = it => it.gkey === 'rates', isFund = it => it.gkey === 'funds', isCustoms = it => it.gkey === 'customs';
+const isMacro = it => isFx(it) || isRate(it) || isFund(it) || isCustoms(it);
+const customsValKo = it => { const v = +it.value; if (!isFinite(v)) return '—'; return v >= 100 ? (v / 100).toLocaleString('ko-KR', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + '억$' : Math.round(v).toLocaleString('ko-KR') + '백만$'; };
+const customsChg = it => it.mom == null || !isFinite(it.mom) ? '—' : '전월 ' + (it.mom > 0 ? '+' : it.mom < 0 ? MINUS : '') + Math.abs(it.mom).toFixed(1) + '%';
 const isFundPct = it => isFund(it) && it.unit === '%';
 // 억원 → "99.81조원" · "9,303억원" · "47.9억원"; signed: "+1,234억원" (a change that rounds to zero has no sign)
 function eokText(v, signed) {
@@ -169,8 +174,8 @@ const mdShort = iso => { const m = /^\d{4}-(\d{2})-(\d{2})$/.exec(String(iso || 
 // bp = 0.01%p, one decimal ("+2.3bp"); a change that rounds to 0.0 has no sign
 const bpOf = it => it.bp != null && isFinite(it.bp) ? it.bp : it.change != null && isFinite(it.change) ? Math.round(it.change * 10000) / 100 : null;
 const bpText = v => { if (v == null || !isFinite(v)) return '—'; const r = Math.round(v * 10) / 10; return sgn(r) + Math.abs(r).toFixed(1) + 'bp'; };
-const valText = it => isFund(it) ? fundVal(it) : fixed(it.value, dpOf(it)) + (isRate(it) ? '%' : '');
-const chgText = it => isFund(it) ? fundChg(it) : isRate(it) ? bpText(bpOf(it)) : it.change == null || !isFinite(it.change) ? '—' : sgn(it.change) + fixed(it.change, dpOf(it));
+const valText = it => isFund(it) ? fundVal(it) : isCustoms(it) ? customsValKo(it) : fixed(it.value, dpOf(it)) + (isRate(it) ? '%' : '');
+const chgText = it => isFund(it) ? fundChg(it) : isCustoms(it) ? customsChg(it) : isRate(it) ? bpText(bpOf(it)) : it.change == null || !isFinite(it.change) ? '—' : sgn(it.change) + fixed(it.change, dpOf(it));
 // the coloured chip: % change, or bp for a yield, or %p for a share (증시 자금 반대매매 비중)
 const chipText = it => isRate(it) ? bpText(bpOf(it)) : isFundPct(it) ? fundChg(it) : pct(it.ratio);
 // rows whose chip already carries the change: the change column stays empty (the same number twice says nothing)
@@ -411,18 +416,62 @@ function fundItems(j) {
   return { asOf: j.asOf || null, basDt, stale: !!j.stale, items };
 }
 // put the 증시 자금 group at the end of the 지표 data (after 환율 · 금리), or take it away; d is changed in place
+function customsItems(j) {
+  if (!j || !Array.isArray(j.items)) return null;
+  const items = [], seen = new Set();
+  for (const x of j.items) {
+    if (!x || typeof x.key !== 'string' || !/^[a-z]{2,16}$/.test(x.key) || seen.has(x.key) || numOr(x.value) == null) continue;
+    seen.add(x.key);
+    items.push({
+      key: CUSTOMS_PFX + x.key, ckey: x.key, hs: String(x.hs || ''), name: String(x.name || x.key),
+      value: +x.value, change: numOr(x.mom), ratio: numOr(x.yoy), mom: numOr(x.mom),
+      imp: numOr(x.imp), bal: numOr(x.bal), prev: numOr(x.prev), prevMonth: x.prevMonth || null,
+      unit: '백만 달러', month: /^\d{4}-\d{2}$/.test(x.month || '') ? x.month : (j.month || null),
+      status: 'CLOSE', tradedAt: null, delayed: 0, tz: null, ref: false, group: '주요 품목 월별 수출', gkey: 'customs', bp: null, eod: false, calc: false, via: '관세청', cm: true,
+    });
+  }
+  return items.length ? { asOf: j.asOf || null, month: j.month || null, stale: !!j.stale, items } : null;
+}
 function withFunds(d) {
   if (!d || d.kind !== 'commodity') return d;
-  d.groups = d.groups.filter(g => g.key !== 'funds');
+  d.groups = d.groups.filter(g => g.key !== 'funds' && g.key !== 'customs');
   const F = FUNDS.data;
   if (F) {
     let ix = d.groups.reduce((m, g) => Math.max(m, ...g.items.map(it => it.ix)), -1);
     const items = F.items.map(it => Object.assign({}, it, { ix: ++ix }));
     d.groups.push({ key: 'funds', name: '증시 자금', items, list: items, basDt: F.basDt });
   }
+  const C = CUSTOMS.data;
+  if (C) {
+    let ix = d.groups.reduce((m, g) => Math.max(m, ...g.items.map(it => it.ix)), -1);
+    const items = C.items.map(it => Object.assign({}, it, { ix: ++ix }));
+    d.groups.push({ key: 'customs', name: '주요 품목 월별 수출', items, list: items, month: C.month });
+  }
   d.all = d.groups.flatMap(g => g.items);
   d.byKey = new Map(d.all.map(it => [it.key, it]));
   return d;
+}
+function loadCustoms(force) {
+  if (!LIVE || CUSTOMS.gone || CUSTOMS.busy) return CUSTOMS.busy;
+  const now = Date.now();
+  if (!force && now - CUSTOMS.tried < (CUSTOMS.data ? FUNDS_POLL_MS : FUNDS_RETRY_MS)) return null;
+  CUSTOMS.tried = now;
+  CUSTOMS.busy = (async () => {
+    try {
+      CUSTOMS.data = customsItems(await getJSON(CUSTOMS_URL));
+      CUSTOMS.err = null;
+    } catch (e) {
+      if (e.status === 404) { CUSTOMS.gone = true; CUSTOMS.data = null; }
+      CUSTOMS.err = e;
+    } finally { CUSTOMS.busy = null; }
+    const d = S.data.commodity;
+    if (d) {
+      const had = d.groups.some(g => g.key === 'customs');
+      withFunds(d);
+      if ((had || CUSTOMS.data) && S.shown && S.kind === 'commodity' && els && !els.snap) render();
+    }
+  })();
+  return CUSTOMS.busy;
 }
 // at most every 10 min while the 지표 tab is shown (the Worker caches an hour; the source changes once a day). 404 = a Worker
 // without the route: stop asking for this page. Other failures keep the last good values.
@@ -1380,6 +1429,7 @@ const ROW_H = 36, ROW_HC = 44, HEAD_H = 41, SEC_PAD = 12;      // --h-row rows (
 const placeOf = it => PLACE[it.key] || cityOf(it, null) || '';
 function listSub(it, flat) {
   if (isFund(it)) return FUND_SUB[it.fkey] || '';
+  if (isCustoms(it)) return it.hs ? `HS ${it.hs}` : '';
   if (isMacro(it)) return FX_SUB[it.key] || '';                 // the section note covers 원/○; 계산값 sits in the state column
   const u = S.kind === 'commodity' ? unitOf(it) : null;
   if (!flat && isFut(it)) return '선물';
@@ -1537,9 +1587,9 @@ function fillRow(el, it, sub, rank, R) {
   sb.hidden = !subText;
   sb.className = 'sub' + (ref || (isFut(it) && !rank) ? ' tag' : '');
   ls.children[0].className = 'kw-sd ' + (open ? 'open' : 'close');
-  ls.children[0].hidden = isFund(it);                    // 증시 자금 does not trade: its state column is the business day it is for
+  ls.children[0].hidden = isFund(it) || isCustoms(it);                    // 증시 자금 · 수출액 does not trade
   // 달러/엔 = a cross of two 하나은행 rates (§3-28): "계산값" where the others say 실시간 (the dot still says 장중 / 마감)
-  ls.children[1].textContent = isFund(it) ? mdShort(it.basDt) : it.calc ? '계산값' : open ? (it.delayed ? dlText(it.delayed) : '실시간') : '마감';
+  ls.children[1].textContent = isFund(it) ? mdShort(it.basDt) : isCustoms(it) ? (it.month ? it.month.replace('-', '.') : '월별') : it.calc ? '계산값' : open ? (it.delayed ? dlText(it.delayed) : '실시간') : '마감';
   ls.children[1].className = 'st' + (open && it.delayed ? ' dl' : '');
   ls.children[2].textContent = ref ? '' : sub || '';
   // a yield: the chip carries its change in bp, the change column stays empty (the same number twice says nothing); same for a share in %
@@ -1601,6 +1651,9 @@ function fillHead(sec, hd) {
     // a day-old statistic: the business day it is for, instead of 장중 / 마감
     const dt = sec.items.map(it => it.basDt).filter(Boolean).sort().pop();
     s.replaceChildren(dt ? `${mdText(dt, true)} 기준` : '');
+  } else if (sec.key === 'customs') {
+    const mo = sec.items.map(it => it.month).filter(Boolean).sort().pop();
+    s.replaceChildren(mo ? `${mo.slice(0, 4)}년 ${+mo.slice(5)}월 확정` : '월별');
   } else {
     const st = stateOf(cash);
     s.replaceChildren(h('i', { class: 'kw-sd ' + (st.open ? 'open' : 'close'), 'aria-hidden': 'true' }), st.text);
@@ -1670,7 +1723,7 @@ function renderList(d) {
           h('span', { class: 's' }), h('span', { class: 'a' }));
         const el = h('section', { class: 'kw-sec' + (sec.ref ? ' ref' : ''), 'data-g': sec.key, 'aria-labelledby': id }, hd,
           h('div', { class: 'kw-rows' }, sec.items.map(rowEl)),
-          sec.key === 'funds' ? h('p', { class: 'kw-fsrc', text: FUND_SRC }) : null,
+          sec.key === 'funds' ? h('p', { class: 'kw-fsrc', text: FUND_SRC }) : sec.key === 'customs' ? h('p', { class: 'kw-fsrc', text: CUSTOMS_SRC }) : null,
           KX_SEC[sec.key] && S.kind === 'commodity' ? h('div', { class: 'kw-kx', 'data-kx': KX_SEC[sec.key], hidden: true }) : null);   // 수출입은행 고시
         el.__sec = sec;
         return el;
@@ -2220,7 +2273,7 @@ function renderOpen(d) {
   const byCity = new Map();
   let closed = 0;
   for (const g of d.groups) for (const it of g.items) {
-    if (isFund(it)) continue;                            // 증시 자금 is not a market that opens
+    if (isFund(it) || isCustoms(it)) continue;                            // 증시 자금 · 수출액 is not a market that opens
     if (it.status !== 'OPEN') { closed++; continue; }
     const c = cityOf(it, g);
     const e = byCity.get(c) || byCity.set(c, { city: c, its: [], it }).get(c);
@@ -2246,7 +2299,7 @@ function renderSource(d) {
     : '출처: 네이버 증권 · 해외 지수와 원자재는 거래소별로 최대 20분 지연될 수 있어요.')];
   if (d && d.all.length) {
     const cnt = new Map();
-    for (const it of d.all) { if (isFund(it)) continue; const k = it.eod ? -1 : it.delayed || 0; cnt.set(k, (cnt.get(k) || 0) + 1); }
+    for (const it of d.all) { if (isFund(it) || isCustoms(it)) continue; const k = it.eod ? -1 : it.delayed || 0; cnt.set(k, (cnt.get(k) || 0) + 1); }
     const parts = [...cnt].sort((a, b) => (a[0] < 0) - (b[0] < 0) || a[0] - b[0]).map(([k, n]) => `${k < 0 ? '하루 한 번 종가' : k ? dlText(k) : '실시간'} ${n}개`);
     kids.push(h('span', {}, ` 지금 목록: ${parts.join(' · ')}.`));
     const at = d.asOf ? new Date(d.asOf) : null;
@@ -2400,7 +2453,7 @@ function fillDetail(full) {
     : fx ? (FX_NOTE[it.key] || KRW_NOTE) + (it.eod ? ' 레피니티브 종가라 하루에 한 번 바뀌어요.' : '')
       + (it.calc ? ' 원/달러를 1엔당 원화로 나눈 계산값이고, 차트는 레피니티브 일봉 종가예요.' : '')
     : D.kind === 'commodity' ? '근월물 선물 가격이에요. 거래소 시각 기준으로 하루가 바뀌어요.' : null;
-  const head = isFund(it) ? fundHead(it) : h('div', { class: 'kw-dh', 'data-k': it.key },
+  const head = isFund(it) ? fundHead(it) : isCustoms(it) ? customsHead(it) : h('div', { class: 'kw-dh', 'data-k': it.key },
     h('div', { class: 'kw-path', text: [it.group, city && city !== it.group ? city : null].filter(Boolean).join(' · ') }),
     h('div', { class: 'kw-nmrow' }, h('i', { class: 'kw-sw', style: `background:${colorOf(it, dScope())}` }), h('b', { id: 'kw-dt', text: it.name }),
       h('span', { class: 'kw-st ' + (it.status === 'OPEN' ? 'open' : 'close'), text: it.status === 'OPEN' ? '장중' : '마감' })),
@@ -2488,8 +2541,24 @@ function fundHead(it) {
       h('dt', { text: '기준' }), h('dd', { text: '금융투자협회 (금융위원회 공공데이터)' })),
     h('p', { class: 'kw-note', text: (FUND_NOTE[it.fkey] || '') + FUND_COLOR_NOTE }));
 }
+function customsHead(it) {
+  const yoyLine = it.ratio != null ? `전년 동월 대비 ${pct(it.ratio)}` : '—';
+  return h('div', { class: 'kw-dh', 'data-k': it.key },
+    h('div', { class: 'kw-path', text: `주요 품목 월별 수출 · 관세청 (HS ${it.hs || '—'})` }),
+    h('div', { class: 'kw-nmrow' }, h('i', { class: 'kw-sw', style: `background:${colorOf(it, dScope())}` }), h('b', { id: 'kw-dt', text: it.name }),
+      h('span', { class: 'kw-st close', text: '월별 확정' })),
+    h('div', { class: 'kw-px' }, bigNum(customsValKo(it), it.value), h('span', { class: 'kw-pc2 ' + (it.ratio == null ? 'flat' : cls(it.ratio)), text: yoyLine })),
+    h('dl', { class: 'kw-meta' },
+      h('dt', { text: '기준월' }), h('dd', { text: it.month ? `${it.month.slice(0, 4)}년 ${+it.month.slice(5)}월` : '—' }),
+      it.prev != null ? [h('dt', { text: '전년 동월' }), h('dd', {}, customsValKo({ value: it.prev }), it.prevMonth ? h('small', { text: ` (${it.prevMonth})` }) : null)] : null,
+      it.imp != null ? [h('dt', { text: '수입액' }), h('dd', { text: customsValKo({ value: it.imp }) })] : null,
+      it.bal != null ? [h('dt', { text: '무역수지' }), h('dd', { text: (it.bal > 0 ? '+' : it.bal < 0 ? MINUS : '') + customsValKo({ value: Math.abs(it.bal) }) })] : null,
+      h('dt', { text: '출처' }), h('dd', { text: '관세청 품목별 수출입 실적 (공공데이터포털)' })),
+    h('p', { class: 'kw-note', text: '해당 HS 코드 기준 월별 통관 수출액이에요. 전년 동월 대비 증감률로 색을 표시해요.' }));
+}
 // the chart of a computed 달러/엔 comes from another source than its headline value: say so
 const srcLine = it => isFund(it) ? `출처: 금융투자협회 · 금융위원회 공공데이터포털 · ${FUND_SRC.split(' · ')[1]}`
+  : isCustoms(it) ? '출처: 관세청 · 공공데이터포털 · 월별 확정치'
   : `출처: 네이버 증권${it.via ? ` (${it.via})` : ''} · ${delayText(it)}${it.eod ? '' : ' 시세'}${it.calc ? ' · 차트는 레피니티브 종가' : ''}`;
 // 코스피 / 코스닥 opened from the ticker: today's intraday line ({pts:[[unix s, value]], base}) above the daily chart
 function todayBox(T, it) {
@@ -2518,8 +2587,8 @@ async function loadChart() {
   if (!D) return;
   const box = $('.kw-chart', sheet);
   const d = S.data[D.kind];
-  const fund = D.key.startsWith(FUND_PFX);
-  if ((fund ? FUNDS.chartGone : !S.chartRoute) || (d && d.charts === false && !fund)) { box.replaceChildren(); box.hidden = true; return; }
+  const fund = D.key.startsWith(FUND_PFX), cust = D.key.startsWith(CUSTOMS_PFX);
+  if ((fund ? FUNDS.chartGone : cust ? CUSTOMS.chartGone : !S.chartRoute) || (d && d.charts === false && !fund && !cust)) { box.replaceChildren(); box.hidden = true; return; }
   box.hidden = false;
   const k = D.key + '|' + D.tf;
   const c = CH.get(k);
@@ -2529,19 +2598,22 @@ async function loadChart() {
   drawChart();
   const res = await fetchChart(D.key, D.tf);
   if (!S.detail || S.detail.key !== D.key || S.detail.tf !== D.tf) return;
-  if (fund ? FUNDS.chartGone : !S.chartRoute) { box.replaceChildren(); box.hidden = true; return; }
+  if (fund ? FUNDS.chartGone : cust ? CUSTOMS.chartGone : !S.chartRoute) { box.replaceChildren(); box.hidden = true; return; }
   S.detail.chart = res;
   drawChart();
 }
 async function fetchChart(key, tf) {
   let res;
   try {
-    const fund = key.startsWith(FUND_PFX);
-    const j = await getJSON(fund ? `api/funds/chart/${encodeURIComponent(key.slice(FUND_PFX.length))}?tf=${tf}` : `api/world/chart/${encodeURIComponent(key)}?tf=${tf}`);
+    const fund = key.startsWith(FUND_PFX), cust = key.startsWith(CUSTOMS_PFX);
+    const j = await getJSON(fund ? `api/funds/chart/${encodeURIComponent(key.slice(FUND_PFX.length))}?tf=${tf}`
+      : cust ? `api/customs/chart/${encodeURIComponent(key.slice(CUSTOMS_PFX.length))}?tf=${tf}`
+      : `api/world/chart/${encodeURIComponent(key)}?tf=${tf}`);
     const bars = (j && Array.isArray(j.bars) ? j.bars : []).filter(b => b && b.t != null && isFinite(+b.c)).map(b => ({ t: String(b.t), c: +b.c }));
     res = { at: Date.now(), bars };
   } catch (e) {
     if (e.status === 404 && key.startsWith(FUND_PFX)) FUNDS.chartGone = true;   // 증시 자금 without its chart route
+    else if (e.status === 404 && key.startsWith(CUSTOMS_PFX)) CUSTOMS.chartGone = true;
     else if (e.status === 404 && !e.json) S.chartRoute = false;      // the Worker has no chart route at all
     res = { at: Date.now(), err: e, gone: e.status === 404 || e.status === 400 };
   }
@@ -2680,7 +2752,7 @@ async function load(kind, quiet) {
     const j = await getJSON(worldUrl(kind), ac.signal);
     if (seq !== S.seq) return null;
     S.data[kind] = withFunds(normalise(j, kind));
-    if (kind === 'commodity') { loadFunds(); loadKxim(); }
+    if (kind === 'commodity') { loadFunds(); loadCustoms(); loadKxim(); }
     S.at[kind] = Date.now();
     S.err[kind] = null;
     failedW.delete('data:' + kind);
@@ -2755,7 +2827,7 @@ function show(kind) {
   render();
   if (was && sameKind && (S.timer || S.busy === kind)) return;   // already polling / loading this kind
   const age = Date.now() - (S.at[kind] || 0);
-  if (!S.data[kind] || age >= POLL_MS) load(kind); else { schedule(POLL_MS - age); if (kind === 'commodity') { loadFunds(); loadKxim(); } }
+  if (!S.data[kind] || age >= POLL_MS) load(kind); else { schedule(POLL_MS - age); if (kind === 'commodity') { loadFunds(); loadCustoms(); loadKxim(); } }
 }
 function hide() {
   S.shown = false;

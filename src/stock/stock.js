@@ -53,6 +53,7 @@ const TABS = [
   { key: 'inv', label: '투자자', show: () => { loadEst(false); return S.inv || S.invLoading ? renderInv() : loadInv(); }, reset: invReset },
   { key: 'daily', label: '일별 시세', show: () => (S.daily ? renderDaily() : loadDaily(1)), reset: dailyReset, summary: renderDailyNote },
   { key: 'news', label: '뉴스·공시', build: buildNews, show: newsShow, reset: newsReset },
+  { key: 'cmp', label: '비교', build: p => { if (window.KHCompare) window.KHCompare.build(p); }, show: p => { if (window.KHCompare) window.KHCompare.show(S.code, p); }, hide: () => { if (window.KHCompare) window.KHCompare.hide(); }, reset: () => { if (window.KHCompare) window.KHCompare.reset(); } },
 ];
 const TAB = Object.fromEntries(TABS.map(t => [t.key, t]));
 const OB_MS = 3000, SUMMARY_MS = 30000, INTRADAY_MS = 60000;
@@ -330,11 +331,13 @@ function build() {
     h('div', { class: 'sp-quote' }, R.price, R.chg, R.lim, R.al, R.nxt),
     R.star));
   R.meta = h('div', { class: 'sp-meta' });
+  R.why = h('div', { class: 'sp-why', hidden: true });   // ① 같은 날 소식 한 줄 (AGENTS §3-37 ①)
+  R.pf = h('div', { class: 'sp-pf', hidden: true });     // Phase 3: 내 보유 손익 · 한 줄 메모
   R.stats = h('dl', { class: 'sp-stats' });
   R.body = h('div', { class: 'sp-body' });
   R.peers = h('section', { class: 'sp-peers', 'aria-label': '같은 업종 종목' });
   R.foot = h('footer', { class: 'sp-foot' });
-  R.main = h('div', { class: 'sp-main' }, R.meta, R.stats, R.body, R.foot);
+  R.main = h('div', { class: 'sp-main' }, R.meta, R.why, R.pf, R.stats, R.body, R.foot);
   root = h('div', { class: 'sp' + (LIVE ? '' : ' sp-snap'), id: 'kh-stock', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'sp-name', tabindex: '-1', hidden: true }, R.head, R.main);
   if (LIVE) buildLive(); else buildSnapshot();
   document.body.append(root);
@@ -633,7 +636,49 @@ function renderMeta() {
   }
   const al = alertMeta();
   if (al) kids.push(al);
+  // ⑤-ⓑ 권리락 · 배당락 표시 (§3-37 ⑤-ⓑ)
+  if (LIVE && S.code && window.KHCal && typeof window.KHCal.exDates === 'function') {
+    const ex = window.KHCal.exDates(S.code).filter(x => x.diffDays >= -2 && x.diffDays <= 5).sort((a, b) => Math.abs(a.diffDays) - Math.abs(b.diffDays))[0];
+    if (ex) {
+      const dm = `${+ex.date.slice(5, 7)}/${+ex.date.slice(8, 10)}`;
+      const txt = ex.diffDays === 0 ? `오늘 ${ex.label}` : ex.diffDays > 0 ? `${dm} ${ex.label} (D-${ex.diffDays})` : `${dm} ${ex.label}`;
+      kids.push(h('span', { class: 'sp-tag', title: ex.sub || ex.title || txt, text: txt }));
+    }
+  }
+  // 핵심 기업집단(그룹) 보기 칩 (§3-36, Phase 4)
+  if (S.code && window.KHGroups && typeof window.KHGroups.stockChip === 'function') {
+    const gc = window.KHGroups.stockChip(S.code);
+    if (gc) kids.push(gc);
+  }
+  // 목표가 알림 빠른 추가 버튼 (Phase 4)
+  if (S.code && window.KHNotify && typeof window.KHNotify.stockChip === 'function') {
+    const nc = window.KHNotify.stockChip(S.code);
+    if (nc) kids.push(nc);
+  }
   R.meta.replaceChildren(...kids);
+  renderWhyLine();
+  renderPfLine();
+}
+function renderPfLine() {
+  if (!R.pf) return;
+  const P = window.KHPortfolio;
+  if (!S.code || !P || typeof P.stockBanner !== 'function') { R.pf.hidden = true; R.pf.replaceChildren(); return; }
+  const el = P.stockBanner(S.code);
+  R.pf.hidden = !el;
+  R.pf.replaceChildren(...(el ? [el] : []));
+}
+function renderWhyLine() {
+  if (!R.why) return;
+  const W = window.KHWhy;
+  if (!LIVE || !S.code || !W || typeof W.headerLine !== 'function') { R.why.hidden = true; R.why.replaceChildren(); return; }
+  const el = W.headerLine(S.code, kind => {
+    if (kind && NEWS_KIND[kind]) setNewsKind(kind);
+    if (R.tabs) setTab('news');
+    const p = R.panels && R.panels.news;
+    if (p) p.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  });
+  R.why.hidden = !el;
+  R.why.replaceChildren(...(el ? [el] : []));
 }
 
 function statItem(label, value, extra) { return h('div', { class: 'sp-stat' + (extra ? ' ' + extra : '') }, h('dt', { text: label }), h('dd', { class: 'num' }, value)); }
@@ -1039,6 +1084,7 @@ async function chartFetch() {
 }
 function clearSeries() {
   C.bars = null; C.index = new Map(); C.candles.setData([]); C.vol.setData([]);
+  applyChartMarkers([]);
   for (const n of MA_N) C.ma[n].series.setData([]);
   showNote('');
   renderLegend(); renderMa(); renderPeriod();
@@ -1170,6 +1216,32 @@ function computeMa() {
   }
 }
 // state for the QA scripts: bars loaded, first visible bar, first bar where the 120-bar average exists
+function applyChartMarkers(list) {
+  if (!C.candles) return;
+  try {
+    const L = window.LightweightCharts;
+    if (C.markersApi && typeof C.markersApi.setMarkers === 'function') { C.markersApi.setMarkers(list); return; }
+    if (L && typeof L.createSeriesMarkers === 'function') {
+      if (list.length) C.markersApi = L.createSeriesMarkers(C.candles, list);
+      return;
+    }
+    if (typeof C.candles.setMarkers === 'function') C.candles.setMarkers(list);
+  } catch (e) { /* chart markers are optional */ }
+}
+// ⑤-ⓑ 일봉 차트 권리락 · 배당락 봉 마커 (§3-37 ⑤-ⓑ)
+function syncExMarkers() {
+  if (!C.candles || !C.bars || !C.bars.length || C.tf !== 'day' || !S.code) { applyChartMarkers([]); return; }
+  const byDate = new Map();
+  if (window.KHCal && typeof window.KHCal.exDates === 'function') {
+    for (const x of window.KHCal.exDates(S.code)) {
+      if (x.date && C.index && C.index.has(x.date) && !byDate.has(x.date)) byDate.set(x.date, x.label);
+    }
+  }
+  const list = [...byDate.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([time, text]) => ({
+    time, position: 'aboveBar', shape: 'circle', color: (chc && chc().muted) || '#8a8f99', text,
+  }));
+  applyChartMarkers(list);
+}
 function markChart() {
   if (!R.chart || !C.ma) return;
   R.chart.dataset.n = String(C.bars ? C.bars.length : 0); R.chart.dataset.ws = String(C.ws);
@@ -1209,6 +1281,7 @@ function setChartData(j, code, tf, keepRange) {
   C.vol.setData(volData(all));
   computeMa(); markChart(); syncMaChips();
   drawRefLine();
+  syncExMarkers();
   if (range) C.chart.timeScale().setVisibleLogicalRange({ from: range.from, to: range.to });
   else C.chart.timeScale().setVisibleLogicalRange({ from: C.ws - 0.5, to: cs.length - 1 + 2 });
   chartState('ok');
@@ -1248,7 +1321,7 @@ async function loadOlder() {
     computeRefs();
     C.index = new Map(all.map((b, i) => [b.time, i]));
     const cs = candleSet(all, tf);
-    C.candles.setData(cs); C.vol.setData(volData(all)); computeMa(); markChart(); syncMaChips(); drawRefLine();
+    C.candles.setData(cs); C.vol.setData(volData(all)); computeMa(); markChart(); syncMaChips(); drawRefLine(); syncExMarkers();
     if (range) C.chart.timeScale().setVisibleLogicalRange({ from: range.from + k, to: range.to + k });
     showNote(''); renderLegend(); renderMa();
   } catch (e) {
@@ -2651,6 +2724,10 @@ function renderAna() {
         } }, h('span', { class: 'mt', text: label() })) : null,
       h('p', { class: 'sp-note', text: '리포트 본문은 증권사 원문에서 볼 수 있어요. 누르면 새 탭에서 열려요.' }));
   } else kids.push(h('p', { class: 'sp-ana-empty', text: '최근 리포트 목록이 없어요.' }));
+  const cnEl = window.KHConsensus && typeof window.KHConsensus.stockBlock === 'function'
+    ? window.KHConsensus.stockBlock(S.code, S.sum && isNum(S.sum.price) ? +S.sum.price : (KH.stock(S.code) && KH.stock(S.code).p))
+    : null;
+  if (cnEl) kids.push(cnEl);
   A.body.replaceChildren(...kids);
   renderTargetGap();
 }
@@ -3134,6 +3211,12 @@ document.addEventListener('kh:motion', () => { if (R.price) for (const el of [R.
 document.addEventListener('kh:watch', () => { if (S.open) renderStar(); });
 document.addEventListener('kh:inv', () => { if (S.open && S.tab === 'inv') { if (famOn()) loadEst(true); else { S.est = null; paintEst(); } } });   // 가족 보기를 켜고 끔
 document.addEventListener('kh:alerts', () => { if (S.open) { renderAl(); renderMeta(); } });   // the picker keeps its own ticks and counts in step
+document.addEventListener('kh:calendar', () => { if (S.open) { renderMeta(); syncExMarkers(); } });
+document.addEventListener('kh:why', () => { if (S.open) renderWhyLine(); });
+document.addEventListener('kh:portfolio', () => { if (S.open) renderPfLine(); });
+document.addEventListener('kh:groups', () => { if (S.open) renderMeta(); });
+document.addEventListener('kh:notify', () => { if (S.open) renderMeta(); });
+document.addEventListener('kh:consensus', () => { if (S.open && R.ci && R.ci.ana) { R.ci.ana.sig = ''; renderAna(); } });
 
 window.KHStock = { open, close, isOpen: () => S.open };
 onHash();

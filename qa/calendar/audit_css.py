@@ -26,7 +26,7 @@ css, R, D, KF = parse(CSS)
 NEXT = '남은 것 — sized with every module\'s close key · keys · chips in the next step (컨트롤 움직임 통일, AGENTS §3-38)'
 MARK = 'event marks under the week strip (5px dots · 3px apart · a 6px row — mark geometry)'
 HEIGHT = {'.kc-marks': MARK, '.kc-marks i': MARK, '.kc-badge': 'the badge recipe 18 (design.md §5)', '.kc-watch': 'the badge recipe 18 (design.md §5)',
-          '.kc-ik svg': 'icon box 16', '.kc-dmore svg': 'icon box 16', '.kc-ev .chev': 'icon box 16', '.kc-note .bang': 'icon box 16', '.kc-x svg': 'icon box 18',
+          '.kc-ik svg': 'icon box 16', '.kc-dmore svg': 'icon box 16', '.kc-ev .chev': 'icon box 16', '.kc-cd svg': 'icon box 16', '.kc-note .bang': 'icon box 16', '.kc-x svg': 'icon box 18',
           '.kc-acts svg': 'icon box 16', '.kc-dlg .kc-grab::before': 'the sheet grip 36 × 4 (as every sheet)',
           '.kc-wk button': 'data cell: a week-strip day = weekday · date · marks (58)', '.kc-ev': 'data row: a two-line event row (title + time · value) 52',
           '@media (min-width:1280px) .kc-mg .cell': 'data cell: the month grid (112)', '@media (min-width:1280px) .kc-mg .dnum': 'the day number circle 24 (a mark)',

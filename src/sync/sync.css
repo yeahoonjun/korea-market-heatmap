@@ -1,0 +1,54 @@
+/* E2EE 암호화 동기화 · 백업 시트 (Phase 3, docs/standards/design.md).
+   토큰 전용: --fs-* · --lh-* · --space-* · --r-* · --h-* · --sp-* · --c-fast. 앰버는 선택·포커스·완료만. */
+.sy-dlg{position:fixed;inset:auto 0 0 0;margin:0;width:100%;max-width:none;max-height:88vh;display:flex;flex-direction:column;overflow:hidden;padding:0;border:0;border-top:1px solid var(--sheet-bd);border-radius:var(--sheet-r) var(--sheet-r) 0 0;background:var(--sheet-bg);color:var(--fg);box-shadow:var(--sheet-sh);font-size:var(--fs-md);line-height:var(--lh-row);
+  transform:translateY(104%);transition:transform var(--sp-close-dur) var(--sp-close),display var(--sp-close-dur) allow-discrete,overlay var(--sp-close-dur) allow-discrete}
+.sy-dlg[open]{display:flex}
+.sy-dlg:not([open]){display:none;pointer-events:none}
+.sy-dlg.on{transform:none;transition:transform var(--sp-open-dur) var(--sp-open),display var(--sp-open-dur) allow-discrete,overlay var(--sp-open-dur) allow-discrete}
+.sy-dlg::backdrop{background:var(--scrim);opacity:0;transition:opacity var(--sp-close-dur) var(--sp-close),display var(--sp-close-dur) allow-discrete,overlay var(--sp-close-dur) allow-discrete}
+.sy-dlg.on::backdrop{opacity:1;transition:opacity var(--sp-fade-dur) var(--sp-fade),display var(--sp-fade-dur) allow-discrete,overlay var(--sp-fade-dur) allow-discrete}
+@media (min-width:761px){
+  .sy-dlg{inset:0;margin:auto;width:min(560px,calc(100vw - var(--space-8)));max-height:84vh;border:1px solid var(--tip-bd);border-radius:var(--r-float);background:var(--tip-bg);box-shadow:var(--sheet-fl-sh);opacity:0;transform:translateY(var(--space-4));transition:opacity var(--sp-close-dur) var(--sp-close),transform var(--sp-close-dur) var(--sp-close),display var(--sp-close-dur) allow-discrete,overlay var(--sp-close-dur) allow-discrete}
+  .sy-dlg.on{opacity:1;transform:none;transition:opacity var(--sp-open-dur) var(--sp-open),transform var(--sp-open-dur) var(--sp-open),display var(--sp-open-dur) allow-discrete,overlay var(--sp-open-dur) allow-discrete}
+}
+.sy-dlg *{box-sizing:border-box}
+.sy-dlg :focus-visible{outline:var(--focus-w) solid var(--focus);outline-offset:var(--focus-off)}
+
+.sy-grab{display:flex;justify-content:center;padding:var(--space-3) 0 var(--space-1);touch-action:none}
+.sy-grab::before{content:"";width:36px;height:4px;border-radius:var(--r-pill);background:var(--line2)}
+@media (min-width:761px){.sy-grab{display:none}}
+
+.sy-hd{display:flex;align-items:center;gap:var(--space-3);padding:var(--space-4) var(--edge) var(--space-3);border-bottom:1px solid var(--line);touch-action:none}
+.sy-hd h2{flex:1;margin:0;font-size:var(--fs-xl);font-weight:700}
+.sy-x{position:relative;display:inline-grid;place-items:center;width:var(--h-key);height:var(--h-key);border:0;border-radius:var(--r-key);background:var(--key-bg);box-shadow:var(--key-sh);color:var(--key-fg);font:inherit;font-size:var(--fs-lg);cursor:pointer;transition:transform var(--c-fast) var(--c-out),filter var(--c-fast) var(--c-out)}
+.sy-x:active{transform:translateY(1px);transition-duration:0s}
+
+.sy-body{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;padding:var(--space-4) var(--edge) calc(var(--space-6) + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:var(--space-4)}
+.sy-note{margin:0;padding:var(--space-3) var(--space-4);border-radius:var(--r-card);background:var(--fill-1);font-size:var(--fs-xs);color:var(--fg2);line-height:var(--lh-text)}
+.sy-sec{display:flex;flex-direction:column;gap:var(--space-3);padding:var(--space-4);border-radius:var(--r-card);box-shadow:inset 0 0 0 1px var(--line)}
+.sy-sec[hidden]{display:none}
+.sy-sec h3{margin:0;font-size:var(--fs-md);font-weight:700;color:var(--fg)}
+.sy-sub{margin:0;font-size:var(--fs-xs);color:var(--muted);line-height:var(--lh-ui)}
+.sy-chips{display:flex;flex-wrap:wrap;gap:var(--space-2)}
+.sy-chip{position:relative;display:inline-flex;align-items:center;height:var(--h-chip);padding:0 var(--space-4);border:0;border-radius:var(--r-pill);background:var(--chip-bg);box-shadow:var(--key-sh);color:var(--key-fg);font:inherit;font-size:var(--fs-xs);font-weight:600;cursor:pointer;transition:background-color var(--sp-close-dur) var(--sp-close),box-shadow var(--sp-close-dur) var(--sp-close),transform var(--c-fast) var(--c-out)}
+.sy-chip[aria-pressed="true"]{background:var(--chip-on);box-shadow:inset 0 0 0 1.5px var(--chip-ring),var(--key-sh);transition:background-color var(--sp-fade-dur) var(--sp-fade),box-shadow var(--sp-fade-dur) var(--sp-fade)}
+.sy-chip:active{transform:translateY(1px);transition-duration:0s}
+
+.sy-row{display:flex;flex-wrap:wrap;gap:var(--space-2);align-items:center}
+.sy-in{flex:1 1 180px;min-width:0;height:var(--h-key);padding:0 var(--space-3);border:1px solid var(--line2);border-radius:var(--r-in);background:var(--page);color:var(--fg);font:inherit;font-size:var(--fs-sm);font-variant-numeric:tabular-nums}
+.sy-btn{position:relative;display:inline-flex;align-items:center;justify-content:center;height:var(--h-key);padding:0 var(--space-4);border:0;border-radius:var(--r-key);background:var(--key-bg);box-shadow:var(--key-sh);color:var(--key-fg);font:inherit;font-size:var(--fs-sm);font-weight:600;white-space:nowrap;cursor:pointer;transition:transform var(--c-fast) var(--c-out),filter var(--c-fast) var(--c-out)}
+.sy-btn.pri{background:var(--pri-bg);color:var(--pri-fg)}
+.sy-btn:disabled{opacity:.5;cursor:default}
+.sy-btn:active:not(:disabled){transform:translateY(1px);transition-duration:0s}
+
+.sy-code{padding:var(--space-3) var(--space-4);border-radius:var(--r-row);background:var(--fill-2);font-family:var(--mono,monospace);font-size:var(--fs-md);font-weight:700;color:var(--fg);word-break:break-all;user-select:all}
+.sy-msg{margin:0;font-size:var(--fs-xs);font-weight:600;color:var(--fg2);line-height:var(--lh-ui)}
+.sy-msg[data-st="done"]{color:var(--acc)}
+.sy-msg[data-st="fail"]{color:var(--fail-dot)}
+
+@media (hover:hover) and (pointer:fine){
+  .sy-btn:hover:not(:disabled),.sy-chip:hover,.sy-x:hover{filter:brightness(1.08)}
+}
+@media (pointer:coarse){
+  .sy-x::before,.sy-chip::before,.sy-btn::before{content:"";position:absolute;left:50%;top:50%;width:max(100%,44px);height:44px;transform:translate(-50%,-50%)}
+}

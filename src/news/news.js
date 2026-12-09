@@ -171,6 +171,7 @@ if (!LIVE) {
   arrange();
   root.hidden = false;
   window.KHNews = { show() { root.hidden = false; }, hide() { root.hidden = true; }, refresh: () => Promise.resolve(false),
+    items: () => null,
     addTab, removeTab, select: k => select(k, false), tab: () => FT.cur, update() { renderTT(); }, relayout() {},
     fold: (box, want, apply, o) => { apply(want); if (o && o.onEnd) o.onEnd(); } };
   return;
@@ -548,7 +549,7 @@ function accept(j) {
   for (const k of SRC_ORDER) { const s = j.sources && j.sources[k]; sources[k] = s && typeof s === 'object' ? { ok: !!s.ok, n: +s.n || 0, at: typeof s.at === 'string' ? s.at : null, stale: !!s.stale } : { ok: false, n: 0, at: null, stale: false }; }
   return { asOf: j.asOf, items, sources };
 }
-function apply(data) { S.data = data; S.next = null; ensureIdx(); render({ data: true }); }
+function apply(data) { S.data = data; S.next = null; ensureIdx(); render({ data: true }); document.dispatchEvent(new CustomEvent('kh:news')); }
 function load(o = {}) {
   if (S.busy) return S.busy;
   clearTimeout(S.timer); S.timer = 0;
@@ -683,6 +684,7 @@ onSelect = t => {
   renderExt(t); refit(true);
 };
 window.KHNews = { show, hide, refresh: () => load(),
+  items: () => (S.data ? { items: S.data.items.slice(), asOf: S.data.asOf, at: S.okAt } : null),
   addTab, removeTab, select: k => select(k, false), tab: () => FT.cur,
   // a tab's head time "HH:MM 기준" (the word is for screen readers only on a phone, where the ↻ key needs the room)
   atTime,

@@ -160,7 +160,12 @@ export interface KHApi {
   candleIcon(o: { pc: number; o: number; h: number; l: number; c: number } | null): HTMLElement;
   candleBar(o: { pc: number; o: number; h: number; l: number; c: number } | null, range?: number): HTMLElement;
   h<K extends keyof HTMLElementTagNameMap>(tag: K, props?: Record<string, any> | null, ...kids: any[]): HTMLElementTagNameMap[K];
-  loadData(name: 'themes' | 'periods' | 'flows' | 'names' | 'close' | 'alerts' | 'marks' | 'market', fresh?: boolean): Promise<any>;
+  loadData(name: 'themes' | 'periods' | 'flows' | 'names' | 'close' | 'alerts' | 'marks' | 'market' | 'groups', fresh?: boolean): Promise<any>;
+  sharedFetch: {
+    (url: string, opts?: { ttl?: number; force?: boolean; timeout?: number; init?: RequestInit }): Promise<any>;
+    peek(url: string): { data: any; at: number } | null;
+    clear(prefix?: string): void;
+  };
   alerts: {
     of(code: string): { keys: string[]; labels: string[]; live: boolean; file: boolean; when: string; quoteAt: string } | null;
     tags(code: string, opts?: { max?: number; cls?: string }): HTMLElement | null;
@@ -186,6 +191,10 @@ export interface KHApi {
   autoSteps(unit?: '%' | 'bp'): number[];
   market(): string;
   basis(): BasisId;
+  setBasis(v: 'krx' | 'nxt' | 'int'): boolean;
+  basisOpts(): Array<'krx' | 'nxt' | 'int'>;
+  filterCodes(codes: Iterable<string> | null, label?: string): void;
+  filteredCodes(): { codes: string[]; label: string } | null;
   sessionEnd(): string;
   exportViewModel(): ExportViewModel;
   ui: Record<string, any>;
@@ -223,11 +232,54 @@ declare global {
     KH: KHApi;
     KHStock?: { open(code: string, opts?: Record<string, any>): void; close(): void; isOpen(): boolean };
     KHWorld?: { show(kind: string): void; hide(): void; detailOpen?(): boolean; openDetail?(key: string, opts?: Record<string, any>): Promise<boolean>; zones?(): any };
-    KHCal?: { show(kind: string): void; hide(): void; footText?(): string };
+    KHCal?: {
+      show(kind: string): void;
+      hide(): void;
+      isOn?(): boolean;
+      detailOpen?(): boolean;
+      footText?(): string;
+      next?(opts?: { now?: number; minStar?: number }): Record<string, any> | null;
+      ensureUpcoming?(force?: boolean): Promise<void>;
+      openEvent?(e: Record<string, any>, opener?: HTMLElement | null): void;
+      exDates?(code: string): Array<Record<string, any>>;
+      formatCountdown?(e: Record<string, any>, now?: number): Record<string, any> | null;
+    };
     KHFlows?: { market?(): any };
-    KHNews?: { fold?(box: HTMLElement, want: boolean, apply: () => void, o?: any): void };
+    KHNews?: {
+      fold?(box: HTMLElement, want: boolean, apply: () => void, o?: any): void;
+      items?(): { items: any[]; asOf: string; at: number } | null;
+      addTab?(spec: Record<string, any>): void;
+      removeTab?(key: string): void;
+      update?(o?: Record<string, any>): void;
+      relayout?(): void;
+    };
+    KHWhy?: {
+      forStock(code: string): { rows: any[]; loading: boolean };
+      headerLine(code: string, onGo?: (kind: string) => void): HTMLElement | null;
+      themeOf(code: string): string | null;
+      windowStartMs(ms?: number): number;
+      firstSentence(text: string, maxLen?: number): string;
+    };
+    KHAlerts?: {
+      log(): Array<Record<string, any>>;
+      mode(): 'watch' | 'map' | 'off';
+      dismiss(): void;
+      reset(): void;
+      krxTick(price: number): number;
+      limitPrice(base: number, dir: 1 | -1): number | null;
+      createEvaluator(opts?: Record<string, any>): { evaluate: Function; reset: Function };
+    };
     KHDisc?: Record<string, any>;
     KHLive?: Record<string, any>;
     KHSummary?: Record<string, any>;
+    KHScreener?: { open(opener?: HTMLElement | null, initCond?: Record<string, any>): void; close(noFocus?: boolean): void; evaluateScreener: Function; encodeCond: Function; decodeCond: Function; PRESETS: any[] };
+    KHNxt?: { render(): void; summary(): Record<string, any> | null; summarizeNxt: Function };
+    KHCompare?: { build(panel: HTMLElement): void; show(code: string, panel?: HTMLElement): Promise<void>; hide(): void; reset(): void; normalizeSeries: Function; pickPeers: Function };
+    KHSync?: { open(opener?: HTMLElement | null): void; close(): void; encryptPayload: Function; decryptPayload: Function; mergePayloads: Function; makePassphrase: () => string };
+    KHPortfolio?: { open(opener?: HTMLElement | null, editCode?: string): void; close(noFocus?: boolean): void; reload(): void; holding(code: string): any; note(code: string): string; setHolding: Function; removeHolding: Function; summary(): Record<string, any>; stockBanner(code: string): HTMLElement | null; calcPortfolio: Function; stripTreemap: Function };
+    KHConsensus?: { open(opener?: HTMLElement | null): void; close(noFocus?: boolean): void; stockBlock(code: string, curPrice?: number): HTMLElement | null; ensureLoaded(): Promise<boolean>; sampleDates: Function; computeStockTrend: Function; rankConsensus: Function };
+    KHGroups?: { open(groupId?: string | null, opener?: HTMLElement | null): Promise<void>; close(): void; load(): Promise<any>; stockChip(code: string): HTMLElement | null; groupOf(code: string): any; stats(): any[]; computeGroupStats: Function; groupOfCode: Function; sortGroups: Function };
+    KHRotation?: { open(opener?: HTMLElement | null): Promise<void>; close(): void; saveSummaryImage(): Promise<boolean>; computeSectorRotation: Function; buildSummaryCardData: Function };
+    KHNotify?: { open(code?: string, opener?: HTMLElement | null): void; close(): void; targets(): any[]; log(): any[]; stockChip(code: string): HTMLElement | null; evaluateLocalTargets: Function; normalizeTargets: Function };
   }
 }

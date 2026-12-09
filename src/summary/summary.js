@@ -86,7 +86,8 @@ const D = {
   news: { j: null, at: 0, fail: false },
   mflow: { j: null, at: 0, fail: false, gone: false, busy: false },   // /api/flows/market — src/flows(KHFlows.market)가 있으면 그쪽 것을 같이 써요
 };
-async function getJSON(url, wait = 9000) {
+async function getJSON(url, wait = 9000, ttl = 45000, force = false) {
+  if (typeof KH.sharedFetch === 'function') return KH.sharedFetch(url, { ttl, force, timeout: wait });
   const ac = new AbortController(), t = setTimeout(() => ac.abort(), wait);
   try { const r = await fetch(url, { signal: ac.signal }); if (!r.ok) throw new Error('HTTP ' + r.status); return await r.json(); }
   finally { clearTimeout(t); }
@@ -496,7 +497,12 @@ function band(M) {
   const ind = [['iu', M.indUp[0]], ['id', M.indDn[0]]].filter(x => x[1]);
   const l2 = h('div', { class: 'sm-b2' }, ind.length ? kk('업종') : null, ...join(ind.map(([k, x]) => h('span', { class: 'sm-nv', title: x.name },
     h('span', { class: 'sm-nm', 'data-k': k + 'n', text: x.name }), h('b', { class: 'sm-n ' + cls(x.r), 'data-k': k + 'v', 'data-v': String(x.r), 'data-num': '', text: pct(x.r) })))));
-  return [l1, l2];
+  // ② 24시간 안 큰 일정이 있으면 접힌 띠 끝 한 줄 (§3-37 ② B안)
+  const C = window.KHCal, cd = LIVE && C && typeof C.next === 'function' ? C.next() : null;
+  const l3 = cd && cd.within24h && cd.state !== 'tentative'
+    ? h('div', { class: 'sm-b3' }, kk('다음 일정'), h('button', { type: 'button', class: 'sm-cdbtn', 'data-k': 'cd', title: cd.text, onclick: ev => { const nx = C.next && C.next(); if (nx && nx.event && C.openEvent) C.openEvent(nx.event, ev.currentTarget); }, text: cd.short }))
+    : null;
+  return l3 ? [l1, l2, l3] : [l1, l2];
 }
 const bandShape = el => [...el.querySelectorAll('[data-k]')].map(x => x.dataset.k).join(',') + '|' + el.querySelectorAll('.sm-bar').length;
 function swapNum(el, text, dir) {
@@ -579,12 +585,24 @@ function secSector(M) {
 }
 function secMovers(M) {
   const L = M.limNames || [];
+  const thOf = c => {
+    const W = window.KHWhy;
+    const t = W && typeof W.themeOf === 'function' ? W.themeOf(c) : null;
+    return t ? h('span', { class: 'sm-sub', text: t }) : null;
+  };
+  const stkW = (c, n, r, extra) => {
+    const t = thOf(c);
+    return t ? h('span', { class: 'sm-nv' }, stk(c, n, r, extra), t) : stk(c, n, r, extra);
+  };
+  const al = window.KHAlerts && typeof window.KHAlerts.log === 'function' ? window.KHAlerts.log() : [];
+  const alRecent = al.slice(0, 3).map(x => `${x.time} ${x.name} ${x.short}`);
   return sec('눈에 띄는 종목',
-    L.length ? line(h('span', { class: 'sm-k sm-lim' }, lsw('u'), M.brOld ? `${dayShort(M.brOld)} 상한가 ` : '상한가 ', h('b', { class: 'sm-n up', text: NF0.format(M.br.lu) })), ...L.slice(0, 2).map(x => (x.onMap ? stk(x.c, x.n, x.r) : h('span', { class: 'sm-off', text: x.n }))),
+    L.length ? line(h('span', { class: 'sm-k sm-lim' }, lsw('u'), M.brOld ? `${dayShort(M.brOld)} 상한가 ` : '상한가 ', h('b', { class: 'sm-n up', text: NF0.format(M.br.lu) })), ...L.slice(0, 2).map(x => (x.onMap ? stkW(x.c, x.n, x.r) : h('span', { class: 'sm-off', text: x.n }))),
       L.length > 2 ? kk(`외 ${L.length - 2}`) : null) : null,
-    M.bigUp || M.bigDn ? line(kk('시총 100위 안'), M.bigUp ? stk(M.bigUp.c, M.bigUp.n, M.bigUp.r) : null, M.bigDn ? stk(M.bigDn.c, M.bigDn.n, M.bigDn.r) : null) : null,
-    M.surge.length ? line(kk('거래 급증'), ...M.surge.map(x => stk(x.c, x.n, 0, surgeTxt(x.mult)))) : null,
-    !M.surge.length && M.tvTop.length ? line(kk('거래대금 상위'), ...M.tvTop.map(x => stk(x.c, x.n, 0, eok(x.tv)))) : null,
+    alRecent.length ? sub(`장중 기록 (${alRecent.join(' · ')})`) : null,
+    M.bigUp || M.bigDn ? line(kk('시총 100위 안'), M.bigUp ? stkW(M.bigUp.c, M.bigUp.n, M.bigUp.r) : null, M.bigDn ? stkW(M.bigDn.c, M.bigDn.n, M.bigDn.r) : null) : null,
+    M.surge.length ? line(kk('거래 급증'), ...M.surge.map(x => stkW(x.c, x.n, 0, surgeTxt(x.mult)))) : null,
+    !M.surge.length && M.tvTop.length ? line(kk('거래대금 상위'), ...M.tvTop.map(x => stkW(x.c, x.n, 0, eok(x.tv)))) : null,
     M.hi52 != null ? line(kk('52주 신고가'), h('b', { class: 'sm-n ' + limCls(M.hi52, 1), text: NF0.format(M.hi52) }), sep(), kk('신저가'), h('b', { class: 'sm-n ' + limCls(M.lo52, -1), text: NF0.format(M.lo52) })) : null,
     M.surge.length ? sub('거래 급증은 오늘 거래대금이 20일 평균의 3배 이상') : null,
     M.br && (M.br.u10 || M.br.d10) ? sub(`10% 넘게 오른 종목 ${NF0.format(M.br.u10)} · 내린 종목 ${NF0.format(M.br.d10)}`) : null);
@@ -832,7 +850,16 @@ function mount() {
   const fbody = h('div', { class: 'sm-fbody' });
   const fold = h('button', { type: 'button', class: 'sm-fold', 'aria-controls': 'sm-more' }, h('span', { text: '접기' }), chev());
   fold.addEventListener('click', () => setOpen(false, true));
-  const foot = h('div', { class: 'sm-df' }, copyKey(), h('span', { class: 'sm-sub', text: '카톡 등에 붙여 넣을 수 있는 글이에요' }), fold);
+  const imgBtn = h('button', {
+    type: 'button', class: 'sm-copy', 'data-st': 'idle', 'aria-label': '요약 1장 이미지 저장',
+    onclick: async e => {
+      if (!e.isTrusted) return;
+      if (window.KHRotation && typeof window.KHRotation.saveSummaryImage === 'function') {
+        await window.KHRotation.saveSummaryImage();
+      }
+    },
+  }, '1장 저장');
+  const foot = h('div', { class: 'sm-df' }, copyKey(), imgBtn, h('span', { class: 'sm-sub', text: '카톡 등에 붙여 넣을 수 있는 글이에요' }), fold);
   const full = h('div', { class: 'sm-full', id: 'sm-more', hidden: true }, fbody, foot);
   const grow = h('div', { class: 'sm-grow' }, bd, full);
   const skin = h('div', { class: 'sm-skin', 'aria-hidden': 'true' });
@@ -876,7 +903,7 @@ function schedule(soon) {
 
 mount();
 if (!visible) new IntersectionObserver(es => { const v = es[es.length - 1].isIntersecting; if (v && !visible) { visible = true; refreshAll(false); schedule(); } else visible = v; }, { rootMargin: '300px' }).observe(host);
-for (const ev of ['kh:data', 'kh:basis', 'kh:palette', 'kh:theme', 'kh:watch']) document.addEventListener(ev, () => schedule());
+for (const ev of ['kh:data', 'kh:basis', 'kh:palette', 'kh:theme', 'kh:watch', 'kh:calendar', 'kh:screenalerts', 'kh:why']) document.addEventListener(ev, () => schedule());
 document.addEventListener('kh:refresh', () => { refreshAll(true); schedule(); });
 document.addEventListener('visibilitychange', () => { if (!document.hidden && visible) { refreshAll(false); schedule(); } });
 // 30초마다: 받을 때가 된 원천 · 공시 모듈의 새 목록 · 기준 시각 글자

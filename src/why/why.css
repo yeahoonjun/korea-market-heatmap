@@ -1,0 +1,54 @@
+/* ① 같은 날 소식 · ⑤-ⓒ 관심종목 소식 모아보기 (AGENTS §3-37 ① · ⑤-ⓒ, docs/standards/design.md).
+   토큰 전용: --fs-* · --lh-* · --space-* · --r-* · --h-* · --sp-* · --c-fast. 앰버는 포커스만, 빨강·초록은 등락 숫자에만. */
+
+/* 빠른 보기 · 툴팁: 같은 날 소식 블록 (KH.cardExtra 'why') */
+.wy-box{padding:var(--space-4) var(--space-5);border-bottom:1px solid var(--line);font-size:var(--fs-sm);line-height:var(--lh-ui);color:var(--fg)}
+.wy-hd{display:flex;align-items:center;justify-content:space-between;gap:var(--space-3);margin:0 0 var(--space-2);font-size:var(--fs-xs);font-weight:600;color:var(--muted)}
+.wy-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:var(--space-2)}
+.wy-row{display:flex;align-items:baseline;gap:var(--space-2);min-width:0;line-height:var(--lh-row)}
+.wy-tag{flex:none;display:inline-flex;align-items:center;height:var(--h-badge);padding:0 var(--space-2);border-radius:var(--r-badge);box-shadow:inset 0 0 0 1px var(--line2);font-size:var(--fs-xs);font-weight:600;color:var(--fg2);white-space:nowrap}
+.wy-tm{flex:none;font-size:var(--fs-xs);color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
+.wy-txt{flex:1;min-width:0;color:var(--fg);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.wy-row a.wy-txt{text-decoration:none;color:var(--fg)}
+.wy-row a.wy-txt:focus-visible,.sp-why-btn:focus-visible,.wn-a:focus-visible,.wn-chip:focus-visible,.wn-more:focus-visible{outline:var(--focus-w) solid var(--focus);outline-offset:var(--focus-off);border-radius:var(--r-mark)}
+.wy-sub{color:var(--muted);font-size:var(--fs-xs);line-height:var(--lh-ui);margin:var(--space-2) 0 0;word-break:keep-all}
+.wy-empty{margin:0;font-size:var(--fs-xs);color:var(--muted);line-height:var(--lh-ui)}
+.wy-tip{padding:var(--space-3) var(--space-5);border-bottom:1px solid var(--line);font-size:var(--fs-xs);line-height:var(--lh-ui);color:var(--fg2);display:flex;align-items:center;gap:var(--space-2);min-width:0}
+.wy-tip .wy-txt{color:var(--fg2)}
+@media (hover:hover) and (pointer:fine){.wy-row a.wy-txt:hover{text-decoration:underline;text-underline-offset:var(--space-1)}}
+
+/* 종목 페이지 머리 아래 한 줄 (R.why) */
+.sp-why{margin:0 0 var(--space-4)}
+.sp-why-btn{display:flex;align-items:center;gap:var(--space-3);width:100%;min-height:var(--h-key);padding:var(--space-2) var(--space-4);border:0;border-radius:var(--r-row);background:var(--fill-1);color:var(--fg);font:inherit;font-size:var(--fs-sm);line-height:var(--lh-ui);text-align:left;cursor:pointer;transition:background-color var(--c-fast) var(--c-out),transform var(--c-fast) var(--c-out)}
+.sp-why-btn:active{transform:translateY(1px);transition-duration:0s}
+.sp-why-btn .wy-txt{color:var(--fg)}
+.sp-why-btn .wy-go{flex:none;font-size:var(--fs-xs);font-weight:600;color:var(--muted);white-space:nowrap}
+@media (hover:hover) and (pointer:fine){.sp-why-btn:hover{background:var(--fill-2)}}
+
+/* ⑤-ⓒ 뉴스 카드 "관심" 탭 (KHNews.addTab 'watch') */
+.wn-pane{display:flex;flex-direction:column;min-width:0}
+.wn-bar{display:flex;align-items:center;justify-content:space-between;gap:var(--space-3);padding:0 0 var(--space-3);font-size:var(--fs-xs);color:var(--muted)}
+.wn-list{list-style:none;margin:0;padding:0}
+.wn-row{display:flex;align-items:baseline;gap:var(--space-3);padding:var(--space-3) var(--space-2);border-top:1px solid var(--line);min-width:0;line-height:var(--lh-row);transition:background-color var(--c-fast) var(--c-out)}
+.wn-row:first-child{border-top:0}
+.wn-chip{flex:none;display:inline-flex;align-items:center;gap:var(--space-1);height:var(--h-badge);padding:0 var(--space-2);border:0;border-radius:var(--r-badge);background:var(--fill-2);color:var(--fg);font:inherit;font-size:var(--fs-xs);font-weight:600;cursor:pointer;white-space:nowrap}
+.wn-chip b{font-variant-numeric:tabular-nums;font-weight:600}
+.wn-chip .up{color:var(--up-text)}
+.wn-chip .dn{color:var(--dn-text)}
+.wn-chip .flat{color:var(--muted)}
+.wn-a{flex:1;min-width:0;font-size:var(--fs-md);color:var(--fg);text-decoration:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.wn-a:visited{color:var(--fg2)}
+.wn-meta{flex:none;display:inline-flex;align-items:center;gap:var(--space-2);font-size:var(--fs-xs);color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
+.wn-msg{margin:0;padding:var(--space-6) var(--space-3);font-size:var(--fs-sm);color:var(--muted);text-align:center;line-height:var(--lh-text)}
+.wn-foot{display:flex;justify-content:center;padding:var(--space-3) 0 0}
+.wn-more{display:inline-flex;align-items:center;justify-content:center;height:var(--h-key);padding:0 var(--space-5);border:0;border-radius:var(--r-key);background:var(--key-bg);box-shadow:var(--key-sh);color:var(--key-fg);font:inherit;font-size:var(--fs-sm);font-weight:600;cursor:pointer;transition:transform var(--c-fast) var(--c-out),filter var(--c-fast) var(--c-out)}
+.wn-more:active{transform:translateY(1px);transition-duration:0s}
+@media (hover:hover) and (pointer:fine){
+  .wn-row:hover{background:var(--row-hov,var(--fill-1))}
+  .wn-a:hover{text-decoration:underline;text-underline-offset:var(--space-1)}
+  .wn-chip:hover,.wn-more:hover{filter:brightness(1.08)}
+}
+@media (pointer:coarse){
+  .wn-chip,.wn-more{position:relative}
+  .wn-chip::before,.wn-more::before{content:"";position:absolute;left:50%;top:50%;width:max(100%,44px);height:44px;transform:translate(-50%,-50%)}
+}
