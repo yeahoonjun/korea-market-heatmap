@@ -32,7 +32,7 @@ html.sm-noanchor{overflow-anchor:none}
 .sm-pill.sm-ph-open::before{content:"";width:var(--space-3);height:var(--space-3);border-radius:var(--r-pill);background:var(--live)}
 /* 장중은 머리글 "실시간" 배지와 같은 색(--live 글자 · 45 % 테 · 12 % 바탕, 사용자 2026-11-16 11:45) — 다른 단계는 중립 */
 .sm-pill.sm-ph-open{color:var(--live);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--live) 45%,transparent);background:color-mix(in srgb,var(--live) 12%,transparent)}
-.msum .sm-hl{flex:1;min-width:0;font-size:var(--fs-lg);line-height:var(--lh-row);font-weight:var(--w-strong);font-family:var(--font-head);letter-spacing:var(--track-head);color:var(--fg);word-break:keep-all;padding-top:calc((var(--h-key) - var(--fs-lg) * var(--lh-row)) / 2)}
+.msum .sm-hl{flex:1;min-width:0;font-size:var(--fs-lg);line-height:var(--lh-row);font-weight:var(--w-strong);font-family:var(--sans);letter-spacing:var(--track-head);color:var(--fg);word-break:keep-all;padding-top:calc((var(--h-key) - var(--fs-lg) * var(--lh-row)) / 2)}
 
 /* 자라는 칸: 접힌 띠(.sm-band) ↔ 펼친 표(.sm-full). 높이는 JS(KH.spring 'open' · 'close'), 글자는 §6-4 */
 .sm-grow{position:relative;margin-top:var(--space-4)}
@@ -110,8 +110,8 @@ html.sm-noanchor{overflow-anchor:none}
 /* 글로 복사(P11): 키 크기는 그대로 — 아이콘 칸에 세 아이콘(복사 · ✓ · !)이 겹쳐 있고, 글자 칸은 가장 긴 글자 폭(겹친 세 글자).
    바뀔 때: 나가는 아이콘은 100ms에 작아지며 사라지고, 들어오는 아이콘은 살짝 돌며 .5 → 1(`fade` 스프링). 완료 · 실패 아이콘은 앰버(design.md §2) */
 .sm-copy .sm-ci{position:relative;flex:none;width:var(--space-6);height:var(--space-6)}
-.sm-copy .sm-i{position:absolute;left:0;top:0;width:100%;height:100%;color:var(--key-ic);opacity:0;transform:rotate(-20deg) scale(.5);transition:opacity var(--sm-tx-out) var(--sp-close),transform var(--sm-tx-out) var(--sp-close)}
-.sm-copy[data-st="idle"] .sm-i-copy,.sm-copy[data-st="done"] .sm-i-done,.sm-copy[data-st="fail"] .sm-i-fail{opacity:1;transform:none;transition:opacity var(--sp-fade-dur) var(--sp-fade),transform var(--sp-fade-dur) var(--sp-fade)}
+.sm-copy .sm-i{position:absolute;left:0;top:0;width:100%;height:100%;color:var(--key-ic);opacity:0;transition:opacity var(--sm-tx-out) var(--sp-close)}
+.sm-copy[data-st="idle"] .sm-i-copy,.sm-copy[data-st="done"] .sm-i-done,.sm-copy[data-st="fail"] .sm-i-fail{opacity:1;transition:opacity var(--sp-fade-dur) var(--sp-fade)}
 .sm-copy[data-st="done"] .sm-i-done{color:var(--acc)}
 /* 안 됐어요의 ! = --fail-dot(앰버 아님 — design.md §2: 앰버는 고름 · 포커스 · 열림 · 완료만, ux/std-wrapup) */
 .sm-copy[data-st="fail"] .sm-i-fail{color:var(--fail-dot)}

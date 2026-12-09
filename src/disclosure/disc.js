@@ -132,7 +132,7 @@ if (!LIVE) {
   const pane = h('div', { class: 'dc-pane' }, h('ol', { class: 'nw-list is-msg' }, h('li', { class: 'nw-msg' },
     h('b', { text: '공시는 실시간 버전에서 볼 수 있어요' }),
     h('small', { text: '이 화면은 정해진 시점의 스냅샷이라 새 공시를 받지 않아요.' }),
-    h('a', { href: KH.LIVE_URL, target: '_blank', rel: 'noopener', text: '실시간 버전 열기' }))));
+    h('a', { href: KH.LIVE_URL, target: '_blank', rel: 'noopener noreferrer', text: '실시간 버전 열기' }))));
   if (window.KHNews && typeof window.KHNews.addTab === 'function') window.KHNews.addTab({ key: 'disc', label: '오늘 공시', pane, list: pane.firstChild, render() {} });
   window.KHDisc = { refresh: () => Promise.resolve(false), rows: () => [], info: () => null };
   KH.disclosures = () => null;
@@ -166,6 +166,11 @@ function setLit(on, say) {
   if (typeof KH.marks === 'object' && KH.marks) KH.marks.only(S.litOn ? 'disc' : null);
   if (say) live(S.litOn ? `공시 있는 ${mapCount()}종목만 밝게 보여요.` : '모든 종목을 다시 보여요.');
 }
+document.addEventListener('kh:clearfilters', () => {
+  if (!S.litOn) return;
+  S.litOn = false;
+  lit.setAttribute('aria-checked', 'false');
+});
 /* design.md §6-4: the old count leaves (100 ms: opacity → 0, blur 2px, 4px up), the new one comes in 60 ms later (180 ms, from 4px below);
    both sit in one grid cell while they cross. 줄이기, a hidden page or the first draw: the end state at once. */
 function swapCount(sig, kids) {
@@ -257,7 +262,7 @@ function block(st, how) {
     const kids = [h('span', { class: 'dk' }, h('span', { class: 'dc-kb', text: x.k }), note ? h('span', { class: 'dc-kb fix', text: note }) : null),
       h('span', { class: 'tt', text: label }), timeEl(x)];
     if (tip) return h('div', { class: 'dr', title: label }, kids);
-    return h('a', { class: 'dr', href: DART(x.r), target: '_blank', rel: 'noopener', 'data-fk': 'r' + x.r,
+    return h('a', { class: 'dr', href: DART(x.r), target: '_blank', rel: 'noopener noreferrer', 'data-fk': 'r' + x.r,
       'aria-label': `${x.isNew ? '새 공시 · ' : ''}${label}${note ? ` (${note})` : ''} — DART, 새 탭에서 열려요` }, kids);
   };
   const out = [head, top.map(row)];
@@ -322,7 +327,7 @@ function row(x, k, base) {
     timeEl(x), h('span', { class: 'dc-cc' }, stockChip(x.c)),
     h('span', { class: 'dc-k' }, h('span', { class: 'dc-kb', text: x.k }), note ? h('span', { class: 'dc-kb fix', text: note }) : null),
     h('span', { class: 'nw-tt dc-tt', title: x.t + (x.f ? ` · 제출인 ${x.f}` : '') },
-      h('a', { href: DART(x.r), target: '_blank', rel: 'noopener', 'aria-label': `${x.isNew ? '새 공시 · ' : ''}${label} — DART, 새 탭에서 열려요` }, tt)));
+      h('a', { href: DART(x.r), target: '_blank', rel: 'noopener noreferrer', 'aria-label': `${x.isNew ? '새 공시 · ' : ''}${label} — DART, 새 탭에서 열려요` }, tt)));
 }
 const reading = () => S.ptr || pane.contains(document.activeElement);
 function emptyMsg() {

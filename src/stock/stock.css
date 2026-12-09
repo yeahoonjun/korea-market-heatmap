@@ -43,11 +43,13 @@ html[data-motion="reduced"] .sp { --tx-out: 0ms; --tx-gap: 0ms; --tx-in: 0ms; }
 .sp .sp-ic * { vector-effect: non-scaling-stroke; }
 
 /* ── header ───────────────────────── */
-.sp-head { position: sticky; top: 0; z-index: 6; background: color-mix(in srgb, var(--page, #131418) 94%, transparent); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); border-bottom: 1px solid var(--line); padding-top: env(safe-area-inset-top); }
+.sp-head { position: sticky; top: 0; z-index: 6; background: var(--page, #131418); border-bottom: 1px solid var(--line); padding-top: env(safe-area-inset-top); }
 /* stuck header per theme (themes.md §7): paper = the opaque paper strip + 1px ink rule under it; glass = the glass material — the
    translucent bar with its top sheen (--bar-bg), its edge light (--bar-sh) and the blur (--blur-bar) — design.md §2 exception "글라스 재질"
    (the template turns it opaque when blur is off). The 1px border stays, only transparent, so the height is the same in every theme. */
-html[data-theme="paper"] .sp-head, html[data-theme^="glass"] .sp-head { background: var(--bar-bg, color-mix(in srgb, var(--page, #131418) 94%, transparent)); box-shadow: var(--bar-sh, none); border-bottom-color: transparent; -webkit-backdrop-filter: var(--blur-bar, none); backdrop-filter: var(--blur-bar, none); }
+html[data-theme="paper"] .sp-head, html[data-theme^="glass"] .sp-head { background: var(--bar-bg, var(--page, #131418)); box-shadow: var(--bar-sh, none); border-bottom-color: transparent; -webkit-backdrop-filter: var(--blur-bar, none); backdrop-filter: var(--blur-bar, none); }
+html[data-theme^="glass"] .sp-head { --fg2: var(--gl-ink2, var(--fg2)); --muted: var(--gl-ink2, var(--muted)); }
+html[data-theme^="glass"] .sp-head :is(.sp-chg, .sp-nxt) { padding: 0 var(--space-2); border-radius: var(--r-badge); background: var(--gl-plate); }
 /* phones: the back key's icon lines up with the page edge (--edge), the key itself runs to the screen edge */
 .sp-head-in { display: flex; align-items: center; gap: var(--space-2); max-width: 1760px; margin: 0 auto; padding: var(--space-4) var(--edge) var(--space-4) 0; }
 .sp-back { position: relative; flex: none; display: inline-flex; align-items: center; justify-content: center; gap: var(--space-1); width: var(--h-row); height: var(--h-row); border-radius: var(--r-key); color: var(--fg); touch-action: manipulation; -webkit-tap-highlight-color: transparent; }

@@ -373,7 +373,7 @@ function tkDetailHold(on) {
   if (!on) return;
   const t0 = Date.now();
   tkWatch = setInterval(() => {
-    if (Date.now() - t0 < 1200 || tkDetailOpen()) return;           // the sheet / page needs a moment to appear
+    if (document.hidden || Date.now() - t0 < 1200 || tkDetailOpen()) return;           // the sheet / page needs a moment to appear
     tkDetailHold(false);
     const op = tkOpener && tkOpener.isConnected ? tkOpener : tkOpener && stripEl.querySelector(`.xs-list:first-child .xs-item[data-k="${CSS.escape(tkOpener.dataset.k)}"]`);
     tkOpener = null;
@@ -388,7 +388,7 @@ function tkInfo(id, name, it, opener) {
     h('h2', { class: 'xd-h', text: name }),
     vtxt ? h('p', { class: 'xk-v ' + dir(+it.ratio) + palCls(id), text: vtxt }) : null,
     h('p', { class: 'xd-p', text: '이 항목은 앱 안에 자세한 화면이 없어요. 네이버 증권에서 볼 수 있어요.' }),
-    h('a', { class: 'xk-link', href: url, target: '_blank', rel: 'noopener', text: '네이버 증권에서 보기' }),
+    h('a', { class: 'xk-link', href: url, target: '_blank', rel: 'noopener noreferrer', text: '네이버 증권에서 보기' }),
   ].filter(Boolean));
 }
 async function tkOpen(rawId, el) {
@@ -731,65 +731,18 @@ function spEase(name) {
   if (!EASE_OK.has(e)) { let ok = false; try { ok = !!e && !!new KeyframeEffect(null, null, { easing: e }); } catch (x) { ok = false; } EASE_OK.set(e, ok); }
   return EASE_OK.get(e) ? e : 'cubic-bezier(.22,1,.36,1)';
 }
-const ROLL_GAP = 40;                                         // ms between two digits, the rightmost first (§6-2)
-const SWAP = { out: 100, gap: 60, in: 180 };                   // ms, the text swap of §6-4 (fixed lengths in the standard, not springs)
-// a new value ends whatever was moving on that element (a drum or a swap) and writes the value
-function xStop(el) {
-  for (const k of ['_xr', '_xs']) if (el[k]) { for (const a of el[k]) { try { a.cancel(); } catch (e) { /* gone */ } } el[k] = null; }
-  el.classList.remove('xsw'); delete el.dataset.was;
-}
-function xRoll(el, from, to, dir) {
+// 공용 숫자 굴림 · 글자 바꿈(KH.ui.roll · KH.ui.swap)으로 단일화 (중복 xRoll/xSwap 제거)
+const xChange = (el, from, to, dir) => {
   to = String(to); from = from == null ? '' : String(from);
-  xStop(el);
-  el.textContent = to;
-  if (!from || from === to || from.length !== to.length || motion() !== 'fancy' || document.hidden || !el.isConnected) return;
-  const dur = spMs('roll');
-  if (!(dur > 0)) return;
-  const H = parseFloat(getComputedStyle(el).lineHeight) || el.getBoundingClientRect().height || 16, ease = spEase('roll');
-  const kids = [], cols = [];
-  for (let i = 0; i < to.length; i++) {
-    const a = from[i], c = to[i];
-    if (a === c || !/\d/.test(a) || !/\d/.test(c)) { kids.push(c); continue; }
-    // the short way round (9 → 0 is one step forward); a tie goes the way the value went
-    const fwd = (+c - +a + 10) % 10, up = fwd < 10 - fwd || (fwd === 5 && dir >= 0), steps = up ? fwd : 10 - fwd;
-    const seq = [];
-    for (let k = 0; k <= steps; k++) seq.push(String((+a + (up ? k : -k) + 10) % 10));
-    // up: the drum reads a … c top to bottom and ends at the bottom (new digits come from below); down: c … a, ends at the top
-    const col = h('span', { class: 'xr-c' }, c);
-    if (up) col.dataset.b = seq.slice(0, -1).join('\n'); else col.dataset.a = seq.slice(0, -1).reverse().join('\n');
-    kids.push(h('span', { class: 'xr', style: `--xr-h:${H}px` }, col));
-    cols.push([col, steps, up]);
+  if (!el || !el.isConnected) return;
+  if (UI && typeof UI.roll === 'function' && typeof UI.swap === 'function') {
+    if (motion() === 'fancy') { el.textContent = from; UI.roll(el, to, dir); }
+    else if (motion() !== 'reduced') { el.textContent = from; UI.swap(el, to, dir); }
+    else el.textContent = to;
+    return;
   }
-  if (!cols.length) return;
-  el.replaceChildren(...kids);
-  const anims = [];
-  cols.forEach(([col, steps, up], k) => {
-    const far = `translateY(${-steps * H}px)`, delay = (cols.length - 1 - k) * ROLL_GAP;
-    try { anims.push(col.animate(up ? [{ transform: 'none' }, { transform: far }] : [{ transform: far }, { transform: 'none' }], { duration: dur, delay, easing: ease, fill: 'both' })); } catch (e) { /* static digits are fine */ }
-  });
-  el._xr = anims;
-  Promise.all(anims.map(a => a.finished)).then(() => { if (el._xr === anims) { el._xr = null; el.textContent = to; } }, () => {});
-}
-function xSwap(el, from, to, dir) {
-  to = String(to); from = from == null ? '' : String(from);
-  xStop(el);
-  const done = () => { el.classList.remove('xsw'); delete el.dataset.was; el.textContent = to; };
-  done();
-  if (!from || from === to || motion() === 'reduced' || document.hidden || !el.isConnected) return;
-  // out 100ms (fades, blur ≤ font-size / 6, 4px), in 60ms later over 180ms (§6-4); the old text is the box's ::before, so the text is `to`
-  const fs = parseFloat(getComputedStyle(el).fontSize) || 13, blur = `blur(${Math.min(2, fs / 6).toFixed(2)}px)`, s = dir < 0 ? -1 : 1;
-  const n = h('span', { class: 'xsw-n', text: to });
-  el.dataset.was = from; el.classList.add('xsw'); el.replaceChildren(n);
-  const anims = [];
-  try {
-    anims.push(el.animate([{ opacity: 1, transform: 'none', filter: 'blur(0px)' }, { opacity: 0, transform: `translateY(${-4 * s}px)`, filter: blur }], { duration: SWAP.out, easing: spEase('close'), fill: 'forwards', pseudoElement: '::before' }));
-    anims.push(n.animate([{ opacity: 0, transform: `translateY(${4 * s}px)`, filter: blur }, { opacity: 1, transform: 'none', filter: 'blur(0px)' }], { duration: SWAP.in, delay: SWAP.gap, easing: spEase('fade'), fill: 'backwards' }));
-  } catch (e) { done(); return; }
-  el._xs = anims;
-  Promise.all(anims.map(a => a.finished)).then(() => { if (el._xs === anims) { el._xs = null; done(); } }, () => {});
-}
-// 화려하게 rolls, 기본 swaps, 줄이기 writes
-const xChange = (el, from, to, dir) => (motion() === 'fancy' ? xRoll(el, from, to, dir) : xSwap(el, from, to, dir));
+  el.textContent = to;
+};
 const stripPrev = new Map();                                   // key → { v, r } from the previous render
 function rollChanged(items) {
   const seen = new Set();
@@ -831,7 +784,9 @@ function renderStrip() {
     document.documentElement.classList.remove('xs-on');
     return;
   }
-  const animate = kids.length >= 3 && !reduceMQ.matches;
+  // 단일 탭 스톱(roving tabindex): 키보드 Tab이 티커 15개 항목을 일일이 거치지 않고 1회 통과 + 좌우 화살표로 이동
+  kids.forEach((el, idx) => { el.tabIndex = idx === 0 ? 0 : -1; });
+  const animate = kids.length >= 3 && motion() !== 'reduced';
   const sig = animate ? kids.map(k => k.dataset.k).join(',') : '';
   if (animate && sig === tk.sig && tkOn() && tk.track && tk.track.isConnected) {
     updateTicker(kids);
@@ -921,6 +876,17 @@ function initStrip() {
   addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { if (tkOn()) tkSize(true); stripOverflow(); }, 150); });
   const rm = () => renderStrip();            // motion preference flipped: rebuild as ticker or static strip
   if (reduceMQ.addEventListener) reduceMQ.addEventListener('change', rm); else if (reduceMQ.addListener) reduceMQ.addListener(rm);
+  document.addEventListener('kh:motion', rm);
+  stripEl.addEventListener('keydown', e => {
+    if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+    const list = stripEl.querySelector('.xs-list:first-child') || stripEl;
+    const all = [...list.querySelectorAll('.xs-item')];
+    const i = all.indexOf(document.activeElement);
+    if (i < 0 || all.length < 2) return;
+    e.preventDefault();
+    const next = all[(i + (e.key === 'ArrowRight' ? 1 : -1) + all.length) % all.length];
+    all[i].tabIndex = -1; next.tabIndex = 0; next.focus({ preventScroll: true });
+  });
 }
 
 /* ═════════════ tools row ═════════════ */
@@ -1041,8 +1007,13 @@ function readChrome(world) {
   const { title: t0, when } = titleParts();
   const out = { title: t0, stat: null, ix: null, legend: [], footer: (when ? when + ' · ' : '') + '네이버 증권' };
   if (!world) {
-    const crumbs = [...document.querySelectorAll('#crumbs .c')].map(b => b.textContent.trim()).filter(Boolean);
-    if (crumbs.length) out.title = crumbs.join(' › ');
+    // 템플릿이 exportViewModel()을 제공하면 취약한 DOM 스크래핑 대신 명시적 계약을 우선 사용해요
+    const vm = has('exportViewModel') ? KH.exportViewModel() : null;
+    if (vm && vm.crumbs && vm.crumbs.length) out.title = vm.crumbs.join(' › ');
+    else {
+      const crumbs = [...document.querySelectorAll('#crumbs .c')].map(b => b.textContent.trim()).filter(Boolean);
+      if (crumbs.length) out.title = crumbs.join(' › ');
+    }
     const st = document.querySelector('#crumbs .stat'), b = st && st.querySelector('b');
     if (st && b && st.firstChild) out.stat = { n: String(st.firstChild.textContent).trim(), pct: b.textContent.trim(), color: rgbOf(b) };
     // the row as shown, piece by piece (a market root reads "코스피 지수 +3.70%" or "코스피 +x · 코스닥 +y", desktop "300종목 · 시총 …"):
@@ -1607,7 +1578,14 @@ function initPWA() {
   headTag('meta', { name: 'apple-mobile-web-app-capable', content: 'yes' });
   headTag('meta', { name: 'mobile-web-app-capable', content: 'yes' });
   headTag('meta', { name: 'apple-mobile-web-app-title', content: '판세' });
-  headTag('meta', { name: 'apple-mobile-web-app-status-bar-style', content: 'black' });
+  const syncStatusBar = () => {
+    const light = document.documentElement.dataset.tone === 'light';
+    let m = document.head.querySelector('meta[name="apple-mobile-web-app-status-bar-style"]');
+    if (!m) { m = document.createElement('meta'); m.name = 'apple-mobile-web-app-status-bar-style'; document.head.append(m); }
+    m.content = light ? 'default' : 'black';
+  };
+  syncStatusBar();
+  document.addEventListener('kh:theme', syncStatusBar);
   const secure = window.isSecureContext || location.hostname === 'localhost' || location.hostname === '127.0.0.1';
   if ('serviceWorker' in navigator && secure && /^https?:$/.test(location.protocol)) {
     const reg = () => navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(() => { /* app install is optional */ });
@@ -2066,8 +2044,8 @@ function rpKeys(e) {
   const R = replay;
   spaceTaken = false;
   if (!R.open || e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) return;
-  // anything layered above the player (dialogs, the heatmap's detail sheet, the stock page) keeps its own keys
-  if (document.querySelector('dialog[open], #sheet.open')) return;
+  // anything layered above the player (dialogs, popovers, sheets, stock page) keeps its own keys
+  if (document.querySelector('dialog[open], #sheet.open, #ctls.open, #morePanel.open, #wgpop.open, #bmenu.open, #xwc.open')) return;
   if (window.KHStock && typeof window.KHStock.isOpen === 'function' && window.KHStock.isOpen()) return;
   const t = e.target;
   const textField = t && (t.isContentEditable || t.tagName === 'TEXTAREA' || (t.tagName === 'INPUT' && t.type !== 'range'));
@@ -2754,14 +2732,15 @@ function wcRender() {
   if (!LIVE) {
     if (!wc.note.childNodes.length) {
       const a = typeof KH.LIVE_URL === 'string' ? KH.LIVE_URL : null;
-      wc.note.append('장중·마감은 실시간 버전에서 볼 수 있어요.', ...(a ? [' ', h('a', { href: a, target: '_blank', rel: 'noopener', text: '실시간 버전 열기' })] : []));
+      wc.note.append('장중·마감은 실시간 버전에서 볼 수 있어요.', ...(a ? [' ', h('a', { href: a, target: '_blank', rel: 'noopener noreferrer', text: '실시간 버전 열기' })] : []));
     }
   } else if (wc.err && !wc.data) wc.note.textContent = '장중·마감을 불러오지 못했어요. 잠시 뒤 다시 확인할게요.';
   else wc.note.textContent = `장중·마감은 네이버 증권 기준이에요${wc.okAt ? ` · ${fmtHM.format(new Date(wc.okAt))} 확인` : ''}.`;
 }
-// outside press closes it; once the press is over, focus goes back to the clock unless what was pressed took it (a key, a tile)
+// outside press closes it; on phones swallow the tap so it never clicks through to tiles/buttons behind the sheet
 document.addEventListener('pointerdown', e => {
   if (!wc.open || wc.el.contains(e.target) || (ck.btn && ck.btn.contains(e.target))) return;
+  if (narrowMQ.matches) { e.preventDefault(); e.stopPropagation(); }
   wcClose(false);
   addEventListener('pointerup', () => setTimeout(() => {
     const a = document.activeElement;

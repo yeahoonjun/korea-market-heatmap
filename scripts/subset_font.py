@@ -13,9 +13,17 @@ import json, pathlib, subprocess, sys, tempfile
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 src = sys.argv[1]
 snap = json.loads((ROOT / "data/snapshot.json").read_text(encoding="utf-8"))
-tpl = (ROOT / "src/template.html").read_text(encoding="utf-8")
-chars = set("".join(s["n"] + s.get("s", "") + s.get("i", "") for s in snap["stocks"]) + tpl)
-chars |= {chr(c) for c in range(0x20, 0x7F)} | set("−·…›‹×▾▴₩%↑↓←→—–‘’“”")
+chars = set("".join(s["n"] + s.get("s", "") + s.get("i", "") for s in snap["stocks"]))
+themes_p = ROOT / "web/themes.json"
+if themes_p.exists():
+    th = json.loads(themes_p.read_text(encoding="utf-8"))
+    chars |= set("".join(t.get("name", "") for t in th.get("themes", [])))
+for ext in ("*.html", "*.js", "*.css"):
+    for p in (ROOT / "src").rglob(ext):
+        if "vendor" in p.parts:
+            continue
+        chars |= set(p.read_text(encoding="utf-8"))
+chars |= {chr(c) for c in range(0x20, 0x7F)} | set("−·…›‹×▾▴▲▼★☆✓⋯©¢÷™㈜₩%↑↓←→—–‘’“”")
 with tempfile.NamedTemporaryFile("w", suffix=".txt", delete=False, encoding="utf-8") as f:
     f.write("".join(sorted(c for c in chars if c.isprintable())))
 out = ROOT / "src/fonts/PretendardVariable-subset.woff2"

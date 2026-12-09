@@ -237,9 +237,14 @@ function groupBy(list, key, minN, minCap) {
   for (const x of list) { const k = x[key] || '기타'; if (k === '기타') continue; (g.get(k) || g.set(k, []).get(k)).push(x); }
   const out = [];
   for (const [k, xs] of g) {
-    const cap = xs.reduce((a, x) => a + x.cap, 0);
-    if (xs.length < minN || cap < minCap || !cap) continue;
-    out.push({ name: k, r: xs.reduce((a, x) => a + x.r * x.cap, 0) / cap, n: xs.length, cap });
+    let cap = 0, before = 0;
+    for (const x of xs) {
+      if (!(x.cap > 0)) continue;
+      cap += x.cap;
+      before += x.r > -99.9 ? x.cap / (1 + x.r / 100) : x.cap;   // 기초시총 가중 (template.html groupVal과 동일)
+    }
+    if (xs.length < minN || cap < minCap || !(before > 0)) continue;
+    out.push({ name: k, r: (cap / before - 1) * 100, n: xs.length, cap });
   }
   return out.sort((a, b) => b.r - a.r);
 }
@@ -263,11 +268,23 @@ function marksView(R, ph) {
   out.surge.sort((a, b) => b.mult - a.mult || a.n.localeCompare(b.n, 'ko'));
   out.surge = out.surge.slice(0, 2);
   let H = 0, L = 0, seen = 0;
+  const ageOk = (m, ref) => {
+    if (!m[5] || !ref) return true;
+    const d1 = Date.parse(ref + 'T00:00:00Z'), d0 = Date.parse(m[5] + 'T00:00:00Z');
+    return !isFinite(d1) || !isFinite(d0) || (d1 - d0) >= 7 * 86400e3;   // 상장 7일 미만 신규주 제외 (히트맵 배지와 동일)
+  };
   if (mode === 'incl') {
-    for (const c in J.c) { const m = J.c[c]; if (!Array.isArray(m) || st[c]) continue; seen++; if (m[3] === J.asOf) H++; if (m[4] === J.asOf) L++; }
+    for (const c in J.c) {
+      if (!c.endsWith('0')) continue;                                     // 보통주 기준 통일
+      const m = J.c[c]; if (!Array.isArray(m) || st[c] || !ageOk(m, J.asOf)) continue;
+      seen++; if (m[3] === J.asOf) H++; if (m[4] === J.asOf) L++;
+    }
   } else {
     for (const s of KH.stocks()) {
-      const m = J.c[s.c], o = s.ohl; if (!Array.isArray(m) || st[s.c] || !o || m[1] == null || m[2] == null) continue;
+      if (!s.c.endsWith('0')) continue;
+      const m = J.c[s.c], o = s.ohl; if (!Array.isArray(m) || st[s.c] || !o || m[1] == null || m[2] == null || !ageOk(m, d0)) continue;
+      const base = s.p > 0 ? s.p - (s.d || 0) : 0;
+      if (base > 0 && (base < m[2] || base > m[1])) continue;             // 권리락·분할 기준가 이탈 가드
       seen++; if (o.hi > m[1]) H++; if (o.lo < m[2]) L++;
     }
   }
@@ -441,7 +458,12 @@ function bar(B) {
 const scopeText = B => (B.src === 'stream' ? '시총 상위 600종목' : `전 종목 ${NF0.format(B.n)}`);
 const later = txt => h('span', { class: 'sm-wait', text: txt });
 const snapNote = what => h('span', { class: 'sm-wait' }, `${what}는 `, h('a', { href: KH.LIVE_URL, target: '_blank', rel: 'noopener', text: '실시간 버전' }), '에서 볼 수 있어요');
-const link = (url, text, title) => h('a', { class: 'sm-a', href: url, target: '_blank', rel: 'noopener', title: title || text, text });
+const safeHref = u => (typeof u === 'string' && /^https:\/\//i.test(u) ? u : null);
+const link = (url, text, title) => {
+  const safe = safeHref(url);
+  return safe ? h('a', { class: 'sm-a', href: safe, target: '_blank', rel: 'noopener noreferrer', title: title || text, text })
+    : h('span', { class: 'sm-a', title: title || text, text });
+};
 const fxChg = x => sg(rnd(x.change, 1)) + NF1.format(Math.abs(+x.change));
 const bpOf = x => (x.bp != null ? +x.bp : +x.change * 100);
 const shortUS = n => ({ '나스닥 100': '나스닥', '나스닥 종합': '나스닥', '필라델피아 반도체': '반도체' })[n] || n;
@@ -611,7 +633,8 @@ function secNews(M) {
 function palW(el) { if (el) el.classList.add('pal-w'); return el; }
 const DETAIL = { flow: secFlow, sector: secSector, movers: secMovers, flows: secFlows, macro: secMacro, news: secNews };
 const ORDER = { pre: ['macro', 'flow', 'sector', 'flows', 'movers', 'news'], open: ['flow', 'sector', 'movers', 'flows', 'macro', 'news'], after: ['flow', 'sector', 'movers', 'flows', 'macro', 'news'], closed: ['flow', 'sector', 'movers', 'flows', 'macro', 'news'] };
-const fullBody = M => [h('p', { class: 'sm-when', text: M.when }), facts(M), ...ORDER[M.ph].map(k => DETAIL[k](M)).filter(Boolean)];
+const fullBody = M => [h('p', { class: 'sm-when', text: M.when }), facts(M), ...ORDER[M.ph].map(k => DETAIL[k](M)).filter(Boolean),
+  sub('출처: 네이버 증권·공공데이터·DART 외 · 시세·추정치는 지연·오차가 있을 수 있어요 · 투자 판단의 근거로 쓰지 마세요.')];
 
 /* ───────── 글로 복사 — 카톡 등에 붙여 넣는 평문 ───────── */
 function plain(M) {

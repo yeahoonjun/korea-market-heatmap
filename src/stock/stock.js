@@ -25,7 +25,7 @@ const TF_TABS = [['min', '분'], ['day', '일'], ['week', '주'], ['month', '월
 const TF_NAME = Object.fromEntries(TFS);
 const MIN_TF = new Set(MINS.map(x => x[0]));
 const isMin = tf => MIN_TF.has(tf);
-const IV_UNIT = { '1m': '분', '5m': '분', '10m': '분', '30m': '분', '60m': '분', day: '일', week: '주', month: '월', year: '년' };   // what "5" means in 5-bar average
+const IV_UNIT = { '1m': '분', '5m': '봉', '10m': '봉', '30m': '봉', '60m': '봉', day: '일', week: '주', month: '월', year: '년' };   // 5·10·30·60분봉은 봉 개수(60분봉 20봉 ≠ 20분)
 const IV_BARS = { '1m': '1분봉', '5m': '5분봉', '10m': '10분봉', '30m': '30분봉', '60m': '60분봉', day: '일봉', week: '주봉', month: '월봉', year: '연봉' };
 // the tf= form (a Worker without iv=); 10분 · 30분 · 60분 group its 5-minute bars here
 const IV_OLD = { '1m': '1d', '5m': '5d', '10m': '5d', '30m': '5d', '60m': '5d', day: '1y', week: '3y', month: '10y', year: '10y' };
@@ -327,7 +327,7 @@ function build() {
     svg('svg', { class: 'sp-ic', viewBox: '0 0 24 24', 'aria-hidden': 'true' }, svg('path', { d: 'M12 3.4l2.6 5.5 6 .8-4.4 4.2 1.1 6-5.3-2.9-5.3 2.9 1.1-6-4.4-4.2 6-.8z' })));
   R.head = h('header', { class: 'sp-head' }, h('div', { class: 'sp-head-in' }, R.back,
     h('div', { class: 'sp-id' }, R.name, h('div', { class: 'sp-sub' }, R.code, R.mkt, R.path)),
-    h('div', { class: 'sp-quote', 'aria-live': 'polite' }, R.price, R.chg, R.lim, R.al, R.nxt),
+    h('div', { class: 'sp-quote' }, R.price, R.chg, R.lim, R.al, R.nxt),
     R.star));
   R.meta = h('div', { class: 'sp-meta' });
   R.stats = h('dl', { class: 'sp-stats' });
@@ -925,9 +925,11 @@ function candleData(bars) { const FLAT = chc().flat; return bars.map(b => b.c ==
 function candleSet(bars, tf) {
   const cdata = candleData(bars);
   if (tf === '1m' && S.phase === 'open') {
-    // leave room for the rest of the regular session (until 15:30 KST)
+    // leave room for the rest of the regular session (15:30, or dynamic endTime e.g. 16:30 on 수능일)
     const last = bars[bars.length - 1].time, p = timeParts(last);
-    const end = Date.UTC(p.y, p.m - 1, p.d, 15, 30) / 1000;
+    const eh = typeof KH.sessionEnd === 'function' ? KH.sessionEnd() : '1530';
+    const endH = /^\d{4}$/.test(eh) ? +eh.slice(0, 2) : 15, endM = /^\d{4}$/.test(eh) ? +eh.slice(2, 4) : 30;
+    const end = Date.UTC(p.y, p.m - 1, p.d, endH, endM) / 1000;
     for (let t = last + 60; t <= end; t += 60) cdata.push({ time: t });
   }
   return cdata;
@@ -949,7 +951,8 @@ function chartState(kind, err) {
   else if (kind === 'lib') m.replaceChildren(msgBox('차트 도구를 불러오지 못했어요.', '네트워크 연결을 확인하고 다시 시도해 주세요.', retryKey('chart', chartFetch, () => loadChart())));
   else if (kind === 'empty') {
     const pre = (S.tf === '1m') && S.phase === 'pre';
-    m.replaceChildren(msgBox(pre ? '오늘은 아직 거래가 없어요.' : '이 기간에는 거래 기록이 없어요.', pre ? '9시에 정규장이 열리면 차트가 그려져요.' : '다른 기간을 골라 보세요.'));
+    m.replaceChildren(msgBox(pre ? 'KRX 정규장은 아직 거래가 없어요.' : '이 기간에는 거래 기록이 없어요.',
+      pre ? '9시에 정규장이 열리면 분봉 차트가 그려져요. 프리마켓(NXT) 체결은 상단 시세에서 볼 수 있어요.' : '다른 기간을 골라 보세요.'));
   }
 }
 
@@ -1143,13 +1146,24 @@ function windowStart(bars, tf) {   // first index of the default visible window
 }
 function computeMa() {
   const bars = C.bars || [];
+  // 분봉 이동평균은 유동성이 얇은 시간외(15:31~20:00; 수능일 16:31~20:00) 봉을 제외해 정규장 추세 왜곡을 막아요.
+  const regOnly = C.intraday ? (() => {
+    const late = new Set();
+    for (const b of bars) { const m = Math.floor((b.time % 86400) / 60); if (m === 920 || m === 925) late.add(Math.floor(b.time / 86400)); }
+    return bars.map(b => {
+      const day = Math.floor(b.time / 86400), m = Math.floor((b.time % 86400) / 60);
+      return m <= (late.has(day) ? 990 : 930);
+    });
+  })() : null;
   for (const n of MA_N) {
     const vals = new Array(bars.length).fill(null), data = [];
+    const win = [];
     let sum = 0;
     for (let i = 0; i < bars.length; i++) {
-      sum += bars[i].c;
-      if (i >= n) sum -= bars[i - n].c;
-      if (i >= n - 1) { vals[i] = sum / n; data.push({ time: bars[i].time, value: vals[i] }); }
+      if (regOnly && !regOnly[i]) continue;
+      win.push(bars[i].c); sum += bars[i].c;
+      if (win.length > n) sum -= win.shift();
+      if (win.length === n) { vals[i] = sum / n; data.push({ time: bars[i].time, value: vals[i] }); }
     }
     C.ma[n].vals = vals;
     C.ma[n].series.setData(data);
@@ -1735,7 +1749,10 @@ function renderOb() {
     return;
   }
   if (!has) {
-    ob.msg.replaceChildren(msgBox('지금은 호가가 없어요.', '거래가 멈췄거나 장이 열리지 않은 시간일 수 있어요.'));
+    const sub = S.phase === 'weekend' || S.phase === 'holiday' ? '오늘은 휴장일이에요. 다음 거래일에 호가가 열려요.'
+      : S.phase === 'pre' ? '장 시작 전이에요. 동시호가·정규장이 열리면 표시돼요.'
+      : '거래가 멈췄거나 장이 마감된 시간이에요.';
+    ob.msg.replaceChildren(msgBox('지금은 호가가 없어요.', sub));
     ob.note.replaceChildren();
     return;
   }
@@ -2147,7 +2164,7 @@ function newsRow(r, kind, now) {
   else if (rd) meta.push(h('time', { datetime: r.date, title: fullDate(r.date), text: rd }));
   const kids = [h('span', { class: 'sp-nw-t', text: String(r.title) }), h('span', { class: 'sp-nw-m' }, meta)];
   return h('li', {}, url
-    ? h('a', { class: 'sp-nw-a', href: url, target: '_blank', rel: 'noopener' }, kids, h('span', { class: 'sp-vh', text: ' (새 탭)' }))
+    ? h('a', { class: 'sp-nw-a', href: url, target: '_blank', rel: 'noopener noreferrer' }, kids, h('span', { class: 'sp-vh', text: ' (새 탭)' }))
     : h('div', { class: 'sp-nw-a' }, kids));
 }
 // 공시 rows after the kind filter and the 지분 switch (Naver rows have no kind and are all shown)
@@ -2205,7 +2222,7 @@ const CI_TTL = 10 * 60e3;
 const ciCache = new Map();   // `${code}|${kind}` → {at, j}
 let finPeriod = store.get('stockFinPeriod', 'quarter') === 'annual' ? 'annual' : 'quarter';
 let stabKey = store.get('stockStab', '부채비율') === '당좌비율' ? '당좌비율' : '부채비율';
-const FIN_SERIES = [{ label: '매출', titles: ['매출액'] }, { label: '영업이익', titles: ['영업이익'] }, { label: '순이익', titles: ['당기순이익', '지배주주순이익'] }];
+const FIN_SERIES = [{ label: '매출', titles: ['매출액'] }, { label: '영업이익', titles: ['영업이익'] }, { label: '순이익', titles: ['지배주주순이익', '당기순이익'] }];
 const STAB = {
   부채비율: '자본 대비 부채의 비율이에요.',
   당좌비율: '유동부채 대비 당좌자산(재고를 뺀 유동자산)의 비율이에요.',
@@ -2296,7 +2313,11 @@ function eokShort(v) {
 
 // ROE: the latest actual year. PSR: 시가총액 ÷ the last 4 actual quarters' 매출 (else the latest actual year's 매출).
 function roeOf() { return latestActual(ciData('fa'), 'ROE'); }
+const NO_PSR_RE = /은행|증권|보험|금융|카드|캐피탈|리츠|투자신탁/;
 function psrOf() {
+  if (!S.code || !S.code.endsWith('0')) return null;                    // 우선주 단독 시총 ÷ 연결 전체 매출 왜곡 방지
+  const st = KH.stock(S.code);
+  if (st && (NO_PSR_RE.test(st.s || '') || NO_PSR_RE.test(st.i || ''))) return null;   // 금융·리츠는 매출 개념 상이
   const cap = S.sum && S.sum.code === S.code && isNum(S.sum.marketCap) ? +S.sum.marketCap : null;
   if (!cap) return null;
   const q = ciData('fq'), qv = finRow(q, '매출액');
@@ -2613,7 +2634,7 @@ function renderAna() {
         isNum(r.target) && +r.target > 0 ? h('span', { class: 'num', text: `목표가 ${int(r.target)}원` }) : null,
         r.opinion ? h('span', { class: 'sp-tag', text: b >= 0 ? OPINIONS[b] : String(r.opinion) }) : null];
       const kidsA = [h('span', { class: 'sp-rp-t', text: String(r.title) }), h('span', { class: 'sp-rp-m' }, meta)];
-      return h('li', { class: extra ? 'sp-fold-x' : null }, url ? h('a', { class: 'sp-rp', href: url, target: '_blank', rel: 'noopener' }, kidsA, h('span', { class: 'sp-vh', text: ' (새 탭)' })) : h('div', { class: 'sp-rp' }, kidsA));
+      return h('li', { class: extra ? 'sp-fold-x' : null }, url ? h('a', { class: 'sp-rp', href: url, target: '_blank', rel: 'noopener noreferrer' }, kidsA, h('span', { class: 'sp-vh', text: ' (새 탭)' })) : h('div', { class: 'sp-rp' }, kidsA));
     };
     const list = h('ul', { class: 'sp-rp-list', id: 'sp-rp-list' }), box = h('div', { class: 'sp-fold-box' }, list);
     const fill = all => list.replaceChildren(...(all ? rows : rows.slice(0, RES_SHOW)).map((r, i) => reportRow(r, i >= RES_SHOW)));
@@ -2863,7 +2884,7 @@ function renderCorp() {
     add('주요 사업', o.business, 'wide');
     add('주소', o.address, 'wide');
     const url = safeUrl(o.homepage);
-    if (url) add('홈페이지', h('a', { class: 'sp-cp-link', href: url, target: '_blank', rel: 'noopener' }, url.replace(/^https?:\/\//, '').replace(/\/$/, ''), h('span', { class: 'sp-vh', text: ' (새 탭)' })), 'wide');
+    if (url) add('홈페이지', h('a', { class: 'sp-cp-link', href: url, target: '_blank', rel: 'noopener noreferrer' }, url.replace(/^https?:\/\//, '').replace(/\/$/, ''), h('span', { class: 'sp-vh', text: ' (새 탭)' })), 'wide');
   }
   const kids = [h('dl', { class: 'sp-cp-kv' }, rows)];
   if (aff && aff.count) kids.push(corpList('aff', '계열회사', aff, x => (x.listed ? '상장' : null)));
@@ -3064,6 +3085,13 @@ function open(code, opts) {
   return true;
 }
 
+const PATH_RE = /^\/s\/([0-9A-Z]{6})$/;
+function routeCode() {
+  const hm = HASH_RE.exec(location.hash);
+  if (hm) return hm[1];
+  const pm = PATH_RE.exec(location.pathname);
+  return pm ? pm[1] : null;
+}
 function close() {
   if (!S.open) return;
   const pushed = S.pushed;
@@ -3072,12 +3100,14 @@ function close() {
   if (HASH_RE.test(location.hash)) {
     if (pushed) history.back();                    // undo our own entry, so browser back/forward stay natural
     else setHash(S.prevHash || '', true);          // opened from a shared link: just drop the hash
+  } else if (PATH_RE.test(location.pathname)) {
+    try { history.replaceState(null, '', '/' + location.search); } catch (e) { location.href = '/'; }
   }
 }
 
 function onHash() {
-  const m = HASH_RE.exec(location.hash);
-  if (m) { if (!S.open || S.code !== m[1]) { if (!S.open) S.prevHash = ''; show(m[1], S.open ? null : document.activeElement); } }
+  const code = routeCode();
+  if (code) { if (!S.open || S.code !== code) { if (!S.open) S.prevHash = ''; show(code, S.open ? null : document.activeElement); } }
   else if (S.open) { S.pushed = false; hide(); }
 }
 

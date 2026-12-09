@@ -380,10 +380,11 @@ function paint() {
   // screen readers: only a state that lasts (a 0.4 s "연결하는 중" before "실시간" is not read out)
   S.sayT = setTimeout(() => { if (mark.dataset.s === st) { const t = '실시간 갱신: ' + sayText(st, false); if (sr.textContent !== t) sr.textContent = t; } }, ANNOUNCE_MS);
 }
-// 화려하게: the dot beats once per update (like the status dot did for the poll)
+// 화려하게: the dot beats once per update (no forced synchronous reflow)
 function beat() {
   if (mark.hidden || mark.dataset.s !== 'live' || !(KH.motion && KH.motion() === 'fancy')) return;
-  g.classList.remove('beat'); void g.offsetWidth; g.classList.add('beat');
+  g.classList.remove('beat');
+  requestAnimationFrame(() => { if (!mark.hidden && mark.dataset.s === 'live') g.classList.add('beat'); });
 }
 
 /* ───────── events ───────── */

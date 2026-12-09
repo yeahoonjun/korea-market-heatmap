@@ -60,7 +60,7 @@ const msgLi = (title, sub, extra) => h('li', { class: 'pl-msg' }, h('b', { text:
 if (!LIVE) {
   const pane = h('div', { class: 'pl-pane is-snap' }, h('ol', { class: 'pl-list is-msg' }, msgLi('정책 자료는 실시간 버전에서 볼 수 있어요',
     'KDI 경제정보센터 · 행정안전부 관보의 새 자료 제목을 10분마다 받아 와요. 이 미리보기는 네트워크가 막혀 있어요.',
-    h('a', { href: KH.LIVE_URL, target: '_blank', rel: 'noopener', text: '실시간 버전 열기' }))));
+    h('a', { href: KH.LIVE_URL, target: '_blank', rel: 'noopener noreferrer', text: '실시간 버전 열기' }))));
   News.addTab({ key: 'policy', label: '정책 자료', pane, list: pane.firstChild, render() {} });
   return;
 }
@@ -103,7 +103,7 @@ function row(x, k, base) {
     h('time', { class: 'pl-tm', datetime: x.t, text: dateText(x.t) }),
     h('span', { class: 'pl-src', text: SRC[x.src] }),
     h('span', { class: 'pl-tt', title: x.title + (side ? ` — ${side}` : '') },
-      h('a', { href: x.url, target: '_blank', rel: 'noopener', 'aria-label': `${x.title} — ${SRC_LONG[x.src]}${side ? ', ' + side : ''}, 새 탭에서 열려요` }, x.title)),
+      h('a', { href: x.url, target: '_blank', rel: 'noopener noreferrer', 'aria-label': `${x.title} — ${SRC_LONG[x.src]}${side ? ', ' + side : ''}, 새 탭에서 열려요` }, x.title)),
     h('span', { class: 'pl-org', text: side }));
 }
 const skel = n => Array.from({ length: n }, (_, k) => h('li', { class: 'pl-row skel', 'aria-hidden': 'true' },

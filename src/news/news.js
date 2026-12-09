@@ -166,7 +166,7 @@ if (!LIVE) {
   put(newsPane, h('div', { class: 'nw-list is-msg' }, h('div', { class: 'nw-msg' },
     h('b', { text: '뉴스는 실시간 버전에서 볼 수 있어요' }),
     h('small', { text: '언론사 RSS의 시장 뉴스 제목을 3분마다 새로 받아 와요. 이 미리보기는 네트워크가 막혀 있어요.' }),
-    h('a', { href: KH.LIVE_URL, target: '_blank', rel: 'noopener', text: '실시간 버전 열기' }))));
+    h('a', { href: KH.LIVE_URL, target: '_blank', rel: 'noopener noreferrer', text: '실시간 버전 열기' }))));
   onSelect = () => { put(at); };
   arrange();
   root.hidden = false;
@@ -354,7 +354,7 @@ function renderTabs(none) {
 /* ───────── rows ───────── */
 function titleLink(it, m) {
   const t = m.text;
-  const a = h('a', { href: it.url, target: '_blank', rel: 'noopener', 'aria-label': `${t} — ${SRC[it.src]}, 새 탭에서 열려요` });
+  const a = h('a', { href: it.url, target: '_blank', rel: 'noopener noreferrer', 'aria-label': `${t} — ${SRC[it.src]}, 새 탭에서 열려요` });
   let p = 0;
   for (const x of m.marks) { a.append(t.slice(p, x.i), h('mark', { text: t.slice(x.i, x.j) })); p = x.j; }
   a.append(t.slice(p));

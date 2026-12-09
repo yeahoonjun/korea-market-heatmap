@@ -459,7 +459,7 @@ html[data-theme^="glass"] .kw-sheet :is(.up,.dn):not(svg){background:var(--gl-pl
 .kw-dh{padding:var(--space-5) var(--space-6) var(--space-4);border-bottom:1px solid var(--line)}
 .kw-path{font-size:var(--fs-xs);color:var(--muted);margin:0 calc(var(--h-key) + var(--space-4)) var(--space-3) 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .kw-nmrow{display:flex;align-items:center;gap:var(--space-4);margin-right:calc(var(--h-key) + var(--space-2));min-width:0}
-.kw-nmrow b{font-family:var(--font-head,inherit);font-size:var(--fs-2xl);font-weight:var(--w-strong,700);line-height:var(--lh-num);letter-spacing:-.01em;min-width:0;overflow-wrap:anywhere}
+.kw-nmrow b{font-family:var(--sans);font-size:var(--fs-2xl);font-weight:var(--w-strong,700);line-height:var(--lh-num);letter-spacing:-.01em;min-width:0;overflow-wrap:anywhere}
 /* 장중 / 마감 · 하루 한 번: the neutral badge (design.md §5), 장중 with a --live dot (status is not amber) */
 .kw-st{flex:none;display:inline-flex;align-items:center;gap:var(--space-2);height:var(--kw-badge-h);padding:0 var(--space-3);border-radius:var(--r-badge);box-shadow:inset 0 0 0 1px var(--line2);font-size:var(--fs-xs);font-weight:600;line-height:1;color:var(--fg2);white-space:nowrap}
 .kw-st.open::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--live)}

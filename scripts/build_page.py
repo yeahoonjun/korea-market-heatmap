@@ -4,15 +4,23 @@
 Outputs
   dist/index.html        snapshot mode (no network calls) — what gets published as the artifact
   web/index.html         live mode page — the Worker serves it from GitHub (raw.githubusercontent.com)
+  web/vendor/d3.min.js   self-hosted D3 (no external cdnjs dependency)
+  web/fonts/NotoSerifKR-head-subset.woff2  on-demand serif subset (live mode paper theme)
   web/universe.json      top 300 stocks per market + 업종/섹터, read by the Worker's /api/quotes
   web/names.json         every stock's name + market (live search beyond the streamed 600)
   web/close.json         KRX 15:30 closes for every stock (only when the snapshot is pinned to the close)
+
+Flags
+  --data-only            update dist/index.html and web/*.json only; keep web/index.html untouched
+                         (used by daily.yml so automated data updates never conflict with frontend edits)
 """
-import json, pathlib, re, sys
+import base64, json, pathlib, re, shutil, sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
+args = [a for a in sys.argv[1:] if a != "--data-only"]
+DATA_ONLY = "--data-only" in sys.argv[1:]
 tpl = (ROOT / "src/template.html").read_text(encoding="utf-8")
-SNAP_PATH = pathlib.Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / "data/snapshot.json"
+SNAP_PATH = pathlib.Path(args[0]) if args else ROOT / "data/snapshot.json"
 snap = json.loads((SNAP_PATH).read_text(encoding="utf-8"))
 
 # keep only the fields the page reads, compact separators, and make it safe inside <script>
@@ -20,41 +28,95 @@ keep = ("c", "n", "m", "s", "i", "cap", "p", "d", "r", "tv", "v", "lim", "op", "
 snap["stocks"] = [{k: s[k] for k in keep if k in s} for s in snap["stocks"]]
 blob = json.dumps(snap, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
 
-
-import base64
 FONT_INLINE = (
     "<style>@font-face{font-family:'Pretendard Variable';font-weight:45 920;font-style:normal;font-display:swap;"
     "src:url(data:font/woff2;base64,"
     + base64.b64encode((ROOT / "src/fonts/PretendardVariable-subset.woff2").read_bytes()).decode()
     + ") format('woff2-variations')}</style>"
 )
-# 명조 제목 (themes.md §5, paper only, off by default): a Noto Serif KR subset (titles + numbers) as a non-running block in <head>;
-# the page turns it into a FontFace only when the setting is on — no network in either mode
+# 명조 제목 (themes.md §5, paper only, off by default): snapshot carries the subset inline; live loads /fonts/NotoSerifKR-head-subset.woff2 on demand
 SERIF_INLINE = ('<script type="application/octet-stream" id="kh-serif">'
                 + base64.b64encode((ROOT / "src/fonts/NotoSerifKR-head-subset.woff2").read_bytes()).decode() + '</script>')
 FONT_CDN = ('<link rel="stylesheet" crossorigin href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/'
             'dist/web/variable/pretendardvariable-dynamic-subset.min.css">')
-
+PWA_HEAD = '<link rel="manifest" href="/manifest.webmanifest">\n<link rel="apple-touch-icon" href="/apple-touch-icon.png">'
 
 LIVE_BOOT = json.dumps({"asOf": None, "source": "네이버 증권", "marketStatus": {}, "index": {}, "stocks": []}, ensure_ascii=False)
 
-
-D3_TAG = re.compile(r'<script[^>]*src="https://cdnjs\.cloudflare\.com/ajax/libs/d3/7\.9\.0/d3\.min\.js"[^>]*></script>')
 D3_INLINE = "<script>\n" + (ROOT / "src/vendor/d3-7.9.0.min.js").read_text(encoding="utf-8").replace("</script", "<\\/script") + "\n</script>"
+D3_LIVE = '<script src="/vendor/d3.min.js"></script>'
+
+
+def compact_css(css: str) -> str:
+    """Strip non-marker CSS comments and leading whitespace while keeping rule spacing intact for QA audits."""
+    def keep_or_drop(m):
+        txt = m.group(0)
+        return txt if "Extras: market strip, tools" in txt else ""
+    css = re.sub(r"/\*.*?\*/", keep_or_drop, css, flags=re.S)
+    lines = [ln.strip() for ln in css.splitlines() if ln.strip()]
+    return "\n".join(lines)
+
+
+def compact_js(js: str) -> str:
+    """Safely strip standalone full-line comments and leading indentation without risking string/regex literals."""
+    out = []
+    in_block = False
+    for raw in js.splitlines():
+        s = raw.strip()
+        if not s:
+            continue
+        if in_block:
+            if "*/" in s:
+                after = s.split("*/", 1)[1].strip()
+                in_block = False
+                if after:
+                    out.append(after)
+            continue
+        if s.startswith("//"):
+            continue
+        if s.startswith("/*"):
+            if "*/" in s[2:]:
+                after = s[2:].split("*/", 1)[1].strip()
+                if after:
+                    out.append(after)
+            else:
+                in_block = True
+            continue
+        out.append(s)
+    return "\n".join(out)
+
+
+def compact_template(html: str) -> str:
+    """Compact <style> and the main <script> blocks inside template.html safely."""
+    html = re.sub(r"(<style>)(.*?)(</style>)", lambda m: m.group(1) + "\n" + compact_css(m.group(2)) + "\n" + m.group(3), html, flags=re.S)
+    def comp_script(m):
+        attrs, body = m.group(1), m.group(2)
+        if 'application/json' in attrs or 'application/octet-stream' in attrs or 'src=' in attrs:
+            return m.group(0)
+        return f"<script{attrs}>\n{compact_js(body)}\n</script>"
+    return re.sub(r"<script([^>]*)>(.*?)</script>", comp_script, html, flags=re.S)
+
+
+TPL_COMPACT = compact_template(tpl)
 
 
 def page(mode: str) -> str:
-    assert "__SNAPSHOT__" in tpl and "__MODE__" in tpl and "<!--__FONT__-->" in tpl
-    # the artifact's content-security policy blocks jsDelivr, so the snapshot page carries a font subset inline
+    assert "__SNAPSHOT__" in tpl and "__MODE__" in tpl and "<!--__FONT__-->" in tpl and "<!--__D3__-->" in tpl
+    # the artifact's content-security policy blocks jsDelivr, so the snapshot page carries a font subset and d3 inline
     font = FONT_INLINE if mode == "snapshot" else FONT_CDN
+    serif = SERIF_INLINE if mode == "snapshot" else ""
+    pwa = "" if mode == "snapshot" else PWA_HEAD
+    d3_tag = D3_INLINE if mode == "snapshot" else D3_LIVE
     data = blob if mode == "snapshot" else LIVE_BOOT
     extra = embedded_data() if mode == "snapshot" else ""
-    out = tpl
-    if mode == "snapshot":                      # the snapshot must draw with no network at all: d3 rides inline
-        assert len(D3_TAG.findall(out)) == 1, "d3 <script> tag not found exactly once in the template"
-        out = D3_TAG.sub(lambda m: D3_INLINE, out)
-    return (out.replace("<!--__FONT__-->", font).replace("<!--__SERIF__-->", SERIF_INLINE).replace("<!--__STOCK__-->", extra + stock_module())
-            .replace("__MODE__", mode).replace("__SNAPSHOT__", data))
+    return (TPL_COMPACT
+            .replace("<!--__PWA_HEAD__-->", pwa)
+            .replace("<!--__D3__-->", d3_tag)
+            .replace("<!--__FONT__-->", font)
+            .replace("<!--__SERIF__-->", serif)
+            .replace("<!--__STOCK__-->", extra + stock_module())
+            .replace("__MODE__", mode)
+            .replace("__SNAPSHOT__", data))
 
 
 def module(folder: str, name: str) -> str:
@@ -62,21 +124,15 @@ def module(folder: str, name: str) -> str:
     css_p, js_p = ROOT / f"src/{folder}/{name}.css", ROOT / f"src/{folder}/{name}.js"
     out = ""
     if css_p.exists():
-        out += "<style>\n" + css_p.read_text(encoding="utf-8") + "\n</style>\n"
+        out += "<style>\n" + compact_css(css_p.read_text(encoding="utf-8")) + "\n</style>\n"
     if js_p.exists():
-        out += "<script>\n" + js_p.read_text(encoding="utf-8").replace("</script", "<\\/script") + "\n</script>\n"
+        out += "<script>\n" + compact_js(js_p.read_text(encoding="utf-8")).replace("</script", "<\\/script") + "\n</script>\n"
     return out
 
 
 def stock_module() -> str:
     """The stock page (src/stock/), the extras (src/extras/), world (src/world/), news (src/news/), disclosure (src/disclosure/),
     policy (src/policy/) and live (src/live/) are inlined after the heatmap script."""
-    # KH.spring (docs/standards/design.md §6-3, AGENTS §3-7): the shared spring engine, first — right after window.KH exists and
-    # before every module that may use it
-    # news (docs/standards/news.md §11 ④): match.js (headline names) before news.js; the snapshot shows only a note — no articles baked in
-    # 공시 배지 (docs/standards/disclosure.md §13 ⑧): after news (it adds the 오늘 공시 tab to the news card); the snapshot: a note only
-    # 정책 자료 (docs/standards/policy-feeds.md §5): after disclosure — the third tab of the news card; the snapshot: a note only
-    # 실시간 갱신 (docs/standards/realtime.md §7-1): last — the WebSocket to the hub; it does nothing in the snapshot (KH.MODE)
     return (module("ui", "spring") + module("stock", "stock") + module("extras", "extras") + module("world", "world") + module("news", "match") + module("news", "news")
             + module("disclosure", "disc") + module("policy", "policy") + module("live", "live")
             + module("calendar", "calendar")   # 일정 tab (AGENTS §3-33)
@@ -100,12 +156,21 @@ def embedded_data() -> str:
 
 
 (ROOT / "web").mkdir(exist_ok=True)
-(ROOT / "web/index.html").write_text(page("live"), encoding="utf-8")
-import shutil
-for f in (ROOT / "src/pwa").iterdir():          # manifest, service worker, icons for "add to home screen"
-    shutil.copyfile(f, ROOT / "web" / f.name)
+live_kb = None
+if not DATA_ONLY:
+    live_html = page("live")
+    (ROOT / "web/index.html").write_text(live_html, encoding="utf-8")
+    live_kb = len(live_html.encode("utf-8")) // 1024
+    for f in (ROOT / "src/pwa").iterdir():          # manifest, service worker, icons for "add to home screen"
+        shutil.copyfile(f, ROOT / "web" / f.name)
+    (ROOT / "web/vendor").mkdir(exist_ok=True)
+    shutil.copyfile(ROOT / "src/vendor/d3-7.9.0.min.js", ROOT / "web/vendor/d3.min.js")
+    (ROOT / "web/fonts").mkdir(exist_ok=True)
+    shutil.copyfile(ROOT / "src/fonts/NotoSerifKR-head-subset.woff2", ROOT / "web/fonts/NotoSerifKR-head-subset.woff2")
+
 (ROOT / "dist").mkdir(exist_ok=True)
-(ROOT / "dist/index.html").write_text(page("snapshot"), encoding="utf-8")
+snap_html = page("snapshot")
+(ROOT / "dist/index.html").write_text(snap_html, encoding="utf-8")
 
 LIVE_PER_MARKET = 300
 B36 = "0123456789abcdefghijklmnopqrstuvwxyz"
@@ -156,4 +221,5 @@ if pinned:
                         "c": {x["c"]: [x.get("p"), x.get("d"), x.get("r")] + lim_of(x) for x in snap["stocks"] if x.get("p")}})
 elif close_p.exists():
     close_p.unlink()                            # never leave a stale close file next to unpinned prices
-print(f"stocks={len(snap['stocks'])}  dist/index.html={len(page('snapshot'))//1024}KB  close.json={'yes' if pinned else 'no'}", file=sys.stderr)
+live_info = f"  web/index.html={live_kb}KB" if live_kb is not None else "  (--data-only)"
+print(f"stocks={len(snap['stocks'])}{live_info}  dist/index.html={len(snap_html.encode('utf-8'))//1024}KB  close.json={'yes' if pinned else 'no'}", file=sys.stderr)

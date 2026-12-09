@@ -177,8 +177,12 @@ function liveRows(p, sc, who, dir) {
     if (!Array.isArray(L)) continue;
     for (const r of L) {
       if (!Array.isArray(r) || !/^[0-9A-Z]{6}$/.test(String(r[0])) || !isFinite(+r[2])) continue;
-      const a = Math.abs(+r[2]) * (dir === 'buy' ? 1 : -1);
-      out.push({ c: String(r[0]), n: r[1] ? String(r[1]) : null, a, r: isFinite(+r[5]) && r[5] !== null && r[5] !== '' ? +r[5] : null, m });
+      const rawAmt = +r[2];
+      // 부호가 이미 반대 방향이면(얇은 장세에서 KIS가 반대 방향 종목을 하단에 채운 경우) 건너뜀
+      if ((dir === 'sell' && rawAmt > 0) || (dir === 'buy' && rawAmt < 0)) continue;
+      const a = Math.abs(rawAmt) * (dir === 'buy' ? 1 : -1);
+      const sub = r[6] && typeof r[6] === 'object' ? r[6] : null;
+      out.push({ c: String(r[0]), n: r[1] ? String(r[1]) : null, a, r: isFinite(+r[5]) && r[5] !== null && r[5] !== '' ? +r[5] : null, m, sub });
     }
   }
   out.sort((x, y) => (dir === 'buy' ? y.a - x.a : x.a - y.a) || (x.c < y.c ? -1 : x.c > y.c ? 1 : 0));   // same amount: by code (fixed order)
@@ -264,8 +268,19 @@ function drawMarket() {
     const cell = key => { const v = x && isFinite(+x[key]) && x[key] !== null ? +x[key] : null; return h('td', { class: 'fl-v ' + (v == null ? 'flat' : cls(v)), text: v == null ? '—' : amt(v) }); };
     return h('tr', null, h('th', { scope: 'row', text: MKT[m] }), cell('foreign'), cell('institutional'), cell('personal'));
   });
+  const progParts = [];
+  for (const m of ms) {
+    const pr = j[m] && j[m].program;
+    if (!pr || (pr.total == null && pr.nonArb == null && pr.arb == null)) continue;
+    const pBits = [];
+    if (pr.total != null) pBits.push(`합 ${amt(pr.total)}`);
+    if (pr.arb != null) pBits.push(`차익 ${amt(pr.arb)}`);
+    if (pr.nonArb != null) pBits.push(`비차익 ${amt(pr.nonArb)}`);
+    if (pBits.length) progParts.push(`${ms.length > 1 ? MKT[m] + ' ' : ''}${pBits.join(' · ')}`);
+  }
   put(box, head, h('table', { class: 'fl-mt' }, h('caption', { class: 'sr', text: '시장 전체 투자자별 순매수 (억원)' }),
-    h('thead', null, h('tr', null, h('td'), ...WHO.map(([, t]) => h('th', { scope: 'col', text: t })))), h('tbody', null, rows)));
+    h('thead', null, h('tr', null, h('td'), ...WHO.map(([, t]) => h('th', { scope: 'col', text: t })))), h('tbody', null, rows)),
+    progParts.length ? h('p', { class: 'fl-note', text: `프로그램: ${progParts.join(' / ')}` }) : null);
 }
 function retryKey() {
   if (typeof UI.retry !== 'function') return null;
@@ -298,14 +313,22 @@ function openStock(c, btn) {
   if (typeof KH.openStock === 'function' && KH.openStock(c, { opener: btn })) return;   // 눈에 띄는 종목 카드와 같은 곳(종목 페이지)
   if (typeof KH.quick === 'function') KH.quick(c, btn);
 }
+const SUB_NAME = { fund: '연기금', ivtr: '투신', insu: '보험', bank: '은행', mrbn: '종금', etc: '기타기관', corp: '기타법인' };
+function subTip(sub) {
+  if (!sub || typeof sub !== 'object') return '';
+  return Object.entries(sub).filter(([k, v]) => SUB_NAME[k] && isFinite(+v) && +v !== 0)
+    .sort((a, b) => Math.abs(+b[1]) - Math.abs(+a[1])).slice(0, 3)
+    .map(([k, v]) => `${SUB_NAME[k]} ${amt(+v)}`).join(' · ');
+}
 function rowEl(x, i) {
   const n = x.n || nameOf(x.c), r = pctOf(x.c, x.r);
   let o = null;
   try { o = typeof KH.ohlc === 'function' ? KH.ohlc(x.c) : null; } catch (e) { o = null; }
   const icon = typeof KH.candleIcon === 'function' ? KH.candleIcon(o) : h('span', { class: 'cdi none' });
-  const label = `${i + 1}위 ${n}, ${WHO_NAME[S.who]} ${S.dir === 'buy' ? '순매수' : '순매도'} ${amt(x.a)}원` + (r == null ? '' : `, 등락률 ${pctText(r)}`) + ' · 종목 페이지';
+  const tip = subTip(x.sub);
+  const label = `${i + 1}위 ${n}, ${WHO_NAME[S.who]} ${S.dir === 'buy' ? '순매수' : '순매도'} ${amt(x.a)}원` + (tip ? ` (${tip})` : '') + (r == null ? '' : `, 등락률 ${pctText(r)}`) + ' · 종목 페이지';
   // 목록 항목은 감싸는 div(role="listitem") — 버튼에 listitem을 주면 버튼이라는 역할이 사라져요
-  const b = h('button', { type: 'button', class: 'fl-r', 'data-c': x.c, 'aria-label': label },
+  const b = h('button', { type: 'button', class: 'fl-r', 'data-c': x.c, 'aria-label': label, ...(tip ? { title: `기관 세부: ${tip}` } : {}) },
     h('span', { class: 'fl-rk', 'aria-hidden': 'true', text: String(i + 1) }), icon, h('span', { class: 'nm', text: n }),
     h('b', { class: 'fl-a ' + cls(x.a), text: amt(x.a) }),
     h('small', { class: 'fl-p ' + (r == null ? 'flat' : cls(+r.toFixed(2))), text: r == null ? '—' : pctText(r) }));

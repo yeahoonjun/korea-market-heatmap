@@ -531,7 +531,7 @@
       names ? h('div', { class: 'kc-codes', role: 'list', 'aria-label': '종목' }, names.map(x => h('button', { type: 'button', role: 'listitem', onclick: () => { closeDetail(true); if (KH.openStock) KH.openStock(x.c, {}); }, text: x.n }))) : null,
       h('p', { class: 'kc-why', text: why(e, s) }),
       h('div', { class: 'kc-acts' },
-        e.url ? h('a', { href: e.url, target: '_blank', rel: 'noopener' }, svg(IC.ext), e.src === 'dart' ? 'DART 원문' : '원천 보기') : null,
+        e.url && /^https:\/\//i.test(String(e.url)) ? h('a', { href: e.url, target: '_blank', rel: 'noopener noreferrer' }, svg(IC.ext), e.src === 'dart' ? 'DART 원문' : '원천 보기') : null,
         e.c && !e.grp && typeof KH.openStock === 'function' ? h('button', { type: 'button', onclick: () => { closeDetail(true); KH.openStock(e.c, {}); }, text: '종목 페이지' }) : null),
       h('p', { class: 'foot', text: '시각은 한국 시간이에요. 원천이 일정을 바꾸면 다음 갱신 때 바뀌어요.' })));
     const midExit = leaving && !dlg.open;                          // still on screen, on its way out: turn it around from where it is
