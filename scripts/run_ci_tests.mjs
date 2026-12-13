@@ -16,6 +16,7 @@ const WORKER_TESTS = [
   ['node', ['qa/worker/test_consensus.mjs']],
   ['node', ['qa/worker/test_extra_data.mjs']],
   ['node', ['qa/worker/test_flows_live.mjs']],
+  ['node', ['qa/worker/test_icons.mjs']],
   ['node', ['qa/worker/test_koreaexim.mjs']],
   ['node', ['qa/worker/test_live_core.mjs']],
   ['node', ['qa/worker/test_live_hub.mjs']],
@@ -33,6 +34,7 @@ if (existsSync(join(ROOT, 'worker/dist/worker.js'))) {
 }
 
 const EXTRA_TESTS = [
+  ['node', ['qa/extras/test_sky.mjs']],
   ['node', ['qa/news/match_test.cjs']],
   ['node', ['qa/alerts/test_alert_rules.mjs']],
   ['node', ['qa/why/test_why_and_cal.mjs']],

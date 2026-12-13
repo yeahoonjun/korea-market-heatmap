@@ -12,6 +12,9 @@ Serves qa/extras/mock_api.py on EXTRAS_STD_PORT (default 9016; 9010–9019) and 
     paints a gradient or a drop-shadow (computed styles)
   type ≥ 11px and on the scale in extras' boxes · icons 1.75px on screen (1.5 for the 12-16px session glyphs)
   session: phase label, keyboard access to the daily schedule and focus restoration · the map starts within the height budget in four themes
+  Seoul daylight: early and late evenings share a band, with a separate sky icon and time tick
+  glass header picker: opaque reading surface under the sheen · Escape restores focus
+  phone header: yield decorative elements first when the clock row runs out of room
   console errors 0
 """
 import datetime
@@ -52,7 +55,7 @@ def start():
     raise SystemExit('mock did not start')
 
 
-def page_at(b, when, w=1440, theme='base', motion='fancy', bump=None, paused=True, open_=True):
+def page_at(b, when, w=1440, theme='base', motion='fancy', bump=None, paused=True, open_=True, nxt=False):
     """the page at a faked KST time (page.clock, /api/time answers the same); bump: on every /api/market call after the first,
     add this to KOSPI's value and ratio (a real change for the strip)"""
     t0 = datetime.datetime.fromisoformat(when + '+09:00').timestamp() * 1000
@@ -76,6 +79,10 @@ def page_at(b, when, w=1440, theme='base', motion='fancy', bump=None, paused=Tru
             res = r.fetch(); j = res.json()
             if open_:
                 j['marketStatus'] = {'KOSPI': 'OPEN', 'KOSDAQ': 'OPEN'}
+            if nxt:
+                j['asOf'] = when + '+09:00'
+                row = j['stocks'][0]
+                row['nx'] = dict(p=row['p'], r=row['r'], d=row['d'], t=j['asOf'], s='reg', o=1)
             j.pop('index', None)                       # the strip's 코스피 then comes from /api/market only (bump drives it)
             r.fulfill(response=res, body=json.dumps(j, ensure_ascii=False))
         except Exception:
@@ -221,7 +228,7 @@ def run(b):
       const sel = '#strip, #strip *, #clock, #clock *, #session-bar, #session-bar *, #extras-tools, #extras-tools *, .rp-player, .rp-player *, .xwc, .xwc *';
       const bad = [...document.querySelectorAll(sel)].map(e => { const s = getComputedStyle(e); return [e.className && e.className.baseVal !== undefined ? e.className.baseVal : e.className, s.backgroundImage, s.filter, s.boxShadow]; })
         .filter(([c, bg, f, sh]) => /gradient/.test(bg) || /drop-shadow/.test(f));
-      const segs = [...document.querySelectorAll('.sb-segs i, .sb-fill i')].map(i => getComputedStyle(i).backgroundImage);
+      const segs = [...document.querySelectorAll('.sb-segs i')].flatMap(i => [getComputedStyle(i).backgroundImage, getComputedStyle(i, '::before').backgroundImage]);
       return { track: tr.backgroundImage, slBg: getComputedStyle(sl).backgroundImage, rail: !!rail, railKids: rail ? rail.querySelectorAll('i').length : 0, pos: rail && rail.style.getPropertyValue('--pos'), bad, segs: [...new Set(segs)] }; }""")
     check('replay rail: flat boxes under a transparent track (no gradient paint)', st['rail'] and st['railKids'] >= 2 and 'gradient' not in st['track'] and 'gradient' not in st['slBg'] and st['pos'], st)
     check('session bar: one flat colour per band (no gradient)', st['segs'] == ['none'], st['segs'])
@@ -243,6 +250,22 @@ def run(b):
             check(f'icons [{theme} {w}]: strokes 1.75px on screen (non-scaling)', stroked and all(i[0] == '1.75px' and i[1] == 'non-scaling-stroke' for i in stroked), st['icons'][:4])
             limit = {390: 294, 768: 285, 1280: 265, 1440: 265}[w]
             check(f'map top [{theme} {w}] ≤ {limit}, no overflow', st['map'] <= limit and st['sw'] <= st['cw'], (st['map'], st['sw']))
+            if theme.startswith('glass') and w in (390, 1280):
+                opener = pg.locator('#exploreBtn' if w == 390 else '#toolsBtn')
+                opener.click()
+                picker = pg.locator('#headerPicker[open]')
+                surface = picker.evaluate("""e => {
+                    const style = getComputedStyle(e);
+                    const ctx = document.createElement('canvas').getContext('2d');
+                    ctx.fillStyle = style.backgroundColor;
+                    ctx.fillRect(0, 0, 1, 1);
+                    return {alpha: ctx.getImageData(0, 0, 1, 1).data[3], sheen: style.backgroundImage};
+                }""")
+                check(f'header picker [{theme} {w}]: opaque glass surface behind the menu labels',
+                      surface['alpha'] == 255 and 'radial-gradient' in surface['sheen'], surface)
+                pg.keyboard.press('Escape')
+                check(f'header picker [{theme} {w}]: closes and restores focus',
+                      not picker.count() and opener.evaluate('e => document.activeElement === e'))
             if w == 1440 and theme == 'base':
                 status = pg.locator('.sb-status')
                 status.focus()
@@ -253,9 +276,68 @@ def run(b):
                 pg.keyboard.press('Escape')
                 check('Escape closes the schedule and restores focus to the status button',
                       not dialog.is_visible() and pg.evaluate("document.activeElement.matches('.sb-status')"))
-                strokes = pg.evaluate("[...document.querySelectorAll('.sb-marker svg line')].map(e => [getComputedStyle(e).strokeWidth, getComputedStyle(e).vectorEffect])")
-                check('session marker: strokes 1.5px on screen', strokes and all(x == ['1.5px', 'non-scaling-stroke'] for x in strokes), strokes)
+                strokes = pg.evaluate("""[...document.querySelectorAll('.sb-sky svg [stroke]')].map(e => [getComputedStyle(e).strokeWidth, getComputedStyle(e).vectorEffect])""")
+                check('sky icon: strokes 1.5px on screen', strokes and all(x == ['1.5px', 'non-scaling-stroke'] for x in strokes), strokes)
             done(ctx, pg)
+    evenings = []
+    for date, sky in [('2026-06-22', 'sun'), ('2026-12-22', 'moon')]:
+        ctx, pg, adv = page_at(b, date + 'T18:00:05', 390, theme='glass-dark', motion='reduced', nxt=True)
+        view = pg.evaluate("""() => {
+            const q = s => document.querySelector(s), band = q('.sb-segs [data-state="current"]');
+            const marker = q('.sb-marker'), sky = q('.sb-sky'), r = el => el.getBoundingClientRect();
+            return {sky: q('header.top').dataset.sky, phase: q('.sb-status').dataset.phase,
+                    part: band?.dataset.band, hue: band && getComputedStyle(band, '::before').backgroundColor,
+                    tick: getComputedStyle(marker).backgroundColor, icon: getComputedStyle(sky).color,
+                    pos: parseFloat(marker.style.getPropertyValue('--at')),
+                    clear: r(sky).right <= r(q('.sb-status-name')).left && r(q('.sb-status')).right <= r(q('#bchip')).left};
+        }""")
+        check(f'Seoul {date} 18:00: sky matches time tick, NXT is current', view['sky'] == sky
+              and view['phase'] == 'nxt' and view['part'] == 'after' and view['tick'] == view['icon']
+              and abs(view['pos'] - 100 * 10 / 12) < .01 and view['clear'], view)
+        evenings.append(view)
+        done(ctx, pg)
+    check('only the sky and tick change across seasons, the market band keeps its colour',
+          evenings[0]['tick'] != evenings[1]['tick'] and evenings[0]['hue'] == evenings[1]['hue'])
+    ctx, pg, adv = page_at(b, '2026-06-22T19:59:57', 390, motion='standard')
+    check('summer sunset during NXT: twilight and tick', pg.locator('header.top').get_attribute('data-sky') == 'dusk'
+          and pg.locator('.sb-marker').is_visible())
+    adv(4000)
+    check('20:00: after-market tick retires, local sky remains', not pg.locator('.sb-marker').is_visible()
+          and pg.locator('.sb-status').get_attribute('data-phase') == 'closed' and pg.locator('.sb-sky svg').is_visible())
+    done(ctx, pg)
+    ctx, pg, adv = page_at(b, '2026-11-13T10:25:05', 360, theme='glass-light', motion='standard', nxt=True)
+    chip = pg.locator('#bchip').bounding_box()
+    status = pg.locator('.sb-status').bounding_box()
+    check('360px: basis chip and long countdown fit on the same row, with a 44px touch target',
+          chip and min(chip['height'], chip['width']) >= 44 and abs(chip['y'] - status['y']) < 1
+          and status['x'] + status['width'] <= chip['x'] and chip['x'] + chip['width'] <= 360,
+          (chip, status))
+    for width, logo, dial in [(360, False, True), (390, True, True), (320, False, False)]:
+        pg.set_viewport_size({'width': width, 'height': 844})
+        fits = pg.evaluate("""() => {
+            const rect = s => document.querySelector(s).getBoundingClientRect();
+            const mark = rect('.brand img'), clock = rect('.xc-btn'), phase = rect('.sb-status'), chip = rect('#bchip');
+            const ring = rect('.xc-ring');
+            return [!!mark.width, !!rect('.xc-both .xa').width, !!rect('.xc-digits').width,
+                    mark.right <= clock.left && rect('.xc-face').right <= ring.left && ring.right <= rect('.sb-sky').left &&
+                    clock.right <= phase.left && phase.right <= chip.left &&
+                    chip.right <= innerWidth && phase.top < chip.bottom && chip.top < phase.bottom];
+        }""")
+        check(f'{width}px: the logo and secondary dial yield space to the time and session',
+              fits == [logo, dial, True, True], fits)
+    enlarged = pg.evaluate("""() => {
+        const root = document.documentElement;
+        for (const k of ['xs','sm','md','lg','xl','2xl','num']) {
+            const name = '--fs-' + k;
+            root.style.setProperty(name, 1.5 * parseFloat(getComputedStyle(root).getPropertyValue(name)) + 'px');
+        }
+        const tabs = [...document.querySelectorAll('.tabs button')].filter(b => b.offsetWidth);
+        return tabs.length === 5 && tabs.every(b => b.offsetHeight >= 44 && b.offsetWidth >= 44 &&
+            [...b.querySelectorAll('.tn,.tp')].every(t => t.offsetWidth <= b.offsetWidth)) &&
+            document.querySelector('.sb-status').getBoundingClientRect().right <= document.querySelector('#bchip').getBoundingClientRect().left;
+    }""")
+    check('320px at 150% type: each market name and percentage fits its own touch target', enlarged)
+    done(ctx, pg)
     ctx, pg, adv = page_at(b, '2026-11-13T23:30:05', 768, motion='standard', open_=False)
     m = pg.evaluate("Math.round(document.getElementById('map').getBoundingClientRect().top)")
     check('map top [base 768, after hours] ≤ 285', m <= 285, m)

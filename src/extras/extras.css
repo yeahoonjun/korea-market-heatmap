@@ -12,13 +12,13 @@
 html{
   --xe-base:#5b5f69;--xe-dot:#6b7079;--xe-rec:#4a4d57;--xe-fine:#697086;
   --xe-track:var(--sb-track,#1c1e24);
-  --xe-sun:#ffb547;--xe-ray:#ffd479;--xe-moon:#d6dcff;
+  --xe-sun:#ffd477;--xe-twilight:#ffad63;--xe-moon:#ccd5ff;--xe-close:#ff8838;
   --xe-big:#fff;--xe-big-a:.34;--xe-big-sh:0 2px 24px rgba(0,0,0,.55);
 }
 html[data-tone="light"]{
   --xe-base:color-mix(in srgb,var(--fg) 38%,transparent);--xe-dot:var(--muted);--xe-rec:color-mix(in srgb,var(--fg) 22%,transparent);--xe-fine:color-mix(in srgb,var(--fg) 45%,transparent);
   --xe-track:var(--sb-track,color-mix(in srgb,var(--fg) 13%,transparent));
-  --xe-sun:#f29a0e;--xe-ray:#c97a00;--xe-moon:#5d6ab0;
+  --xe-sun:#986008;--xe-twilight:#ac4d16;--xe-moon:#4b55a5;--xe-close:#b84d15;
   --xe-big:var(--fg);--xe-big-a:.3;--xe-big-sh:none;
 }
 /* extras' close key (design.md §5: one ×, 32 / phones 44) and the floating sheet corner (= the template's floating .sheet) */
@@ -262,7 +262,7 @@ html[data-motion="reduced"] .xs-track{animation:none}
 @media (hover:hover) and (pointer:fine){.xc-btn:hover{background:var(--fill-1)}}
 .xc-btn:is(:active:not([aria-busy="true"]),.is-press){transform:translateY(1px);filter:var(--press-f);transition-duration:0s}
 .xc-btn[aria-busy="true"]{cursor:progress}
-.xc-ring{position:absolute;left:calc(100% + var(--space-1));top:calc(50% - 7px);width:14px;height:14px;color:var(--fg2);opacity:0;pointer-events:none;transition:opacity var(--sp-fade-dur) var(--sp-fade);animation-play-state:paused}
+.xc-ring{position:absolute;left:calc(100% - var(--space-1));top:calc(50% - 7px);width:14px;height:14px;color:var(--fg2);opacity:0;pointer-events:none;transition:opacity var(--sp-fade-dur) var(--sp-fade);animation-play-state:paused}
 .xc-btn[aria-busy="true"] .xc-ring{opacity:1;animation-play-state:running}
 .xc-face{display:flex;align-items:center;gap:var(--space-4)}
 /* the clock's digits are the page's big number (--fs-num 26, was 30 on desktop) */
@@ -300,18 +300,29 @@ html[data-motion="reduced"] .xs-track{animation:none}
 .xc-sec{white-space:nowrap}
 .xc-dcol .xc-sec{display:none}
 .sb-status{display:grid;gap:var(--space-1);padding:var(--space-2) var(--space-3);border-radius:var(--r-key);inline-size:calc(12 * var(--fs-xs));min-height:var(--h-key);text-align:left;line-height:var(--lh-ui);font-variant-numeric:tabular-nums}
+.top[data-sky="sun"]{--xe-sky:var(--xe-sun)}
+.top:is([data-sky="dawn"],[data-sky="dusk"]){--xe-sky:var(--xe-twilight)}
+.top[data-sky="moon"]{--xe-sky:var(--xe-moon)}
+.sb-heading{display:flex;align-items:center;gap:var(--space-1);min-width:0}
+.sb-sky{flex:none;margin-right:var(--space-1);color:var(--xe-sky);transition:color var(--c-fast) var(--c-out)}
+.sb-sky svg{display:block}
 .sb-status-name{color:var(--fg);font-size:var(--fs-sm)}
-.sb-status-name::after{content:"▾";margin-left:var(--space-1);color:var(--muted);font-size:var(--fs-xs)}
+.sb-heading::after{content:"▾";flex:none;color:var(--muted);font-size:var(--fs-xs)}
 .sb-status-detail{color:var(--fg2);font-size:var(--fs-xs)}
 .sb-status[aria-expanded="true"]{background:var(--fill-2)}
 .sb-status[data-phase="auction"] .sb-status-name{color:var(--live)}
 @media (hover:hover) and (pointer:fine){.sb-status:hover{background:var(--fill-1)}}
 @media (max-width:760px){
-  #clock{gap:var(--space-2);height:var(--h-row)}
+  /* The gap and button padding leave the refresh ring clear of both the digits and the session label. */
+  #clock{gap:var(--space-4);height:auto;min-height:var(--h-row)}
   .sb-status,.xc-btn{min-height:var(--h-row)}
-  .sb-status{gap:0;inline-size:auto}
-  .sb-status-name,.sb-status-detail{white-space:nowrap}
+  .xc-btn{flex:none}
+  .sb-status{gap:0;inline-size:auto;min-width:0}
+  .sb-status-name,.sb-status-detail{min-width:0;white-space:normal;word-break:keep-all;overflow-wrap:anywhere}
 }
+/* Once the logo has yielded, keep the digital time and phase legible even in the narrowest row. */
+@container clock-row (width < 15.5em){#clock .xc-both .xa{display:none}}
+@container clock-row (width < 11em){#clock .xc-digits{font-size:var(--fs-2xl)}}
 @media (max-width:380px){
   #clock .xa{width:32px;height:32px}
   #clock .xc-face{gap:var(--space-2)}
@@ -366,13 +377,16 @@ html.sb-mid #session-bar{top:var(--sb-top);bottom:auto}
 #session-bar{position:absolute;left:0;right:0;bottom:0;z-index:5;height:0;pointer-events:none}
 #session-bar[hidden]{display:none}
 .sb{position:absolute;left:var(--edge);right:var(--edge);bottom:var(--sbb);height:var(--sbh)}
-.sb-track{position:absolute;inset:0;border-radius:var(--r-pill);overflow:hidden;background:var(--xe-track)}
-.sb-segs,.sb-fill{position:absolute;inset:0}
-.sb-segs i,.sb-fill i{position:absolute;top:0;bottom:0;display:block}
-.sb-segs i.lo,.sb-fill i.lo{top:30%}
-.sb-hol :is(.sb-segs,.sb-fill,.sb-marker,.sb-ticks){visibility:hidden}
-.sb-marker{position:absolute;left:clamp(var(--space-4),var(--at,0%),calc(100% - var(--space-4)));top:50%;translate:-50% -50%;display:grid;place-items:center;width:var(--fs-xl);height:var(--fs-xl);background:var(--page);border-radius:var(--r-pill)}
-.sb-marker svg{width:100%;height:100%;display:block}
+.sb-track,.sb-segs{position:absolute;inset:0;border-radius:var(--r-pill);overflow:hidden}
+/* Thin separators keep short sessions distinct. Only the active band advances to the minute. */
+.sb-segs i{position:absolute;inset-block:0;clip-path:inset(0 .5px round var(--r-pill));background:color-mix(in srgb,var(--fg) 15%,transparent)}
+.sb-segs i[data-state="past"]{background:var(--band);opacity:.45;filter:saturate(.66)}
+.sb-segs i[data-state="current"]{background:color-mix(in srgb,var(--band) calc(var(--sb-rest) * 100%),transparent)}
+.sb-segs i[data-state="current"]::before{content:"";position:absolute;inset:0 var(--remaining) 0 0;background:var(--band)}
+.sb-hol .sb-track{background:var(--xe-track)}
+.sb-hol :is(.sb-segs,.sb-marker,.sb-ticks){visibility:hidden}
+.sb-marker{position:absolute;left:clamp(var(--space-1),var(--at,0%),calc(100% - var(--space-1)));top:50%;translate:-50% -50%;width:calc(var(--space-2) - 1px);height:var(--space-5);border-radius:var(--r-pill);background:var(--xe-sky);box-shadow:0 0 0 1px var(--page);transition:background-color var(--c-fast) var(--c-out)}
+.sb-auction .sb-marker{background:var(--xe-close)}
 .sb-ticks{display:none;color:var(--muted);font-size:var(--fs-xs);font-variant-numeric:tabular-nums}
 .sb-ticks span{position:absolute;top:calc(100% + var(--space-1));left:var(--at);translate:-50% 0;white-space:nowrap}
 .sb-ticks span:last-child{left:auto;right:0;translate:none}

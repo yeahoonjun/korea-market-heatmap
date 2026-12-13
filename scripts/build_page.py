@@ -14,7 +14,7 @@ Flags
   --data-only            update dist/index.html and web/*.json only; keep web/index.html untouched
                          (used by daily.yml so automated data updates never conflict with frontend edits)
 """
-import base64, json, pathlib, re, shutil, sys
+import base64, hashlib, json, pathlib, re, shutil, sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 args = [a for a in sys.argv[1:] if a != "--data-only"]
@@ -39,7 +39,12 @@ SERIF_INLINE = ('<script type="application/octet-stream" id="kh-serif">'
                 + base64.b64encode((ROOT / "src/fonts/NotoSerifKR-head-subset.woff2").read_bytes()).decode() + '</script>')
 FONT_CDN = ('<link rel="stylesheet" crossorigin href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/'
             'dist/web/variable/pretendardvariable-dynamic-subset.min.css">')
-PWA_HEAD = '<link rel="manifest" href="/manifest.webmanifest">\n<link rel="apple-touch-icon" href="/apple-touch-icon.png">'
+ICON_SVG = (ROOT / "src/pwa/icon.svg").read_bytes()
+ICON_VERSION = hashlib.sha256(ICON_SVG).hexdigest()[:10]
+PWA_HEAD = ('<link rel="manifest" href="/manifest.webmanifest">\n'
+            '<link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">\n'
+            f'<link rel="icon" type="image/x-icon" sizes="16x16 32x32 48x48" href="/favicon.ico?v={ICON_VERSION}">')
+ICON_INLINE = "data:image/svg+xml;base64," + base64.b64encode(ICON_SVG).decode()
 
 LIVE_BOOT = json.dumps({"asOf": None, "source": "네이버 증권", "marketStatus": {}, "index": {}, "stocks": []}, ensure_ascii=False)
 
@@ -111,6 +116,7 @@ def page(mode: str) -> str:
     extra = embedded_data() if mode == "snapshot" else ""
     return (TPL_COMPACT
             .replace("<!--__PWA_HEAD__-->", pwa)
+            .replace("__ICON_URL__", ICON_INLINE if mode == "snapshot" else f"/icon.svg?v={ICON_VERSION}")
             .replace("<!--__D3__-->", d3_tag)
             .replace("<!--__FONT__-->", font)
             .replace("<!--__SERIF__-->", serif)

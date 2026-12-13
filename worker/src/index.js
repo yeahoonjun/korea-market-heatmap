@@ -143,7 +143,6 @@ async function routeFetch(request, env, ctx, url) {
       if (path === '/' || path === '/index.html') return await getPage(request, env, ctx);
       if (path === '/robots.txt') return new Response(`User-agent: *\nAllow: /\nSitemap: ${ORIGIN}/sitemap.xml\n`, { headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'public, max-age=86400' } });
       if (path === '/sitemap.xml') return new Response(`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>${ORIGIN}/</loc><changefreq>daily</changefreq><priority>1.0</priority></url></urlset>\n`, { headers: { 'content-type': 'application/xml; charset=utf-8', 'cache-control': 'public, max-age=86400' } });
-      if (path === '/favicon.ico') return await getAsset(request, env, ctx, '/icon.svg');
       m = path.match(/^\/s\/([0-9A-Z]{6})$/);
       if (m) return await getStockPage(request, env, ctx, m[1]);
       if (path === '/api/health') return json({ ok: true });
@@ -1989,6 +1988,9 @@ function newsKstIso(ms) {
 
 /* ── static assets (whitelist, binary-safe) ─────────────────────────────── */
 const JSON_T = 'application/json; charset=utf-8';
+// Version only the app artwork and manifest. Both the edge key and the upstream URL use this
+// revision, so a cached old icon cannot be paired with the new manifest during deployment.
+const appAsset = (file, type) => ({ file: file + '?icons=2', type, ttl: 3600 });
 const ASSETS = {
   '/data/themes.json': { file: 'themes.json', type: JSON_T, ttl: 600, cors: true },
   '/data/periods.json': { file: 'periods.json', type: JSON_T, ttl: 600, cors: true },
@@ -1998,14 +2000,16 @@ const ASSETS = {
   '/data/alerts.json': { file: 'alerts.json', type: JSON_T, ttl: 600, cors: true },   // 시장 경보 (§3-37 ⓐ, daily job 07:50 · 16:40)
   '/data/marks.json': { file: 'marks.json', type: JSON_T, ttl: 600, cors: true },     // 거래 급증 · 신고가 기준 (§3-2, daily job 16:40)
   '/data/groups.json': { file: 'groups.json', type: JSON_T, ttl: 3600, cors: true },  // 핵심 기업집단(그룹) 상장 계열사 (§3-36, Phase 4)
-  '/manifest.webmanifest': { file: 'manifest.webmanifest', type: 'application/manifest+json', ttl: 3600 },
+  '/manifest.webmanifest': appAsset('manifest.webmanifest', 'application/manifest+json'),
   '/sw.js': { file: 'sw.js', type: 'text/javascript; charset=utf-8', ttl: 0, extra: { 'service-worker-allowed': '/', 'cache-control': 'no-cache' } },
   '/vendor/d3.min.js': { file: 'vendor/d3.min.js', type: 'text/javascript; charset=utf-8', ttl: 86400 },
   '/fonts/NotoSerifKR-head-subset.woff2': { file: 'fonts/NotoSerifKR-head-subset.woff2', type: 'font/woff2', ttl: 86400 },
-  '/icon.svg': { file: 'icon.svg', type: 'image/svg+xml', ttl: 3600 },
-  '/icon-192.png': { file: 'icon-192.png', type: 'image/png', ttl: 3600 },
-  '/icon-512.png': { file: 'icon-512.png', type: 'image/png', ttl: 3600 },
-  '/apple-touch-icon.png': { file: 'apple-touch-icon.png', type: 'image/png', ttl: 3600 },
+  '/favicon.ico': appAsset('favicon.ico', 'image/x-icon'),
+  '/icon.svg': appAsset('icon.svg', 'image/svg+xml'),
+  '/icon-192.png': appAsset('icon-192.png', 'image/png'),
+  '/icon-512.png': appAsset('icon-512.png', 'image/png'),
+  '/icon-maskable-512.png': appAsset('icon-maskable-512.png', 'image/png'),
+  '/apple-touch-icon.png': appAsset('apple-touch-icon.png', 'image/png'),
 };
 // /data/theme_why/<theme id>.json → web/theme_why/<id>.json (ids are Naver theme numbers; 1–5 digits, no leading zero)
 const THEME_WHY_RE = /^\/data\/theme_why\/([1-9]\d{0,4})\.json$/;

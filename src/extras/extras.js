@@ -3,6 +3,30 @@
    Worker /api/market, /api/replay/dates, /api/replay). Every hook is feature-detected: a missing one hides its feature. */
 (() => {
 'use strict';
+// The exchange clock supplies a KST calendar date and minute, including for overseas visitors.
+// NOAA fractional-year approximation: https://gml.noaa.gov/grad/solcalc/solareqns.PDF
+function seoulSky(date, minute) {
+  const year = Number(date.slice(0, 4)), jan = Date.UTC(year, 0, 1);
+  const days = (Date.UTC(year + 1, 0, 1) - jan) / 86400000;
+  const elapsed = (Date.parse(date) - jan) / 86400000 + (minute - 720) / 1440;
+  const rad = Math.PI / 180, g = 2 * Math.PI * elapsed / days;
+  const { sin, cos } = Math;
+  const eq = 229.18 * (0.000075 + 0.001868 * cos(g) - 0.032077 * sin(g)
+    - 0.014615 * cos(2 * g) - 0.040849 * sin(2 * g));
+  const dec = 0.006918 - 0.399912 * cos(g) + 0.070257 * sin(g)
+    - 0.006758 * cos(2 * g) + 0.000907 * sin(2 * g) - 0.002697 * cos(3 * g) + 0.00148 * sin(3 * g);
+  const lat = 37.5665 * rad, longitude = 126.978;
+  const hourAngle = ((minute + eq + 4 * longitude - 9 * 60) / 4 - 180) * rad;
+  const altitude = Math.asin(sin(lat) * sin(dec) + cos(lat) * cos(dec) * cos(hourAngle)) / rad;
+  // A warm band around the horizon keeps dawn and dusk distinct from the market's own schedule.
+  if (altitude >= 6) return 'sun';
+  if (altitude < -6) return 'moon';
+  return hourAngle < 0 ? 'dawn' : 'dusk';
+}
+if (typeof window === 'undefined') {
+  if (typeof module === 'object' && module.exports) module.exports = { seoulSky };
+  return;
+}
 const KH = window.KH;
 if (!KH || typeof KH.h !== 'function') return;          // the heatmap script did not boot
 const h = KH.h;
@@ -2310,11 +2334,7 @@ const kstNow = () => {
 const two = n => String(n).padStart(2, '0');
 const hm2m = t => +String(t).slice(0, 2) * 60 + +String(t).slice(2, 4);
 // the clock's session arc keeps these in every theme (사용자 2026-11-13 19:45 ⑤); the session bar's hues are the theme's --sb-* tokens
-const PH_FIX = { pre: '#6f78e6', am: '#5cc0f2', pm: '#ffb547', auc: '#ee7a2c', nxt: '#a97bf2', night: '#4a5f9c' };
-const PH_TOK = { pre: '--sb-dawn', am: '--sb-am', pm: '--sb-pm', auc: '--sb-close', nxt: '--sb-after', night: '--sb-night' };
-const PH = Object.assign({}, PH_FIX);
-function phRead() { for (const k in PH_TOK) PH[k] = tok(PH_TOK[k], PH_FIX[k]); }
-phRead();
+const PH_FIX = { am: '#5cc0f2', pm: '#ffb547', auc: '#ee7a2c' };
 const ck = { on: false, style: 'digital', cells: [], timer: 0, raf: 0, busy: false, shown: '', lastMin: -1, key: '' };
 
 function ckSession(n) {
@@ -2485,10 +2505,11 @@ function ckBuild() {
   ckPressHooks(ck.btn);
   ck.desc = h('span', { id: 'ck-desc', class: 'xc-sr' });
   if (!sb.status) {
+    sb.sky = h('span', { class: 'sb-sky', 'aria-hidden': 'true' });
     sb.statusName = h('b', { class: 'sb-status-name' });
     sb.statusDetail = h('span', { class: 'sb-status-detail' });
     sb.status = h('button', { type: 'button', class: 'sb-status', 'aria-haspopup': 'dialog', 'aria-expanded': 'false',
-      onclick: sbOpen }, sb.statusName, sb.statusDetail);
+      onclick: sbOpen }, h('span', { class: 'sb-heading' }, sb.sky, sb.statusName), sb.statusDetail);
   }
   clockEl.replaceChildren(ck.btn, sb.status, ck.desc);
 }
@@ -2518,24 +2539,39 @@ function ckRender() {
   sbRender(n, session, lvl);
 }
 
-/* ── session bar (#session-bar): a thick underline along the header's bottom edge, 08:00 → 20:00, with a sun / moon riding it ── */
+/* ── session bar (#session-bar): fixed market colours, with a separate Seoul sky icon and current-time tick ── */
 const sbEl = document.getElementById('session-bar');
 const SB0 = 8 * 60, SB1 = 20 * 60;
 const sb = { sig: '', phase: '', dialog: null };
+const SKY_LABEL = { sun: '낮', dawn: '해 뜰 무렵', dusk: '해 질 무렵', moon: '밤' };
 const fmtLeft = m => { m = Math.max(1, Math.ceil(m)); const hh = Math.floor(m / 60), mm = m % 60; return hh ? `${hh}시간${mm ? ' ' + mm + '분' : ''}` : `${mm}분`; };
 function sbIcon(kind) {
-  const S = (t, a, ...k) => svg(t, a, ...k);
-  const root = S('svg', { viewBox: '0 0 20 20', width: 22, height: 22, class: 'sb-svg sb-' + kind, 'aria-hidden': 'true', focusable: 'false' });
-  const ray = (ang, r1, r2, cx, cy) => { const a = ang * Math.PI / 180; return S('line', { x1: (cx + Math.cos(a) * r1).toFixed(2), y1: (cy + Math.sin(a) * r1).toFixed(2), x2: (cx + Math.cos(a) * r2).toFixed(2), y2: (cy + Math.sin(a) * r2).toFixed(2), style: 'stroke:var(--xe-ray)', 'stroke-width': 1.5, 'vector-effect': 'non-scaling-stroke', 'stroke-linecap': 'round' }); };
-  if (kind === 'moon') {
-    root.append(S('path', { d: 'M12.6 2.6a7.6 7.6 0 1 0 4.8 12.9A6.3 6.3 0 0 1 12.6 2.6z', style: 'fill:var(--xe-moon)' }), S('circle', { cx: 15.2, cy: 4.6, r: 0.9, style: 'fill:var(--xe-moon)' }));
-  } else if (kind === 'rise') {
-    root.append(S('g', { class: 'sb-rays' }, ...[180, 215, 250, 290, 325, 360].map(a => ray(a, 7.6, 10, 10, 14))),
-      S('path', { d: 'M3.8 14a6.2 6.2 0 0 1 12.4 0z', style: 'fill:var(--xe-sun)' }), S('line', { x1: 1, y1: 14.6, x2: 19, y2: 14.6, style: 'stroke:var(--xe-ray)', 'stroke-width': 1.5, 'vector-effect': 'non-scaling-stroke', 'stroke-linecap': 'round' }));
+  const line = d => svg('path', { d, fill: 'none', stroke: 'currentColor', 'stroke-width': 1.5,
+    'vector-effect': 'non-scaling-stroke', 'stroke-linecap': 'round' });
+  const icon = svg('svg', { viewBox: '0 0 20 20', width: 16, height: 16, fill: 'currentColor', 'aria-hidden': 'true', focusable: 'false' });
+  if (kind === 'sun') {
+    icon.append(svg('circle', { cx: 10, cy: 10, r: 4.4 }),
+      line('M10 1v2.1M10 16.9V19M1 10h2.1M16.9 10H19M3.6 3.6 5 5M15 15l1.4 1.4M3.6 16.4 5 15M15 5l1.4-1.4'));
+  } else if (kind === 'moon') {
+    icon.append(svg('path', { d: 'M12.6 2.6a7.6 7.6 0 1 0 4.8 12.9A6.3 6.3 0 0 1 12.6 2.6Z' }),
+      line('M15.7 3.8v3.7M13.9 5.65h3.6'));
   } else {
-    root.append(S('g', { class: 'sb-rays' }, ...[0, 45, 90, 135, 180, 225, 270, 315].map(a => ray(a, 6.6, 9.2, 10, 10))), S('circle', { cx: 10, cy: 10, r: 4.6, style: 'fill:var(--xe-sun)' }));
+    icon.append(svg('path', { d: 'M4.6 12.4a5.4 5.4 0 0 1 10.8 0Z' }),
+      line('M2 14.5h16M6 17.5h8M10 2v2M3.6 5.4l1.3 1.4M16.4 5.4l-1.3 1.4M1 10h1.5M17.5 10H19'));
   }
-  return root;
+  return icon;
+}
+function sbSky(n) {
+  if (sb.date === n.date && sb.minute === n.min) return;
+  sb.date = n.date;
+  sb.minute = n.min;
+  const sky = seoulSky(n.date, n.min);
+  if (sky === sb.iconKey) return;
+  sb.iconKey = sky;
+  sbEl.parentElement.dataset.sky = sky;
+  sb.sky.replaceChildren(sbIcon(sky));
+  sb.sky.title = '서울 · ' + SKY_LABEL[sky];
+  sb.status.setAttribute('aria-description', sb.sky.title);
 }
 function sbState(n, { start, auc, end, holiday }) {
   if (holiday) return ['holiday', '휴장', '오늘은 장이 쉬어요'];
@@ -2548,11 +2584,10 @@ function sbState(n, { start, auc, end, holiday }) {
 }
 function sbBuild() {
   sb.segs = h('div', { class: 'sb-segs' });
-  sb.fill = h('div', { class: 'sb-fill' });
   sb.marker = h('span', { class: 'sb-marker' });
   sb.ticks = h('div', { class: 'sb-ticks' });
   sb.box = h('div', { class: 'sb', 'aria-hidden': 'true' },
-    h('div', { class: 'sb-track' }, sb.segs, sb.fill), sb.marker, sb.ticks);
+    h('div', { class: 'sb-track' }, sb.segs), sb.marker, sb.ticks);
   sbEl.replaceChildren(sb.box);
 }
 function sbOpen() {
@@ -2585,29 +2620,32 @@ function sbRender(n, session, lvl) {
   const { start, mid, auc, end, holiday } = session, t = n.min;
   const pc = v => (v - SB0) / (SB1 - SB0) * 100;
   const [key, name, detail] = sbState(n, session);
+  sbSky(n);
   const sig = [start, mid, auc, end].join();
   if (sig !== sb.sig) {
     sb.sig = sig;
-    const parts = [[SB0, start, PH.pre, 'lo'], [start, mid, PH.am], [mid, auc, PH.pm], [auc, end, PH.auc], [end, SB1, PH.nxt, 'lo']];
-    const rest = Math.round((parseFloat(tok('--sb-rest', '')) || 0.24) * 100);
-    const band = muted => parts.filter(([a, b]) => b > a).map(([a, b, c, cls]) => h('i', {
-      class: cls || null, style: `left:${pc(a)}%;width:${pc(b) - pc(a)}%;background:${muted ? `color-mix(in srgb,${c} ${rest}%,transparent)` : c}`,
+    sb.pos = null;  // a revised session can arrive during the same minute
+    const parts = [[SB0, start, 'dawn'], [start, mid, 'am'], [mid, auc, 'pm'], [auc, end, 'close'], [end, SB1, 'after']];
+    sb.bands = parts.filter(([a, b]) => b > a).map(([a, b, band]) => ({
+      a, b, el: h('i', { 'data-band': band, style: `left:${pc(a)}%;width:${pc(b) - pc(a)}%;--band:var(--sb-${band})` }),
     }));
-    sb.segs.replaceChildren(...band(true));
-    sb.fill.replaceChildren(...band(false));
+    sb.segs.replaceChildren(...sb.bands.map(part => part.el));
     sb.ticks.replaceChildren(...[[start, '개장'], [end, '마감'], [SB1, 'NXT 종료']].map(([at, label]) =>
       h('span', { style: `--at:${pc(at)}%`, text: `${minLabel(at)} ${label}` })));
   }
-  const pos = Math.max(0, Math.min(100, pc(t)));
-  if (sb.pos !== pos) {
-    sb.pos = pos;
-    sb.fill.style.clipPath = `inset(0 ${100 - pos}% 0 0)`;
-    sb.marker.style.setProperty('--at', pos + '%');
+  if (sb.pos !== t) {
+    sb.pos = t;
+    for (const { a, b, el } of sb.bands) {
+      const state = t < a ? 'future' : t < b ? 'current' : 'past';
+      if (el.dataset.state !== state) el.dataset.state = state;
+      if (state === 'current') el.style.setProperty('--remaining', (b - t) / (b - a) * 100 + '%');
+    }
+    sb.marker.hidden = t < SB0 || t >= SB1;
+    sb.marker.style.setProperty('--at', Math.max(0, Math.min(100, pc(t))) + '%');
   }
-  const iconKey = t < SB0 || t >= 18 * 60 ? 'moon' : t < 12 * 60 ? 'rise' : 'sun';
-  if (sb.iconKey !== iconKey) { sb.iconKey = iconKey; sb.marker.replaceChildren(sbIcon(iconKey)); }
   if (sb.phase !== key) {
     sb.box.classList.toggle('sb-hol', holiday);
+    sb.box.classList.toggle('sb-auction', key === 'auction');
     sb.status.dataset.phase = key;
     // Only market phase changes animate. The countdown updates in place.
     if (sb.phase && lvl !== 'reduced' && UI?.swap) UI.swap(sb.statusName, name);
@@ -2921,12 +2959,10 @@ document.addEventListener('keydown', rpKeys);
 document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
 addEventListener('resize', () => { if (replay.big && replay.big.classList.contains('on')) bigUpdate(); });
 document.addEventListener('kh:motion', () => bigUpdate());
-// a theme change (docs/standards/themes.md): the session bar's hues, the browser's top colour; everything else follows the CSS tokens
+// The session bands and sky follow CSS theme tokens directly.
 document.addEventListener('kh:theme', () => {
-  phRead();
   const m = document.querySelector('meta[name="theme-color"]'), c = tok('--page', '');
   if (m && c) m.setAttribute('content', c);
-  sb.sig = '';                                            // redraw the time bands with the new hues
   if (ck.on) ckRender();
 });
 // Space on a focused button would also "click" it on keyup: swallow that when the player took the keydown

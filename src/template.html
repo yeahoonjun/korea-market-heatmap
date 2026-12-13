@@ -43,7 +43,7 @@ d.dataset.serif=t==='paper'&&g('set.serif')===true?'on':'off';var gb=g('set.glas
 var m=document.querySelector('meta[name="theme-color"]');if(m)m.content=P[t];
 var asb=document.querySelector('meta[name="apple-mobile-web-app-status-bar-style"]');if(asb)asb.content=light?'default':'black-translucent';
 if(d.dataset.serif==='on'){var s=document.getElementById('kh-serif');if(s&&window.FontFace)try{var f=new FontFace('KH 명조','url(data:font/woff2;base64,'+s.textContent.trim()+')',{weight:'200 900',display:'swap'});document.fonts.add(f);f.load();d.dataset.serifLoaded='1'}catch(e){}else if(d.getAttribute('data-mode')==='live'){if(window.FontFace)try{var f2=new FontFace('KH 명조',"url('/fonts/NotoSerifKR-head-subset.woff2') format('woff2')",{weight:'200 900',display:'swap'});document.fonts.add(f2);f2.load()}catch(e){}var lk=document.createElement('link');lk.rel='stylesheet';lk.href='https://fonts.googleapis.com/css2?family=Noto+Serif+KR:wght@400..900&display=swap';document.head.appendChild(lk);d.dataset.serifLoaded='1'}}})();</script>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='3' fill='%23000'/%3E%3Crect x='2' y='2' width='7' height='7' fill='%232bb553'/%3E%3Crect x='10' y='2' width='4' height='7' fill='%238b444e'/%3E%3Crect x='2' y='10' width='4' height='4' fill='%23414554'/%3E%3Crect x='7' y='10' width='7' height='4' fill='%23f63538'/%3E%3C/svg%3E">
+<link rel="icon" type="image/svg+xml" sizes="any" href="__ICON_URL__">
 <!--__FONT__-->
 <!--__D3__-->
 <style>
@@ -124,6 +124,9 @@ if(d.dataset.serif==='on'){var s=document.getElementById('kh-serif');if(s&&windo
   --r-mark:2px; --r-badge:4px; --r-row:8px; --r-card:12px; --r-float:12px;
   /* control heights §4 (desktop; phones below) — touch targets stay ≥ 44px on phones */
   --h-chip:24px; --h-key:32px; --h-row:36px; --h-badge:18px;
+  /* Shared popovers: the header picker scrolls on long lists. Toolbar menus leave room for the top rows. */
+  --r-pop:calc(var(--tip-r) + var(--space-1));
+  --h-picker-max:min(70svh,480px); --h-toolbar-pop-max:calc(100vh - 130px);
   /* surfaces §2: fill alphas on dark themes; status colours start as today's values and move off amber when each module migrates */
   --fill-1:rgba(255,255,255,.05); --fill-2:rgba(255,255,255,.09); --fill-3:rgba(255,255,255,.14);
   /* status (design.md §2 ⑦, ux/std-template): --live = 장중 · 실시간 연결 — violet, ≥ 30° of hue from the amber, every palette's up /
@@ -323,8 +326,7 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 /* ── Top bar ───────────────────────────── */
 .top{display:flex;align-items:center;gap:20px;padding:var(--space-5) var(--edge) 10px;flex-wrap:wrap}
 .brand{font-weight:700;font-size:var(--fs-xl);letter-spacing:-.02em;white-space:nowrap;display:flex;align-items:center;gap:var(--space-4);min-width:0}
-.brand i{width:14px;height:14px;display:inline-grid;grid-template-columns:1fr 1fr;gap:1.5px;flex:none}
-.brand i b{display:block;border-radius:1px}
+.brand>img{flex:none}
 /* §3-6 the clock (src/extras) takes the title's place while <html class="has-clock">; the title stays for screen readers */
 #clock{display:none;align-items:center;min-width:0;font-weight:500;font-size:var(--fs-md);letter-spacing:0}
 .has-clock #clock{display:flex}
@@ -343,7 +345,7 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
    Internet's older Chromium left the sticky tab half off the header and the fade in the middle of 지표) */
 .tabs-sc{display:flex;gap:var(--space-1);min-width:0}
 #exploreBtn,#toolsBtn{display:none}
-.header-picker{position:fixed;inset:auto;margin:0;width:min(340px,calc(100% - 2 * var(--edge)));max-height:min(70svh,480px);padding:var(--space-4);border:1px solid var(--tip-bd);border-radius:calc(var(--tip-r) + 2px);background:var(--pop-bg);color:var(--fg);box-shadow:var(--tip-sh);overscroll-behavior:contain;font:inherit}
+.header-picker{position:fixed;inset:auto;margin:0;width:min(340px,calc(100% - 2 * var(--edge)));max-height:var(--h-picker-max);padding:var(--space-4);border:1px solid var(--tip-bd);border-radius:var(--r-pop);background:var(--pop-bg);color:var(--fg);box-shadow:var(--tip-sh);overscroll-behavior:contain;font:inherit}
 .header-picker::backdrop{background:transparent}
 .header-picker-head{display:flex;align-items:center;justify-content:space-between;gap:var(--space-4);padding-left:var(--space-4)}
 .header-picker-head h2{margin:0;font-size:var(--fs-xl)}
@@ -494,7 +496,7 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
   @media (hover:hover) and (pointer:fine){ .ddbtn:hover{background:var(--key-hover)} }
   .ddbtn[aria-expanded="true"]{box-shadow:var(--key-on)}
   .ddbtn[aria-expanded="true"] svg{transform:rotate(180deg);color:var(--acc)}
-  .ctl.dd > .seg{display:none;position:absolute;top:calc(100% + 6px);left:0;z-index:75;flex-direction:column;min-width:128px;padding:var(--space-2);background:var(--pop-bg);border-radius:calc(var(--tip-r) + 2px);box-shadow:inset 0 0 0 1px var(--tip-bd),var(--pop-sh);-webkit-backdrop-filter:var(--blur);backdrop-filter:var(--blur)}
+  .ctl.dd > .seg{display:none;position:absolute;top:calc(100% + 6px);left:0;z-index:75;flex-direction:column;min-width:128px;padding:var(--space-2);background:var(--pop-bg);border-radius:var(--r-pop);box-shadow:inset 0 0 0 1px var(--tip-bd),var(--pop-sh);-webkit-backdrop-filter:var(--blur);backdrop-filter:var(--blur)}
   .ctl.dd.open > .seg{display:flex}
   .ctl.dd > .seg button{text-align:left;padding:var(--space-4) var(--space-5)}
   .ctl.dd > .seg button[aria-pressed="true"]{color:var(--acc)}
@@ -504,7 +506,7 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
   @media (hover:hover) and (pointer:fine){ .morebtn:hover{background:var(--key-hover)} }
   .morebtn[aria-expanded="true"]{color:var(--acc);box-shadow:var(--key-on)}
   .morebtn[aria-expanded="true"] svg{color:var(--acc)}
-  .morep{display:none;position:absolute;top:calc(100% + 6px);right:0;z-index:75;width:300px;max-height:calc(100vh - 130px);overflow-y:auto;overscroll-behavior:contain;padding:var(--space-5) var(--space-5) var(--space-5);background:var(--pop-bg);border:1px solid var(--tip-bd);border-radius:calc(var(--tip-r) + 2px);box-shadow:var(--tip-sh);-webkit-backdrop-filter:var(--blur);backdrop-filter:var(--blur)}
+  .morep{display:none;position:absolute;top:calc(100% + 6px);right:0;z-index:75;width:300px;max-height:var(--h-toolbar-pop-max);overflow-y:auto;overscroll-behavior:contain;padding:var(--space-5) var(--space-5) var(--space-5);background:var(--pop-bg);border:1px solid var(--tip-bd);border-radius:var(--r-pop);box-shadow:var(--tip-sh);-webkit-backdrop-filter:var(--blur);backdrop-filter:var(--blur)}
   .ctl.more.open .morep{display:flex}
 }
 /* 1280–1439: the toolbar (with the 화면 button and the extras icons) still fits on one row */
@@ -521,7 +523,7 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
   .tools #toolsBtn:not([hidden]){display:inline-flex;margin-left:auto}
 }
 @media (min-width:1600px) and (max-width:1999px){
-  #extras-tools :is(.pf-l,.sc-l){position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+  #extras-tools :is(.pf-l,.sc-l){position:absolute;inset:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
   .tools .seg[data-key="palette"] .pl{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
   .tools .seg[data-key="palette"] .pal{margin-right:0}
 }
@@ -550,7 +552,7 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
   .ctls .morep{border-top:1px solid var(--line);padding-top:var(--space-5)}
 }
 @media (min-width:761px) and (max-width:1279px){
-  .ctls{position:absolute;z-index:70;top:42px;width:410px;max-width:calc(100vw - 36px);max-height:calc(100vh - 130px);overflow-y:auto;overscroll-behavior:contain;background:var(--pop-bg);border:1px solid var(--tip-bd);border-radius:calc(var(--tip-r) + 2px);padding:var(--space-5) var(--space-5) var(--space-6);box-shadow:var(--tip-sh);-webkit-backdrop-filter:var(--blur);backdrop-filter:var(--blur)}
+  .ctls{position:absolute;z-index:70;top:42px;width:410px;max-width:calc(100vw - 36px);max-height:var(--h-toolbar-pop-max);overflow-y:auto;overscroll-behavior:contain;background:var(--pop-bg);border:1px solid var(--tip-bd);border-radius:var(--r-pop);padding:var(--space-5) var(--space-5) var(--space-6);box-shadow:var(--tip-sh);-webkit-backdrop-filter:var(--blur);backdrop-filter:var(--blur)}
 }
 
 /* ── Layout ───────────────────────────── */
@@ -662,7 +664,7 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 @media (hover:hover) and (pointer:fine){ .wgm:hover{color:var(--fg);background:color-mix(in srgb,var(--ov) 6%,transparent)} }
 .wgadd{position:relative;flex:none;width:34px;height:var(--h-key);border-radius:var(--r-chip);background:var(--key-bg);box-shadow:var(--key-sh);color:var(--fg2);font-size:var(--fs-xl)}
 @media (hover:hover) and (pointer:fine){ .wgadd:hover{color:var(--fg);background:var(--key-hover)} }
-.wgpop{position:fixed;z-index:95;width:max-content;min-width:220px;max-width:min(320px,calc(100vw - 16px));padding:var(--space-4);border-radius:calc(var(--tip-r) + 2px);background:var(--pop-bg);border:1px solid var(--tip-bd);box-shadow:var(--tip-sh);-webkit-backdrop-filter:var(--blur);backdrop-filter:var(--blur);font-size:var(--fs-lg);color:var(--fg)}
+.wgpop{position:fixed;z-index:95;width:max-content;min-width:220px;max-width:min(320px,calc(100vw - 16px));padding:var(--space-4);border-radius:var(--r-pop);background:var(--pop-bg);border:1px solid var(--tip-bd);box-shadow:var(--tip-sh);-webkit-backdrop-filter:var(--blur);backdrop-filter:var(--blur);font-size:var(--fs-lg);color:var(--fg)}
 .wgpop[hidden]{display:none}
 .wgpop.in-dlg{z-index:210}   /* KH.watch.pick from a dialog (the stock page, z 200): it moves into it, above its own layers */
 .wgpop h3{margin:var(--space-1) var(--space-3) var(--space-4);font-size:var(--fs-md);font-weight:600;color:var(--fg2);overflow-wrap:anywhere}
@@ -1107,14 +1109,18 @@ footer .credit .dc{width:1.15em;height:1.15em;flex:none}
 @media (max-width: 760px){
   .top{padding:var(--space-5) var(--space-5) var(--space-4);gap:10px var(--space-5)}
   .brand{font-size:var(--fs-xl)}
+  /* The status and basis controls reserve their width first. Measure the room left for the clock in its own font. */
+  @supports (container-type:inline-size){
+    .has-clock .brand{flex:1 1 0;container:clock-row / inline-size}
+  }
   .idx{order:3;width:100%;margin-left:0;gap:var(--space-5);font-size:var(--fs-sm)}
   .status{order:2;margin-left:auto}
   .status .txt{display:none}
   .tabs{order:4;width:100%}
-  .tabs-sc{flex:1 1 auto;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));overflow:visible}
+  .tabs-sc{flex:1 1 auto;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));overflow:visible;container:market-tabs / inline-size;font-size:var(--fs-lg)}
   .tabs button{min-width:44px;min-height:var(--h-row);padding:var(--space-2) var(--space-3);font-size:var(--fs-lg)}
   .tabs{--ind-iy:2px}
-  .tabs .tn{line-height:15px}
+  .tabs .tn,.tabs .tp{line-height:var(--lh-num)}
   .tabs .tsep{height:24px}
   .tabs-sc > :is([data-explore],.tsep){display:none}
   .tabs #exploreBtn{display:inline-flex}
@@ -1202,6 +1208,12 @@ footer .credit .dc{width:1.15em;height:1.15em;flex:none}
   .has-clock .status.live .tshort{display:none}
   .has-clock .status:not(.err):not(.has-basis) :is(.tshort,.badge){display:none}
 }
+@container clock-row (width < 17.5em){.brand>img{display:none}}
+/* Allow two rows when enlarged market labels and percentages no longer fit beside 관심. */
+@container market-tabs (width < 14em){.tabs-sc>button{grid-column:span 2}}
+@supports not (container-type:inline-size){
+  @media (max-width:380px){.has-clock .brand>img{display:none}}
+}
 /* phones: the KRX · NXT · 통합 choice is one chip ("통합 ▾", "통합 · 15:30 기준") that opens a menu — the clock row stays one row in every
    state and clock style (the three buttons and a separate badge wrapped to a second row at 15:30) */
 .bchip{display:none}
@@ -1215,6 +1227,11 @@ footer .credit .dc{width:1.15em;height:1.15em;flex:none}
 /* 32 px tall, centred in the 40 px row (its tap area reaches the header's top edge: 40 px), so the session bar's sun / moon, which
    rides just below the row, never meets it */
 .bchip{position:relative;align-items:center;gap:0;height:var(--h-chip);padding:0 var(--space-4) 0 var(--space-5);border-radius:var(--r-key);background:var(--key-bg);box-shadow:var(--key-sh);color:var(--key-fg);font-size:var(--fs-md);font-weight:600;white-space:nowrap;font-variant-numeric:tabular-nums}
+/* Keep the basis chip beside the clock when the countdown includes both hours and minutes. */
+@media (max-width:390px){
+  .has-clock .top{column-gap:var(--space-2)}
+  .has-clock .status .bchip{padding-inline:var(--space-4) var(--space-2)}
+}
 .bchip .bcv{display:inline-grid;min-width:2.1em;justify-items:center}
 .bchip::after{content:"";position:absolute;left:0;right:0;top:-8px;bottom:0}
 .bchip .bcs{margin-left:var(--space-2);font-size:var(--fs-sm);font-weight:500;color:var(--fg2)}
@@ -1403,6 +1420,8 @@ html[data-theme^="glass"] :is(.kw-sec,.sp-chartwrap,.sp-side,.xwc,.kc-card){posi
 html[data-theme^="glass"] :is(.kw-sec,.sp-chartwrap,.sp-side,.xwc,.kc-card)::after{content:"";position:absolute;inset:0;border-radius:inherit;padding:var(--gl-rw);pointer-events:none;
   background:var(--gl-ring-card);-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0)}
 html[data-theme^="glass"] :is(.kc-dlg,.sc-dlg,.pf-dlg,.sy-dlg,.cn-dlg,.gr-dlg,.rt-dlg,.nt-dlg){-webkit-backdrop-filter:var(--blur);backdrop-filter:var(--blur);--fg2:var(--gl-ink2);--muted:var(--gl-ink2);--faint:var(--gl-ink2)}
+/* The header picker can sit over dense ticker and tile labels. Its glass sheen lies over a solid reading surface. */
+html[data-theme^="glass"] .header-picker{background:var(--gl-sheen),var(--pop-solid)}
 html[data-theme^="glass"] .card{position:relative}   /* the ring's box (measured: no descendant moves — the absolute ones already sat in a positioned box) */
 /* the summary card grows on a skin while it opens / closes (src/summary .sm-anim): the ring rides the skin, not the card's final box */
 html[data-theme^="glass"] .msum .sm-skin::after{content:"";position:absolute;inset:0;border-radius:inherit;padding:var(--gl-rw);pointer-events:none;
@@ -1756,7 +1775,7 @@ html[data-theme="glass-light"]{--sheet-skirt:#f6f7f9}
 <header class="top">
   <h1 class="sr">판세 — 코스피·코스닥 실시간 히트맵</h1>
   <div id="session-bar"></div><!-- §3-12: full-width session progress (src/extras draws it) -->
-  <div class="brand"><i aria-hidden="true"><b style="background:#ef3e4a"></b><b style="background:#1f5a41"></b><b style="background:#383c46"></b><b style="background:#12a15b"></b></i><div id="clock"></div><span class="ttl">판세</span></div>
+  <div class="brand"><img src="__ICON_URL__" width="16" height="16" alt=""><div id="clock"></div><span class="ttl">판세</span></div>
   <div class="tabs" role="group" aria-label="시장">
     <div class="tabs-sc">
     <button data-mkt="K"><span class="tn">코스피</span><span class="tp" aria-hidden="true"></span></button>

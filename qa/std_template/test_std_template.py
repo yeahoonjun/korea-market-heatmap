@@ -101,7 +101,7 @@ DOCK = 'the phone dock / search sheet shape (dock.md, qa/dock/audit_css.py)'
 FONT_OK = {('.tile .pc', '.74em'): 'map tile label — sized to the tile (design.md §3 예외)', ('.tile .px', '.52em'): 'map tile label (§3 예외)',
            ('.tile .mc', '.44em'): 'map tile label (§3 예외)', ('.tabs .st', '.9em'): MAPBOX + ' — the % line under a market tab sets the tab row',
            ('.dk-v', '700 var(--fs-xl)/20px var(--font-head)'): DOCK + ' — the 20px value line'}
-LH_OK = {'.tabs .tn': MAPBOX, '.tabs .tp': MAPBOX, '@media (max-width: 760px) .tabs .tn': MAPBOX, '.ixl .ixv,.ixl .ixt': MAPBOX + ' (the index line, B)',
+LH_OK = {'.tabs .tn': MAPBOX, '.tabs .tp': MAPBOX, '.ixl .ixv,.ixl .ixt': MAPBOX + ' (the index line, B)',
          '.ixl .ixtip': MAPBOX + ' (the index line bubble)', '.tile .lab': 'map tile labels (§3 예외)', '.tile .lim': 'map tile 상한가 mark',
          '.legend .rauto': 'the badge recipe height 18 (design.md §5)', '.nxtag': MAPBOX + ' (header badge)', '.limtag': MAPBOX + ' (header badge)',
          '.rs': 'the number drum (KH.ui.roll)', '.dk-l1': DOCK, '.dk-n': DOCK, '.list th .thv': 'table header two-line label (data table)'}
@@ -112,12 +112,10 @@ SPACE_OK = {'.top': MAPBOX, '@media (max-width: 760px) .top': MAPBOX, '.tabs but
             '.layout': MAPBOX, '.viewseg button': MAPBOX + ' (map header keys 3px)', '.crumbs button.c': MAPBOX, '@media (max-width: 760px) .crumbs .back': MAPBOX,
             '.legend': MAPBOX, '.legend .lg': MAPBOX, '@media (max-width: 760px) .legend': MAPBOX, '.side': MAPBOX + ' (side column top = the map)',
             '.card': 'card inner 14px = the summary · news cards (one inner width)', '.movers-tabs': 'tray inset 3px (§4)',
-            '.tile .pc': 'map tile label pill (tick flash ④)', '.brand i': 'the logo mark', 'span.cdb.cdb > i': 'candle drawing (half-pixel centring)',
+            '.tile .pc': 'map tile label pill (tick flash ④)', 'span.cdb.cdb > i': 'candle drawing (half-pixel centring)',
             '.bm-in': 'bottom edge: safe area + the sheet foot', '@media (max-width: 760px) .ctls': 'bottom edge: safe area + the sheet foot',
             '@media (max-width:760px) footer': DOCK + ' (the 72px end slot under the page)', '.bm-it': 'the check slot of a menu row (icon box 40)'}
-RADIUS_OK = {'.brand i b': 'the logo mark', '.legend .limsw': 'legend mark', '@media (min-width:1280px) .ctl.dd > .seg': 'popover corner = tooltip + 2 (fix/popover, AGENTS §3-35)',
-             '@media (min-width:1280px) .morep': 'popover corner = tooltip + 2', '@media (min-width:761px) and (max-width:1279px) .ctls': 'popover corner = tooltip + 2',
-             '.wgpop': 'popover corner = tooltip + 2', '@media (max-width:760px) .wgpop': 'nested surface: inner = outer − gap (design.md §4)',
+RADIUS_OK = {'.legend .limsw': 'legend mark', '@media (max-width:760px) .wgpop': 'nested surface: inner = outer − gap (design.md §4)',
              '.sheet': 'nested surface: inner = outer − gap (§4)', 'html[data-theme^="glass"] header.top::before': 'glass header plate (themes.md §6-2, glass material — design.md §2 예외)',
              '@media (max-width:760px) html[data-theme^="glass"] header.top::before': 'glass header plate', 'html[data-theme^="glass"] header.top::after': 'glass header edge reflection',
              '@media (max-width:760px) html[data-theme^="glass"] header.top::after': 'glass header edge reflection',
