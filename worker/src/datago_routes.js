@@ -45,7 +45,11 @@ export async function datagoRoute(request, env, ctx, url) {
           points: Object.fromEntries(Object.entries(funds.series).map(([k, v]) => [k, Array.isArray(v) ? v.length : 0])),
           ...(funds.partial ? { partial: funds.partial } : {}) } : null,
         customs: customsSnap && customsSnap.series ? { month: customsSnap.month || null, at: customsSnap.at ? kstIso(customsSnap.at) : null,
-          items: Object.keys(customsSnap.series).length, ...(customsSnap.partial ? { partial: customsSnap.partial } : {}) } : null,
+          items: Object.keys(customsSnap.series).length,
+          // Only counts are exposed. "checked" means the source query total matched in USD.
+          byItem: Object.fromEntries(Object.entries(customsSnap.series).map(([key, pts]) =>
+            [key, { parts: pts.at(-1)?.parts, months: pts.length, checked: pts.filter(p => p.checked).length }])),
+          ...(customsSnap.partial ? { partial: customsSnap.partial } : {}) } : null,
         crno: crno && crno.m ? { basDt: ymdOrNull(crno.basDt), at: crno.at ? kstIso(crno.at) : null, n: crno.n, withCrno: crno.withCrno } : null,
         // 대차잔고 공용 표: 받은 영업일 수 · 가장 최근 basDt · 빈 날(휴일 · 늦게 열림) 수
         lend: lendIdx && lendIdx.days ? { basDt: ymdOrNull(lendIdx.basDt), at: lendIdx.at ? kstIso(lendIdx.at) : null,

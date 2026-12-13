@@ -46,10 +46,29 @@ await t('parseCustomsRows: 총계 제외 · 백만 달러 환산 · 월순 정�
   assert.equal(pts[2].bal, 7300);
 });
 
+await t('세부 HS를 달러로 먼저 합산하고 중복·상위 소계·다른 품목을 구분해요', () => {
+  const detail = [
+    { year: '2026.11', hsCode: '8703.21-1000', expDlr: '6,541,000', impDlr: '1,960,000' },
+    { year: '2026.11', hsCode: '8703212000', expDlr: '2,041,000', impDlr: '341,000' },
+    { year: '2026.11', hsCode: '8703212000', expDlr: '2,041,000', impDlr: '341,000' },
+    { year: '2026.11', hsCd: '8703220000', expDlr: '0', impDlr: '0' },
+    { year: '2026.11', hsCode: '8542101000', expDlr: '90000000' },
+    { year: '총계', hsCode: '-', expDlr: '8582000' },
+  ];
+  const [p] = parseCustomsRows(detail, '8703');
+  assert.deepEqual([p.parts, p.checked, p.exp, p.imp, p.bal], [3, true, 8.6, 2.3, 6.3]);
+  assert.deepEqual(parseCustomsRows([...detail].reverse(), '8703'), [p]);
+  const subtotal = { year: '202611', hsCode: '870321', expDlr: '8582000' };
+  const [sub] = parseCustomsRows([...detail, subtotal], '8703');
+  assert.deepEqual([sub.parts, sub.exp, sub.imp, sub.bal], [2, 8.6, null, null]);
+  assert.equal(parseCustomsRows([...detail, { ...subtotal, hsCode: '8703' }], '8703')[0].parts, 1);
+  assert.throws(() => parseCustomsRows([...detail, { ...detail[0], expDlr: '30000' }], '8703'), { code: 'shape' });
+  assert.throws(() => parseCustomsRows(detail.slice(1), '8703'), { code: 'shape' });
+});
+
 const SAMPLE_XML = (hs) => {
   const mul = hs === '8542' ? 10 : 5;
   return `<?xml version="1.0" encoding="UTF-8"?><response><header><resultCode>00</resultCode><resultMsg>NORMAL SERVICE.</resultMsg></header><body><items>
-    <item><year>총계</year><expDlr>${mul * 5000000000}</expDlr><impDlr>1000000000</impDlr></item>
     <item><year>2025.11</year><expDlr>${mul * 1000000000}</expDlr><impDlr>400000000</impDlr><balPayments>${mul * 1000000000 - 400000000}</balPayments></item>
     <item><year>2026.10</year><expDlr>${mul * 1100000000}</expDlr><impDlr>420000000</impDlr><balPayments>${mul * 1100000000 - 420000000}</balPayments></item>
     <item><year>2026.11</year><expDlr>${mul * 1250000000}</expDlr><impDlr>450000000</impDlr><balPayments>${mul * 1250000000 - 450000000}</balPayments></item>
@@ -70,8 +89,17 @@ globalThis.fetch = async (url) => {
   if (MODE === '403') return new Response('Forbidden', { status: 403, headers: { 'content-type': 'text/plain' } });
   if (MODE === 'partial' && hs === '8542' && end === '202611') return new Response('Unavailable', { status: 503 });
   if (MODE === 'missing' && end === '202511') return new Response('Unavailable', { status: 503 });
-  const xml = SAMPLE_XML(hs).replace(/<item><year>(\d{4})\.(\d\d)<\/year>.*?<\/item>/g, (s, y, m) =>
-    y + m >= start && y + m <= end && !(MODE === 'gap' && m === '10') ? s : '');
+  let xml = SAMPLE_XML(hs).replace(/<item><year>(\d{4})\.(\d\d)<\/year>.*?<\/item>/g, (s, y, m) => {
+    if (y + m < start || y + m > end || (MODE === 'gap' && m === '10')) return '';
+    if (MODE !== 'detail') return s;
+    return s.replace('<year>', `<hsCode>${hs}110000</hsCode><year>`) +
+      `<item><year>${y}.${m}</year><hsCode>${hs}120000</hsCode><expDlr>2000000000</expDlr><impDlr>10000000</impDlr></item>` +
+      `<item><year>${y}.${m}</year><hsCode>${hs}990000</hsCode><expDlr>0</expDlr><impDlr>0</impDlr></item>`;
+  });
+  const sum = [...xml.matchAll(/<expDlr>(\d+)<\/expDlr>/g)].reduce((a, m) => a + Number(m[1]), 0);
+  const total = MODE === 'incomplete' ? sum + 1 : sum;
+  xml = xml.replace('<items>', `<items><item><year>총계</year><hsCode>-</hsCode><expDlr>${total}</expDlr></item>`)
+    .replace('<totalCount>4', '<totalCount>' + (1 + (xml.match(/<item>/g) || []).length));
   return new Response(xml, { status: 200, headers: { 'content-type': 'application/xml' } });
 };
 
@@ -121,6 +149,32 @@ const setup = mode => {
   MODE = mode;
   return { REPLAY: new FakeKV(), DATA_GO_KR_KEY: SECRET };
 };
+
+await t('옛 캐시 격리 · 마지막 행 0인 품목도 합계와 전년·전월·차트 일치', async () => {
+  const env = setup('detail');
+  await env.REPLAY.put('datago:customs', JSON.stringify({ v: 2, at: now, series: { semi: [{ ym: '2026-11', exp: 0 }] } }));
+  const result = await requestItems(env);
+  assert.equal(requests.length, 12);
+  assert.equal(result.items.length, 6);
+  const semi = result.items[0];
+  assert.deepEqual([semi.value, semi.prev, semi.yoy, semi.mom, semi.imp, semi.bal], [14500, 12000, 20.83, 11.54, 460, 14040]);
+  const u = new URL('https://panse.pages.dev/api/customs/chart/semi?tf=1y');
+  const chart = await (await customsRoute(new Request(u), env, null, u)).json();
+  assert.deepEqual(chart.bars.map(p => p.c), [12000, 13000, 14500]);
+  assert.ok((await env.REPLAY.get(CUSTOMS_KEY, 'json')).series.semi.every(p => p.checked && p.parts === 3));
+});
+
+await t('원천 총계와 다르면 잘못된 값을 공개하지 않고 검증된 이전 자료만 유지', async () => {
+  const env = setup('ok');
+  const good = await requestItems(env);
+  now += 13 * 3600e3;
+  MODE = 'incomplete';
+  const saved = await requestItems(env);
+  assert.equal(saved.stale, true);
+  assert.deepEqual(saved.items, good.items);
+  assert.equal((await dgApiStatus(env, DG_APIS.customs)).lastError.code, 'shape');
+  assert.equal((await requestItems(setup('incomplete'))).status, 503);
+});
 
 await t('코드 99 기간 오류를 요청 오류로 구분하고 이전 정상 자료 유지', async () => {
   const env = setup('ok');

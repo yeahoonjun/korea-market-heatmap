@@ -5,10 +5,13 @@
 //
 // 수출액·수입액·무역수지 원천 단위는 달러(USD) → 백만 달러(소수 1자리)로 환산해요.
 // ratio(yoy)는 전년 동월 대비 증감률(%), mom은 전월 대비 증감률(%)이에요.
-// 월별 통계라 12시간마다 갱신하며 KV REPLAY `datago:customs`에 15일간 보관해요.
+// 월별 통계라 12시간마다 갱신하며 KV REPLAY에 15일간 보관해요.
 import { DG_APIS, DgErr, dgSnapshot, dgEdge, dgJson, kstParts, kstIso } from './datago.js';
 
-export const CUSTOMS_KEY = 'datago:customs';
+// v2 stored just the last HS subheading of each month. Never use it as a fallback.
+const VERSION = 3;
+const CACHE = `customs-v${VERSION}`;
+export const CUSTOMS_KEY = `datago:customs:v${VERSION}`;
 const CUSTOMS_TTL_S = 15 * 86400;
 const REFRESH_MS = 12 * 3600e3;
 
@@ -19,7 +22,7 @@ export const CUSTOMS_ITEMS = [
   { key: 'ship', hs: '8901', name: '선박' },
   { key: 'batt', hs: '8507', name: '이차전지' },
   { key: 'oil', hs: '2710', name: '석유제품' },
-  { key: 'ssd', hs: '8471', name: '컴퓨터·SSD' },
+  { key: 'ssd', hs: '8471', name: '컴퓨터·주변기기' },
 ];
 const BY_KEY = new Map(CUSTOMS_ITEMS.map(x => [x.key, x]));
 const p2 = n => String(n).padStart(2, '0');
@@ -52,34 +55,62 @@ export function customsWindows(now) {
   ];
 }
 
-/** 관세청 item 목록 → 월별 시계열 [{ym:'YYYY-MM', exp, imp, bal}] (단위: 백만 달러, 오래된 순) */
-export function parseCustomsRows(rows) {
+const shapeError = msg => new DgErr('shape', { op: 'getItemtradeList', msg });
+const millions = usd => usd == null ? null : r1(usd / 1e6);
+
+// hsSgn is a prefix. A month can contain many HS codes even in a single response.
+// Sum in dollars, once per code. A subtotal covers all its descendants.
+export function parseCustomsRows(rows, hs = '') {
   const byYm = new Map();
+  let total = null;
   for (const row of Array.isArray(rows) ? rows : []) {
     if (!row || typeof row !== 'object') continue;
     const rawYm = String(row.year || row.yymm || '').trim();
-    if (!rawYm || /총계|합계/.test(rawYm)) continue;
+    const code = String(row.hsCode || row.hsCd || '').replace(/[.\s-]/g, '');
+    if (/^(총계|합계)$/.test(rawYm)) {
+      if (!code || code === hs) total = num(row.expDlr);
+      continue;
+    }
+    if (code && (!/^(?:\d{2}|\d{4}|\d{6}|\d{10})$/.test(code) || !code.startsWith(hs))) continue;
     const m = /^(\d{4})[.\-/]?(\d{2})$/.exec(rawYm);
     if (!m) continue;
     const mo = +m[2];
     if (mo < 1 || mo > 12) continue;
     const ym = `${m[1]}-${m[2]}`;
-    const expUsd = num(row.expDlr);
-    if (expUsd == null || expUsd < 0) continue;
-    const impUsd = num(row.impDlr);
-    const balUsd = num(row.balPayments);
-    byYm.set(ym, {
-      ym,
-      exp: r1(expUsd / 1e6),
-      imp: impUsd != null ? r1(impUsd / 1e6) : null,
-      bal: balUsd != null ? r1(balUsd / 1e6) : (impUsd != null ? r1((expUsd - impUsd) / 1e6) : null),
-    });
+    const exp = num(row.expDlr);
+    if (exp == null || exp < 0) continue;
+    const imp = num(row.impDlr);
+    const bal = num(row.balPayments) ?? (imp == null ? null : exp - imp);
+    if (!byYm.has(ym)) byYm.set(ym, new Map());
+    const codes = byYm.get(ym);
+    const old = codes.get(code);
+    if (old && (old.exp !== exp || old.imp !== imp || old.bal !== bal)) {
+      throw shapeError('같은 월과 품목에 서로 다른 금액이 있어요');
+    }
+    codes.set(code, { exp, imp, bal });
   }
-  return [...byYm.values()].sort((a, b) => (a.ym < b.ym ? -1 : 1));
+  const points = [];
+  const checked = !!hs && total != null;
+  let sum = 0;
+  for (const [ym, codes] of byYm) {
+    let exp = 0, imp = 0, bal = 0, parts = 0;
+    for (const [code, row] of codes) {
+      if (!code && codes.size > 1) continue;
+      if ([2, 4, 6].some(n => n < code.length && codes.has(code.slice(0, n)))) continue;
+      parts++;
+      exp += row.exp;
+      imp = imp == null || row.imp == null ? null : imp + row.imp;
+      bal = bal == null || row.bal == null ? null : bal + row.bal;
+    }
+    sum += exp;
+    points.push({ ym, exp: millions(exp), imp: millions(imp), bal: millions(bal), expUsd: exp, parts, checked });
+  }
+  if (checked && sum !== total) throw shapeError('월별 수출액 합계가 관세청 조회 총계와 달라요');
+  return points.sort((a, b) => a.ym.localeCompare(b.ym));
 }
 
 export function customsDue(snap, now) {
-  if (!snap || snap.v !== 2 || !snap.series || !snap.at) return true;
+  if (!snap || snap.v !== VERSION || !snap.series || !snap.at) return true;
   return now - snap.at >= REFRESH_MS;
 }
 
@@ -93,7 +124,7 @@ async function customsBuild(prev, run, now) {
   const series = {}, partial = new Set();
   const fetchWindow = async (item, win) => {
     const res = await run.call('getItemtradeList', { ...win, hsSgn: item.hs });
-    const points = parseCustomsRows(res.items).filter(p => inCustomsWindow(p, win));
+    const points = parseCustomsRows(res.items, item.hs).filter(p => inCustomsWindow(p, win));
     if (!points.length) throw new DgErr('empty', { op: 'getItemtradeList' });
     return points;
   };
@@ -104,7 +135,7 @@ async function customsBuild(prev, run, now) {
   let fresh = 0;
   await Promise.all(CUSTOMS_ITEMS.map(async item => {
     const key = item.key;
-    const previous = Array.isArray(prev?.series?.[key]) ? prev.series[key] : [];
+    const previous = prev?.v === VERSION && Array.isArray(prev.series?.[key]) ? prev.series[key] : [];
     const old = previous.filter(p => inCustomsWindow(p, history));
     const held = previous.filter(p => inCustomsWindow(p, recent));
     let latest;
@@ -132,7 +163,7 @@ async function customsBuild(prev, run, now) {
   for (const [key, points] of Object.entries(series)) {
     if (points.at(-1).ym !== month) partial.add(key);
   }
-  return { v: 2, month, series, ...(partial.size ? { partial: [...partial].sort() } : {}) };
+  return { v: VERSION, month, series, ...(partial.size ? { partial: [...partial].sort() } : {}) };
 }
 
 export const CUSTOMS_SPEC = {
@@ -162,8 +193,7 @@ function summarize(snap, stale) {
     const prev = pts.find(p => monthDistance(cur.ym, p.ym) === 1);
     const py = prevYearYm(cur.ym);
     const lastYr = py ? pts.find(p => p.ym === py) || null : null;
-    const yoy = lastYr && lastYr.exp > 0 ? r2(((cur.exp - lastYr.exp) / lastYr.exp) * 100) : null;
-    const mom = prev && prev.exp > 0 ? r2(((cur.exp - prev.exp) / prev.exp) * 100) : null;
+    const change = base => base?.expUsd > 0 ? r2((cur.expUsd - base.expUsd) / base.expUsd * 100) : null;
     items.push({
       key: it.key,
       hs: it.hs,
@@ -171,8 +201,8 @@ function summarize(snap, stale) {
       value: cur.exp,
       prev: lastYr?.exp ?? null,
       prevMonth: lastYr?.ym ?? null,
-      yoy,
-      mom,
+      yoy: change(lastYr),
+      mom: change(prev),
       imp: cur.imp,
       bal: cur.bal,
       month: cur.ym,
@@ -192,7 +222,7 @@ function summarize(snap, stale) {
 export async function customsRoute(request, env, ctx, url) {
   const path = url.pathname;
   if (path === '/api/customs') {
-    return await dgEdge(request, ctx, 'customs', async () => {
+    return await dgEdge(request, ctx, CACHE, async () => {
       const r = await dgSnapshot(env, ctx, CUSTOMS_SPEC);
       if (!r.snap) return { status: 503, body: { error: r.error || '관세청 수출 자료를 불러오지 못했어요' }, ttl: 0 };
       const body = summarize(r.snap, r.stale);
@@ -206,7 +236,7 @@ export async function customsRoute(request, env, ctx, url) {
     if (!it) return dgJson({ error: '알 수 없는 품목이에요' }, 400);
     const tf = url.searchParams.get('tf') || '1y';
     if (tf !== '3m' && tf !== '1y') return dgJson({ error: 'tf는 3m 또는 1y여야 해요' }, 400);
-    return await dgEdge(request, ctx, `customs-ch-${it.key}-${tf}`, async () => {
+    return await dgEdge(request, ctx, `${CACHE}-ch-${it.key}-${tf}`, async () => {
       const r = await dgSnapshot(env, ctx, CUSTOMS_SPEC);
       if (!r.snap) return { status: 503, body: { error: r.error || '관세청 수출 자료를 불러오지 못했어요' }, ttl: 0 };
       const pts = (r.snap.series && r.snap.series[it.key]) || [];
