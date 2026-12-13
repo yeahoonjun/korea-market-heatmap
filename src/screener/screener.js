@@ -269,7 +269,7 @@ async function ensureAux() {
 
 function runAndRender() {
   const res = evaluateScreener(KH.stocks(), S.cond, {
-    periods: S.aux.periods, flows: S.aux.flows, marks: S.aux.marks,
+    periods: KH.periodsFor(S.aux.periods), flows: S.aux.flows, marks: S.aux.marks,
     alertSet: alertCodeSet(),
     quoteOf: typeof KH.quote === 'function' ? KH.quote : null,
   });

@@ -7,44 +7,43 @@
 const KST = 9 * 3600e3;
 const SES_LABEL = { pre: '프리마켓', reg: 'NXT 메인', after: '애프터마켓' };
 
-function hmOf(nx) {
-  if (nx && typeof nx.t === 'string') {
-    const m = /T(\d{2}:\d{2})/.exec(nx.t);
-    if (m) return m[1];
-  }
-  if (nx && isFinite(+nx.tm) && +nx.tm > 0) {
-    const d = new Date(+nx.tm + KST);
-    return `${String(d.getUTCHours()).padStart(2, '0')}:${String(d.getUTCMinutes()).padStart(2, '0')}`;
-  }
-  return '';
+function tradeStamp(nx) {
+  const ms = Number.isFinite(nx.tm) ? nx.tm : Date.parse(nx.t);
+  if (!Number.isFinite(ms) || ms <= 0) return null;
+  return new Date(ms + KST).toISOString();
 }
 
 /**
  * 순수 NXT 집계기
  * @param {Array<object>} stocks
  * @param {number} [nowMs]
+ * @param {'pre'|'reg'|'after'|null} [active] 거래일·장 시간·체결이 모두 확인된 세션
  */
-function summarizeNxt(stocks, nowMs) {
+function summarizeNxt(stocks, nowMs = Date.now(), active = null) {
+  const today = new Date(nowMs + KST).toISOString().slice(0, 10);
+  let latest = '', latestSession = null;
   const rows = [];
   const cnt = { pre: 0, reg: 0, after: 0 };
-  let openCnt = 0, up = 0, flat = 0, dn = 0, sumTv = 0;
+  let up = 0, flat = 0, dn = 0, sumTv = 0;
 
   for (const s of stocks || []) {
     if (!s || !s.c || !s.nx || !(+s.nx.p > 0)) continue;
     const x = s.nx;
+    const stamp = tradeStamp(x), date = stamp?.slice(0, 10);
+    if (active && (x.s !== active || date !== today)) continue;
+    if (stamp && stamp > latest) { latest = stamp; latestSession = x.s; }
     const r = isFinite(+x.r) ? +x.r : 0;
     const tv = isFinite(+x.tv) && +x.tv > 0 ? +x.tv : 0;
     const v = isFinite(+x.v) && +x.v > 0 ? +x.v : 0;
     const krxR = isFinite(+s.r) ? +s.r : null;
     const gap = krxR != null ? Math.round((r - krxR) * 100) / 100 : null;
     if (x.s && x.s in cnt) cnt[x.s]++;
-    if (x.o === 1) openCnt++;
     if (r > 0) up++; else if (r < 0) dn++; else flat++;
     sumTv += tv;
     rows.push({
       c: String(s.c), n: String(s.n || s.c), m: s.m || 'K',
       p: +x.p, d: isFinite(+x.d) ? +x.d : 0, r, tv, v, gap,
-      hm: hmOf(x), ses: x.s || null, open: x.o === 1,
+      hm: stamp?.slice(11, 16) || '', ses: x.s || null, open: !!active && x.o === 1,
     });
   }
   if (!rows.length) return null;
@@ -54,10 +53,9 @@ function summarizeNxt(stocks, nowMs) {
   else if (cnt.after >= cnt.reg && cnt.after > 0) session = 'after';
   else if (cnt.reg > 0) session = 'reg';
 
-  const ms = isFinite(+nowMs) ? +nowMs : Date.now();
-  const kd = new Date(ms + KST), wd = kd.getUTCDay(), hm = kd.getUTCHours() * 100 + kd.getUTCMinutes();
-  const inOffHours = wd >= 1 && wd <= 5 && ((hm >= 800 && hm <= 850) || (hm >= 1530 && hm <= 2000));
-  const open = openCnt > 0 || (inOffHours && (session === 'pre' || session === 'after'));
+  if (latestSession in SES_LABEL) session = latestSession;
+  const open = rows.some(row => row.open);
+  const date = latest.slice(0, 10);
   const offSession = session === 'pre' || session === 'after';
 
   const byTv = rows.slice().sort((a, b) => (b.tv - a.tv) || (b.v - a.v) || (Math.abs(b.r) - Math.abs(a.r)));
@@ -67,7 +65,7 @@ function summarizeNxt(stocks, nowMs) {
   return {
     total: rows.length, up, flat, dn, sumTv, session,
     label: (SES_LABEL[session] || 'NXT') + (open ? '' : ' 마감'),
-    open, offSession,
+    open, offSession, date, today,
     byTv, byUp, byDn,
   };
 }
@@ -153,7 +151,7 @@ function render() {
   mount();
   if (isWorld() || (typeof KH.replay === 'function' && KH.replay())) { S.host.hidden = true; return; }
   const now = typeof KH.now === 'function' ? KH.now() : Date.now();
-  const sum = lastSummary = summarizeNxt(KH.stocks(), now);
+  const sum = lastSummary = summarizeNxt(KH.stocks(), now, KH.nxtOpenSession());
   if (!sum) { S.host.hidden = true; return; }
   S.host.hidden = false;
 
@@ -173,11 +171,15 @@ function render() {
   S.togBtn.textContent = open ? '접기' : '펼치기';
 
   S.sum.replaceChildren(
+    ...(sum.date && sum.date !== sum.today ? [h('span', { text: sum.date.slice(5).replace('-', '/') + ' 기준' })] : []),
     h('span', { text: `${sum.total.toLocaleString('ko-KR')}종목` }),
     h('span', null, '상승 ', h('b', { class: 'up', text: String(sum.up) })),
     h('span', null, '보합 ', h('b', { class: 'flat', text: String(sum.flat) })),
     h('span', null, '하락 ', h('b', { class: 'dn', text: String(sum.dn) })),
-    sum.sumTv > 0 ? h('span', { text: `합계 ${KH.fmt.eok(sum.sumTv)}` }) : null);
+    h('span', { text: sum.sumTv > 0 ? `합계 ${KH.fmt.eok(sum.sumTv)}` : '거래대금 미제공' }));
+  const sortLabel = sum.sumTv > 0 ? '거래대금' : '거래량';
+  const sortBtn = S.tabs.querySelector('button[data-k="tv"]');
+  if (sortBtn.textContent !== sortLabel) sortBtn.textContent = sortLabel;
 
   S.body.hidden = !open;
   if (!open) return;
@@ -190,7 +192,7 @@ function render() {
   } else {
     S.list.replaceChildren(...shown.map(r => {
       const gapTxt = fmtGap(r.gap);
-      const subParts = [r.tv > 0 ? KH.fmt.eok(r.tv) : null, gapTxt || null, r.hm || null].filter(Boolean);
+      const subParts = [r.tv > 0 ? KH.fmt.eok(r.tv) : !sum.sumTv && r.v ? KH.fmt.int(r.v) + '주' : null, gapTxt || null, r.hm || null].filter(Boolean);
       return h('li', null,
         h('button', { type: 'button', class: 'nx-row', 'data-c': r.c, onclick: ev => { if (typeof KH.quick === 'function') KH.quick(r.c, ev.currentTarget); } },
           h('span', { class: 'nx-nmbox' },
@@ -200,17 +202,16 @@ function render() {
           h('span', { class: 'nx-r ' + KH.fmt.cls(r.r), text: KH.fmt.pct(r.r, 2) })));
     }));
   }
-  S.more.replaceChildren(
-    h('p', { class: 'nx-note', text: '넥스트레이드(NXT) · KRX 기준가 대비 · 정규장과 유동성이 다를 수 있어요.' }),
-    pool.length > S.limit && S.limit < 20
-      ? h('button', { type: 'button', class: 'nx-btn', onclick: () => { S.limit = 20; render(); }, text: '20위까지' })
-      : S.limit > 8
-        ? h('button', { type: 'button', class: 'nx-btn', onclick: () => { S.limit = 8; render(); }, text: '줄이기' })
-        : null);
+  S.more.replaceChildren(h('p', { class: 'nx-note', text: '넥스트레이드(NXT) · KRX 기준가 대비 · 정규장과 유동성이 다를 수 있어요.' }));
+  if (pool.length > 8) {
+    const expand = S.limit === 8;
+    S.more.append(h('button', { type: 'button', class: 'nx-btn', onclick: () => { S.limit = expand ? 20 : 8; render(); },
+      text: expand ? Math.min(20, pool.length) + '위까지' : '줄이기' }));
+  }
 }
 
 if (LIVE) {
-  for (const ev of ['kh:data', 'kh:basis', 'kh:render', 'kh:palette']) document.addEventListener(ev, render);
+  for (const ev of ['kh:data', 'kh:basis', 'kh:render', 'kh:palette', 'kh:calendar']) document.addEventListener(ev, render);
   render();
 }
 

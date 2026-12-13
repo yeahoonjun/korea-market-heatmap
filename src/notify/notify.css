@@ -53,5 +53,5 @@
   .nt-dlg{position:fixed;inset:auto 0 0 0;width:100%;max-width:none;max-height:90vh;margin:0;border:0;border-top:1px solid var(--sheet-bd);border-radius:var(--sheet-r) var(--sheet-r) 0 0;background:var(--sheet-bg);box-shadow:var(--sheet-sh)}
   .nt-chks{grid-template-columns:1fr}
   .nt-x{width:var(--h-row);height:var(--h-row)}
-  .nt-in,.nt-btn,.nt-del,.nt-tab,.nt-srow{min-height:var(--h-row)}
+  .nt-in,.nt-btn,.nt-del,.nt-tab,.nt-srow,.nt-chip,.nt-chk{min-height:var(--h-row)}
 }

@@ -294,7 +294,7 @@ function renderChips() {
 function renderTable() {
   const E = S.els;
   if (!E) return;
-  const pMap = S.aux.periods && S.aux.periods.c ? S.aux.periods.c : null;
+  const pMap = KH.periodsFor(S.aux.periods)?.c;
   const fMap = S.aux.flows && S.aux.flows.f ? S.aux.flows.f : null;
   const mMap = S.aux.marks && S.aux.marks.c ? S.aux.marks.c : null;
 

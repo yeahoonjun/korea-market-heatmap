@@ -18,7 +18,7 @@ const stocks = [
   { c: '035420', n: 'NAVER', m: 'K', p: 180000, r: 0.0, nx: { p: 180000, d: 0, r: 0.0, tv: 50, v: 2800, s: 'after', o: 1, t: '2026-12-09T17:10:00+09:00' } },
   { c: '999990', n: '미거래주', m: 'Q', p: 10000, r: 5.0, nx: null },
 ];
-const sum = summarizeNxt(stocks, kstMs(17, 16));
+const sum = summarizeNxt(stocks, kstMs(17, 16), 'after');
 assert.equal(sum.total, 3);
 assert.equal(sum.up, 1);
 assert.equal(sum.flat, 1);
@@ -40,4 +40,17 @@ const closed = summarizeNxt([{ c: '005930', n: '삼성전자', p: 80000, r: 1.0,
 assert.equal(closed.open, false);
 assert.equal(closed.label, '애프터마켓 마감');
 
-console.log('PASS test_nxt (3 groups)');
+// 달력과 체결을 확인한 세션만 개장으로 표시해요. 날짜만 지난 채 o=1이 남아 있을 수도 있어요.
+assert.equal(summarizeNxt(stocks, kstMs(17, 16), null).open, false);
+assert.equal(summarizeNxt(stocks, kstMs(17, 16) + 86400000).open, false);
+assert.equal(summarizeNxt(stocks, kstMs(17, 16) + 86400000, 'after'), null);
+const old = { c: '000001', nx: { p: 10, t: '2026-12-08T19:00:00+09:00', s: 'after', o: 1 } };
+const one = { c: '000002', nx: { p: 20, t: '2026-12-08T23:10:00Z', s: 'pre', o: 1, v: 5 } };
+const pre = summarizeNxt([...stocks, old, one], kstMs(8, 20), 'pre');
+assert.equal(pre.session, 'pre');
+assert.equal(pre.total, 1);
+assert.equal(pre.byTv[0].hm, '08:10');
+assert.equal(pre.sumTv, 0);
+assert.equal(pre.open, true);
+assert.equal(summarizeNxt([{ ...one, nx: { ...one.nx, o: 0 } }], kstMs(8, 25), 'pre').open, false);
+console.log('PASS test_nxt (5 groups)');

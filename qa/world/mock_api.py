@@ -282,6 +282,11 @@ class H(SimpleHTTPRequestHandler):
             return self.send_json({'dates': []})
         if path == '/api/themes':
             return self.send_json({'asOf': None, 'themes': []})
+        if path == '/api/calendar':
+            return self.send_json({'days': {}, 'events': [], 'sources': {}})
+        if path == '/api/customs':
+            # Keep the commodity fixtures stable. Outage and retry paths run in test_market_states.py.
+            return self.send_json({'items': []})
         if path == '/api/disclosures/today':        # 공시 (§3-29/§3-30): an empty, healthy day keeps the console quiet (qa/disclosure has the real cases)
             kst = time.gmtime(time.time() + 9 * 3600)
             z = {k: 0 for k in ('실적', '주요', '지분', '정기', '기타')}

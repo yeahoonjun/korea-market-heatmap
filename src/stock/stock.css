@@ -173,6 +173,10 @@ html[data-theme^="glass"] .sp-head :is(.sp-chg, .sp-nxt) { padding: 0 var(--spac
 .sp :is(.sp-seg, .sp-mseg, .sp-dfilt) > button:active { transform: translateY(1px); filter: var(--press-f); transition-duration: 0s; }
 .sp-tabs > button:focus-visible { outline-offset: -1px; }
 .sp-tfs { flex: 1; }
+@media (max-width: 760px) {
+  .sp :is(.sp-seg, .sp-mseg, .sp-dfilt) > button,
+  .sp :is(.sp-link, .sp-peer, .sp-btn, .sp-switch, .sp-fin-tbl summary) { min-height: var(--h-row); }
+}
 .sp-period { display: none; font-size: var(--fs-sm); color: var(--muted); white-space: nowrap; }
 .sp-period b { font-weight: 600; }
 

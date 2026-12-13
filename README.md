@@ -52,7 +52,9 @@ qa/                        단위·CSS 감사·Playwright 회귀 점검
 - **화면**: `python3 scripts/build_page.py` 후 `web/`를 커밋·푸시하면 Worker가 `raw.githubusercontent.com`에서 읽어 서빙해요.
 - **Worker 자동 배포**: `.github/workflows/deploy-worker.yml` — `worker/src/**`·`worker/wrangler.toml` 변경 푸시 시 테스트(`run_ci_tests.mjs --worker`) → 빌드 → 배포 → `/api/time` & `/api/health` 검증(실패 시 직전 버전 자동 롤백). Durable Object 생명주기 변경은 `allow_do_lifecycle` 수동 실행으로만 허용해요.
 - **CI 검증**: `.github/workflows/ci.yml` — 푸시·PR마다 Worker 번들, 문법, `node scripts/run_ci_tests.mjs` 전체 통과를 확인해요.
+- **브라우저 회귀 검사**는 Playwright와 Chrome이 설치된 환경에서 `python3 scripts/build_page.py`로 빌드한 뒤 실행해요. `python3 qa/extras/test_std.py`는 시계·상단 메뉴·모션을, `python3 qa/extras/test_market_states.py`는 가격 기준·장 상태·관심 종목 터치·관세청 오류 복구를 로컬 모의 응답으로 확인해요.
 - **매일 데이터**: `.github/workflows/daily.yml` — 평일 07:50(시장 경보), 16:40(스냅샷·테마·기간·표식·수급·경보), 21:30(투자자 확정 수급) KST 실행. `--data-only`로 `web/index.html` 충돌을 방지하고 `archive` 브랜치에 날짜별 사본을 보관해요.
+  - 저녁에는 `python3 scripts/validate_daily.py --only prices --trade-date YYYY-MM-DD`로 당일 종가와 기간 자료를 확인하고, 누락되거나 검증에 실패하면 다시 받아요. 테마·수급·경보는 각각 검증한 뒤 교체해요. 실패한 자료는 이전 파일을 유지하고 종가 게시 후 실패를 보고해요.
 - **Worker cron**: `worker/wrangler.toml` — `* 0-7 * * 2-6` (UTC, KST 평일 09:00~16:59 매분: 리플레이 기록 · 장중 수급 · 장 마감 후 컨센서스 스냅숏).
 
 ## 주요 Worker API
@@ -65,6 +67,7 @@ qa/                        단위·CSS 감사·Playwright 회귀 점검
 | `/api/market` | 시장 띠 (코스피·코스닥·환율·미국 선물·WTI·금·BTC) | 30초 |
 | `/api/world?kind=index\|commodity` | 해외 지수 · 지표(원자재·환율·금리) 및 차트 | 30초~10분 |
 | `/api/themes` | 테마별 실시간 등락률 | 30초 |
+| `/api/customs` · `/api/customs/chart/{key}` | 관세청 품목별 월간 수출액과 추이. 이전 자료와 일부 누락을 구분해요. | 1시간, 갱신 지연 시 10분 |
 | `/api/flows/market` · `/api/flows/live*` | 시장 3주체·프로그램 매매(공개), 종목별 장중 KIS 잠정 수급(초대 전용) | 60초 / `no-store` |
 | `/api/stock/{code}/*` | 종목 요약·차트·호가·투자자·일별·뉴스·공시·재무·리서치·대차·기업·배당 | 2초~6시간 |
 | `/api/disclosures/today` · `/api/news` · `/api/policy` | 오늘 공시(DART) · 시장 뉴스(RSS) · 정책 자료(KDI·관보) | 30초~10분 |

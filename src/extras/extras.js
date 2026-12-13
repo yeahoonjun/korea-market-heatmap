@@ -2339,17 +2339,14 @@ const ck = { on: false, style: 'digital', cells: [], timer: 0, raf: 0, busy: fal
 
 function ckSession(n) {
   const day = window.KHCal?.dayInfo?.(n.date);
+  const state = LIVE ? window.KHCal?.dayState?.(n.date) ?? 'pending' : 'trading';
   const session = strip.session;
   const announced = day?.kind === 'special' && !day.tentative && day.open && day.close;
   const a = announced ? hm2m(day.open.replace(':', '')) : session ? hm2m(session.start) : 9 * 60;
   const b = announced ? hm2m(day.close.replace(':', '')) : session ? hm2m(session.end) : 15 * 60 + 30;
   const start = b > a ? a : 9 * 60, end = b > a ? b : 15 * 60 + 30;
-  let holiday = n.dow === 0 || n.dow === 6 || day?.kind === 'closed' && !day.tentative;
-  if (!holiday && LIVE && n.min >= start + 10 && n.min < end && has('marketStatus')) {
-    const statuses = Object.values(KH.marketStatus() || {});
-    holiday = statuses.length > 0 && statuses.every(s => s === 'CLOSE');
-  }
-  return { start, end, auc: end - 10, mid: Math.min(start + 180, Math.round((start + end) / 2)), holiday };
+  const holiday = n.dow === 0 || n.dow === 6 || state === 'closed';
+  return { start, end, auc: end - 10, mid: Math.min(start + 180, Math.round((start + end) / 2)), holiday, state };
 }
 
 /* clean digital digit: a plain tabular numeral; 화려하게 turns its drum one step forward when it changes (the clock only counts up — the
@@ -2573,12 +2570,16 @@ function sbSky(n) {
   sb.sky.title = '서울 · ' + SKY_LABEL[sky];
   sb.status.setAttribute('aria-description', sb.sky.title);
 }
-function sbState(n, { start, auc, end, holiday }) {
+function sbState(n, { start, auc, end, holiday, state }) {
   if (holiday) return ['holiday', '휴장', '오늘은 장이 쉬어요'];
+  if (state === 'pending') return ['pending', '일정 확인 중', '거래일을 확인해요'];
+  if (state === 'unknown') return ['unknown', '장 상태 미확인', '일정을 못 받았어요'];
   const t = n.min;
+  if (t < start && KH.nxtOpenSession?.() === 'pre') return ['nxt-pre', 'NXT 프리마켓', `정규장까지 ${fmtLeft(start - t)}`];
   if (t < start) return ['pre', '장 시작 전', `개장까지 ${fmtLeft(start - t)}`];
   if (t < auc) return ['regular', '정규장', `동시호가까지 ${fmtLeft(auc - t)}`];
   if (t < end) return ['auction', '마감 동시호가', `마감까지 ${fmtLeft(end - t)}`];
+  if (t < SB1 && LIVE && KH.nxtOpenSession?.() !== 'after') return ['krx-end', '정규장 마감', 'NXT 거래 미확인'];
   if (t < SB1) return ['nxt', 'NXT 애프터마켓', `종료까지 ${fmtLeft(SB1 - t)}`];
   return ['closed', '장 마감', '오늘 거래가 끝났어요'];
 }
@@ -2656,11 +2657,11 @@ function sbRender(n, session, lvl) {
   if (!sb.dialog?.open) return;
   const current = `${two(n.h)}:${two(n.m)} 한국 시각 · ${name} · ${detail}`;
   if (sb.current.textContent !== current) sb.current.textContent = current;
-  const scheduleSig = [start, auc, end, holiday].join();
+  const scheduleSig = [start, auc, end, holiday, session.state].join();
   if (sb.scheduleSig === scheduleSig) return;
   sb.scheduleSig = scheduleSig;
-  sb.schedule.hidden = holiday;
-  if (!holiday) sb.schedule.replaceChildren(...[
+  sb.schedule.hidden = holiday || session.state !== 'trading';
+  if (!sb.schedule.hidden) sb.schedule.replaceChildren(...[
     ['장 시작 전', `${minLabel(SB0)}–${minLabel(start)}`],
     ['정규장', `${minLabel(start)}–${minLabel(end)}`],
     ['마감 동시호가', `${minLabel(auc)}–${minLabel(end)}`],

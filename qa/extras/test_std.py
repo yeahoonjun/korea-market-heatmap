@@ -3,7 +3,7 @@
 
   python3 scripts/build_page.py && python3 qa/extras/test_std.py
 
-Serves qa/extras/mock_api.py on EXTRAS_STD_PORT (default 9016; 9010–9019) and stops it (fuser -k). Checks, on the live build (web/):
+Serves qa/extras/mock_api.py on an unused port (or EXTRAS_STD_PORT) and stops only its own server. Checks, on the live build (web/):
   number drum (화려하게): only changed digits, the short way round, rightmost first 40ms apart, `roll` length and curve, a 14% mask,
     the text is the value all along · text swap (기본): the old text leaves as ::before, the new comes from below when it rises ·
     줄이기: written at once · the clock's digits roll one step forward, the rightmost first
@@ -12,28 +12,30 @@ Serves qa/extras/mock_api.py on EXTRAS_STD_PORT (default 9016; 9010–9019) and 
     paints a gradient or a drop-shadow (computed styles)
   type ≥ 11px and on the scale in extras' boxes · icons 1.75px on screen (1.5 for the 12-16px session glyphs)
   session: phase label, keyboard access to the daily schedule and focus restoration · the map starts within the height budget in four themes
+  world clock: opening from the schedule keeps the panel inside the viewport and returns focus on Escape
   Seoul daylight: early and late evenings share a band, with a separate sky icon and time tick
-  glass header picker: opaque reading surface under the sheen · Escape restores focus
+  header picker: two columns on phones · blurred glass with opaque fallback · Escape restores focus
   phone header: yield decorative elements first when the clock row runs out of room
   console errors 0
 """
+import copy
 import datetime
 import json
 import os
 import pathlib
 import re
-import subprocess
+import threading
+from http.server import ThreadingHTTPServer
 import sys
 import time
-import urllib.request
-
-from playwright.sync_api import sync_playwright
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
-PORT = int(os.environ.get('EXTRAS_STD_PORT', 9016))
-assert 9010 <= PORT <= 9089, 'ports 9010–9089 (the design-standard · image agents share this range; pick a free one)'
-URL = f'http://127.0.0.1:{PORT}/'
-NOPROXY = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+sys.path.insert(0, str(ROOT / 'qa'))
+from common import launch, sync_playwright
+from extras.mock_api import H, QUOTES, MARKET
+
+PORT = int(os.environ.get('EXTRAS_STD_PORT', 0))
+URL = None
 FAILS, PASSES, ERRS = [], [], []
 SCALE = {11, 12, 13, 14, 16, 20, 26}
 
@@ -43,16 +45,8 @@ def check(name, ok, detail=''):
     print(('PASS ' if ok else 'FAIL ') + name + ('' if ok else f'  — {str(detail)[:400]}'), flush=True)
 
 
-def start():
-    subprocess.run(['fuser', '-k', f'{PORT}/tcp'], capture_output=True)
-    time.sleep(0.3)
-    subprocess.Popen([sys.executable, str(ROOT / 'qa/extras/mock_api.py'), str(PORT)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    for _ in range(80):
-        try:
-            NOPROXY.open(URL + '__reset', timeout=1).read(); return
-        except Exception:
-            time.sleep(0.15)
-    raise SystemExit('mock did not start')
+class LocalServer(ThreadingHTTPServer):
+    request_queue_size = 64
 
 
 def page_at(b, when, w=1440, theme='base', motion='fancy', bump=None, paused=True, open_=True, nxt=False):
@@ -76,28 +70,30 @@ def page_at(b, when, w=1440, theme='base', motion='fancy', bump=None, paused=Tru
 
     def quotes(r):
         try:
-            res = r.fetch(); j = res.json()
+            j = copy.deepcopy(QUOTES)
             if open_:
                 j['marketStatus'] = {'KOSPI': 'OPEN', 'KOSDAQ': 'OPEN'}
             if nxt:
                 j['asOf'] = when + '+09:00'
                 row = j['stocks'][0]
-                row['nx'] = dict(p=row['p'], r=row['r'], d=row['d'], t=j['asOf'], s='reg', o=1)
+                session = 'after' if when[11:16] >= '15:30' else 'reg'
+                j['nxt'] = {'session': session, 'open': True}
+                row['nx'] = dict(p=row['p'], r=row['r'], d=row['d'], t=j['asOf'], s=session, o=1)
             j.pop('index', None)                       # the strip's 코스피 then comes from /api/market only (bump drives it)
-            r.fulfill(response=res, body=json.dumps(j, ensure_ascii=False))
+            r.fulfill(json=j)
         except Exception:
             pass
     pg.route('**/api/quotes*', quotes)
 
     def market(r):
         try:
-            res = r.fetch(); j = res.json(); clk['n'] += 1
+            j = copy.deepcopy(MARKET); clk['n'] += 1
             if bump and clk['n'] > 1:
                 for it in j['items']:
                     if it['key'] == 'KOSPI':
                         it['value'] = round(it['value'] + bump[0] * (clk['n'] - 1), 2); it['ratio'] = round(it['ratio'] + bump[1] * (clk['n'] - 1), 2)
                         it['change'] = round(it.get('change', 0) + bump[0] * (clk['n'] - 1), 2)
-            r.fulfill(response=res, body=json.dumps(j, ensure_ascii=False))
+            r.fulfill(json=j)
         except Exception:
             pass
     pg.route('**/api/market*', market)
@@ -113,7 +109,7 @@ def page_at(b, when, w=1440, theme='base', motion='fancy', bump=None, paused=Tru
 
 def done(ctx, pg):
     try:
-        pg.unroute_all(behavior='ignoreErrors')
+        pg.unroute_all(behavior='wait')
     except Exception:
         pass
     ctx.close()
@@ -250,22 +246,73 @@ def run(b):
             check(f'icons [{theme} {w}]: strokes 1.75px on screen (non-scaling)', stroked and all(i[0] == '1.75px' and i[1] == 'non-scaling-stroke' for i in stroked), st['icons'][:4])
             limit = {390: 294, 768: 285, 1280: 265, 1440: 265}[w]
             check(f'map top [{theme} {w}] ≤ {limit}, no overflow', st['map'] <= limit and st['sw'] <= st['cw'], (st['map'], st['sw']))
-            if theme.startswith('glass') and w in (390, 1280):
+            if w in (390, 1280):
                 opener = pg.locator('#exploreBtn' if w == 390 else '#toolsBtn')
                 opener.click()
                 picker = pg.locator('#headerPicker[open]')
-                surface = picker.evaluate("""e => {
-                    const style = getComputedStyle(e);
-                    const ctx = document.createElement('canvas').getContext('2d');
-                    ctx.fillStyle = style.backgroundColor;
-                    ctx.fillRect(0, 0, 1, 1);
-                    return {alpha: ctx.getImageData(0, 0, 1, 1).data[3], sheen: style.backgroundImage};
-                }""")
-                check(f'header picker [{theme} {w}]: opaque glass surface behind the menu labels',
-                      surface['alpha'] == 255 and 'radial-gradient' in surface['sheen'], surface)
+                if w == 390:
+                    grid = picker.locator('.header-picker-list button').evaluate_all("""buttons => ({
+                        count: buttons.length, rows: new Set(buttons.map(b => b.offsetTop)).size,
+                        fits: buttons.every(b => b.offsetHeight >= 44 && b.scrollWidth <= b.clientWidth)
+                    })""")
+                    check(f'explore [{theme}]: two rows of two buttons with 44px targets',
+                          grid == {'count': 4, 'rows': 2, 'fits': True}, grid)
+                if theme.startswith('glass'):
+                    surfaces = picker.evaluate("""e => {
+                        const root = document.documentElement, original = root.dataset.blur;
+                        const ctx = document.createElement('canvas').getContext('2d');
+                        const read = mode => {
+                            root.dataset.blur = mode;
+                            const style = getComputedStyle(e);
+                            ctx.clearRect(0, 0, 1, 1);
+                            ctx.fillStyle = style.backgroundColor;
+                            ctx.fillRect(0, 0, 1, 1);
+                            return {alpha: ctx.getImageData(0, 0, 1, 1).data[3], blur: style.backdropFilter,
+                                    sheen: style.backgroundImage.includes('radial-gradient')};
+                        };
+                        try { return {on: read('on'), off: read('off')}; }
+                        finally { root.dataset.blur = original; }
+                    }""")
+                    on, off = surfaces['on'], surfaces['off']
+                    check(f'header picker [{theme} {w}]: translucent glass blurs underlying labels',
+                          0 < on['alpha'] < 255 and 'blur(' in on['blur'] and on['sheen'], on)
+                    check(f'header picker [{theme} {w}]: opaque reading surface with blur disabled',
+                          off['alpha'] == 255 and off['blur'] == 'none' and off['sheen'], off)
                 pg.keyboard.press('Escape')
                 check(f'header picker [{theme} {w}]: closes and restores focus',
                       not picker.count() and opener.evaluate('e => document.activeElement === e'))
+
+                status = pg.locator('.sb-status')
+                status.click()
+                schedule = pg.locator('.sb-dialog[open]')
+                world = schedule.get_by_role('button', name='세계 시각', exact=True)
+                if w == 390:
+                    world.tap()
+                else:
+                    world.press('Enter')
+                panel = pg.locator('#xwc:not([hidden])')
+                panel.wait_for(state='visible')
+                pg.wait_for_timeout(450)  # Let the sheet finish sliding into view before checking its bounds.
+                position = panel.evaluate("""e => {
+                    const r = e.getBoundingClientRect();
+                    return {top: r.top, bottom: r.bottom, left: r.left, right: r.right,
+                            inside: r.top >= 0 && r.bottom <= innerHeight && r.left >= 0 && r.right <= innerWidth,
+                            focus: e.contains(document.activeElement), cities: e.querySelectorAll('.xwc-r').length};
+                }""")
+                check(f'world clock [{theme} {w}]: schedule opens five cities in the viewport',
+                      not schedule.count() and position['inside'] and position['focus'] and position['cities'] == 5, position)
+                pg.keyboard.press('Escape')
+                check(f'world clock [{theme} {w}]: Escape returns focus to the session status',
+                      not panel.count() and status.evaluate('e => document.activeElement === e'))
+                if w == 390:
+                    pg.locator('#setBtn').click()
+                    sizes = pg.locator('#ctls.open').evaluate("""panel => {
+                        const buttons = [...panel.querySelectorAll('.seg button,#ctlsX')].filter(b => b.offsetHeight);
+                        return buttons.map(b => Math.min(b.offsetWidth, b.offsetHeight));
+                    }""")
+                    check(f'display settings [{theme}]: close and segment buttons are at least 44px',
+                          sizes and min(sizes) >= 44, sizes)
+                    pg.keyboard.press('Escape')
             if w == 1440 and theme == 'base':
                 status = pg.locator('.sb-status')
                 status.focus()
@@ -281,7 +328,7 @@ def run(b):
             done(ctx, pg)
     evenings = []
     for date, sky in [('2026-06-22', 'sun'), ('2026-12-22', 'moon')]:
-        ctx, pg, adv = page_at(b, date + 'T18:00:05', 390, theme='glass-dark', motion='reduced', nxt=True)
+        ctx, pg, adv = page_at(b, date + 'T18:00:05', 390, theme='glass-dark', motion='reduced', nxt=True, open_=False)
         view = pg.evaluate("""() => {
             const q = s => document.querySelector(s), band = q('.sb-segs [data-state="current"]');
             const marker = q('.sb-marker'), sky = q('.sb-sky'), r = el => el.getBoundingClientRect();
@@ -346,14 +393,16 @@ def run(b):
 
 
 def main():
-    start()
-    try:
-        with sync_playwright() as p:
-            b = p.chromium.launch(executable_path=os.environ.get('CHROME_PATH') or next((p for p in ('/usr/bin/google-chrome','/Applications/Google Chrome.app/Contents/MacOS/Google Chrome') if os.path.exists(p)), None), args=['--no-sandbox'])
+    global URL
+    with LocalServer(('127.0.0.1', PORT), H) as server, sync_playwright() as p:
+        URL = f'http://127.0.0.1:{server.server_port}/'
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        b = launch(p)
+        try:
             run(b)
+        finally:
             b.close()
-    finally:
-        subprocess.run(['fuser', '-k', f'{PORT}/tcp'], capture_output=True)
+            server.shutdown()
     print(f'\n{len(PASSES)} passed, {len(FAILS)} failed')
     for f in FAILS:
         print('  FAILED:', f)

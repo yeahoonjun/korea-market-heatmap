@@ -21,6 +21,7 @@
 .sp-why{margin:0 0 var(--space-4)}
 .sp-why-btn{display:flex;align-items:center;gap:var(--space-3);width:100%;min-height:var(--h-key);padding:var(--space-2) var(--space-4);border:0;border-radius:var(--r-row);background:var(--fill-1);color:var(--fg);font:inherit;font-size:var(--fs-sm);line-height:var(--lh-ui);text-align:left;cursor:pointer;transition:background-color var(--c-fast) var(--c-out),transform var(--c-fast) var(--c-out)}
 .sp-why-btn:active{transform:translateY(1px);transition-duration:0s}
+@media (max-width:760px){.sp-why-btn{min-height:var(--h-row)}}
 .sp-why-btn .wy-txt{color:var(--fg)}
 .sp-why-btn .wy-go{flex:none;font-size:var(--fs-xs);font-weight:600;color:var(--muted);white-space:nowrap}
 @media (hover:hover) and (pointer:fine){.sp-why-btn:hover{background:var(--fill-2)}}

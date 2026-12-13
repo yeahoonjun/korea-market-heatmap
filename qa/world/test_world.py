@@ -10,19 +10,20 @@ until they are merged, and writes screenshots to qa/shots/world/. --real also ru
 Exit code 1 if any check fails.
 """
 import json
+import os
 import pathlib
 import subprocess
 import sys
 import time
 import urllib.request
 
-from playwright.sync_api import sync_playwright
-
 HERE = pathlib.Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parent))
+from common import launch, sync_playwright
+
 ROOT = HERE.parents[1]
 SHOTS = ROOT / 'qa/shots/world'
 SHOTS.mkdir(parents=True, exist_ok=True)
-import os
 PORT, REAL_PORT = int(os.environ.get('WORLD_QA_PORT', 8803)), 8802      # WORLD_QA_PORT: another worktree's mock may already own 8803
 LIVE = f'http://127.0.0.1:{PORT}/'
 SNAP = (ROOT / 'dist/index.html').as_uri()
@@ -446,16 +447,17 @@ def list_keyboard_pass(browser):
         lw = page.evaluate("document.querySelector('#world .kw-list').clientWidth")
         okb = all(0 <= t['x'] and t['x'] + t['w'] <= lw + 0.5 and t['y'] >= 0 for t in tiles)
         check('KHWorld.layout() in the list view: off-screen tile map for "이미지로 저장"', len(tiles) == COUNT['index'] and okb and any(t['sub'] for t in tiles), f'{len(tiles)} tiles, inBounds {okb}')
-        btn = page.query_selector('#extras-tools button[data-x="image"]')
-        if btn:
-            with page.expect_download(timeout=8000) as dl:
-                btn.click()
-            name = dl.value.suggested_filename
-            page.wait_for_timeout(150)
-            toast = page.evaluate("document.querySelector('.xt-toast') ? document.querySelector('.xt-toast').textContent : ''")
-            check('이미지로 저장 in the list view: a PNG, not "지도 탭에서만" or an empty image', name.endswith('.png') and '지도 탭에서만' not in toast, f'{name} · {toast}')
-        else:
-            check('이미지로 저장 button present', False)
+        btn = page.locator('#extras-tools button[data-x="image"]')
+        if not btn.is_visible():
+            page.locator('#toolsBtn').click()
+            btn = page.locator('#headerPicker[open]').get_by_role('button', name='이미지로 저장', exact=True)
+        with page.expect_download(timeout=8000) as dl:
+            btn.click()
+        name = dl.value.suggested_filename
+        with open(dl.value.path(), 'rb') as f:
+            signature = f.read(8)
+        check('이미지로 저장 in the list view: a PNG download',
+              name.endswith('.png') and signature == b'\x89PNG\r\n\x1a\n', name)
     finally:
         ctx.close()
 
@@ -654,7 +656,7 @@ GEO_TARGETS_JS = r"""
   for (const el of document.querySelectorAll('#world .kw-gc, #world .kw-go, #world .kw-seg button, #world .kw-row')) {
     if (!el.offsetParent) continue;
     const r = el.getBoundingClientRect();
-    if (r.height < 40 || r.width < 40) small.push(`${el.className} ${el.dataset.c || el.dataset.k || el.textContent.trim().slice(0, 10)} ${r.width.toFixed(0)}x${r.height.toFixed(0)}`);
+    if (r.height < 44 || r.width < 44) small.push(`${el.className} ${el.dataset.c || el.dataset.k || el.textContent.trim().slice(0, 10)} ${r.width.toFixed(0)}x${r.height.toFixed(0)}`);
   }
   return small;
 }"""
@@ -665,6 +667,10 @@ def geo_pass(browser, width, height):
     ctx, page = open_page(browser, LIVE + '#world', width, height, mobile, view='map')
     try:
         wait_world(page, GEO_SEL)
+        # A country's initial fill can still be interpolating after wait_world's 350ms.
+        # Compare the final RGB channels exactly, regardless of the active motion setting.
+        page.wait_for_function("""() => !document.getAnimations().some(a =>
+            a.transitionProperty === 'fill' && a.effect?.target?.matches('#world .kw-cp.has'))""", timeout=5000)
         t0 = page.evaluate('Date.now()')
         tag = f'world map {width}'
         r = page.evaluate(GEO_JS, {c: IDX[k] for c, k in REP_HERE.items()})
@@ -689,7 +695,7 @@ def geo_pass(browser, width, height):
         check(f'{tag}: no horizontal overflow', ov <= 0, f'{ov}px')
         if mobile:
             small = page.evaluate(GEO_TARGETS_JS)
-            check(f'{tag}: tap targets ≥ 40px (country buttons, side box)', not small, '; '.join(small[:4]))
+            check(f'{tag}: tap targets ≥ 44px (country buttons, side box, map controls)', not small, '; '.join(small[:4]))
         page.screenshot(path=str(SHOTS / f'geo_{width}.png'), full_page=True)
     finally:
         ctx.close()
@@ -1319,7 +1325,7 @@ def main():
                 time.sleep(0.25)
     try:
         with sync_playwright() as p:
-            browser = p.chromium.launch(executable_path=os.environ.get('CHROME_PATH') or next((p for p in ('/usr/bin/google-chrome','/Applications/Google Chrome.app/Contents/MacOS/Google Chrome') if os.path.exists(p)), None), args=['--no-sandbox'])
+            browser = launch(p)
             for kind in ('index', 'commodity'):
                 for w, hgt in list(WIDTHS.items()) + [(1440, 900)]:
                     list_pass(browser, kind, w, hgt)

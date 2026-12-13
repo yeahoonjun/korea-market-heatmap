@@ -9,7 +9,7 @@
 // serves the last good copy (stale) when a refresh fails.
 //
 //   const run = new DgRun(env, DG_APIS.kofia)      one refresh: counts calls, checks the daily cap, written by finish()
-//   await run.call(op, params, {numOfRows, pageNo}) → {items, total, pageNo, numOfRows}   one page (resultType=json always)
+//   await run.call(op, params, {numOfRows, pageNo}) → {items, total, pageNo, numOfRows}   one page (Itemtrade: XML, no paging)
 //   await run.list(op, params, {numOfRows, maxPages}) → {items, total, pages}             every page (numOfRows ≤ 10000)
 //   await dgSnapshot(env, ctx, spec)  → {snap, stale, error?, partial?}  KV last-good copy + due() + cool-down + error record
 //   dgParse(status, contentType, text) → {items, total}   the data.go.kr envelopes (JSON, XML, gateway text); throws DgErr
@@ -42,7 +42,7 @@ export const DG_APIS = {
   divi: { id: 'divi', path: '/1160100/GetStocDiviInfoService_V2', name: '금융위원회_주식배당정보', cap: 1000 },
   corp: { id: 'corp', path: '/1160100/service/GetCorpBasicInfoService_V2', name: '금융위원회_기업기본정보', cap: 600 },
   rights: { id: 'rights', path: '/1160100/GetStocRighScheService_V2', name: '금융위원회_주식권리일정정보', cap: 200 },   // 증시 캘린더 (calendar.js, AGENTS §3-33)
-  customs: { id: 'customs', path: '/1220000/Itemtrade', name: '관세청_품목별 수출입 실적', cap: 60 },   // 주요 품목 월별 수출 (datago_customs.js, Phase 4)
+  customs: { id: 'customs', path: '/1220000/Itemtrade', name: '관세청_품목별 수출입 실적', cap: 60, xml: true, paged: false },
 };
 
 /* ── errors ─────────────────────────────── */
@@ -102,7 +102,7 @@ const OP_RE = /^[A-Za-z][A-Za-z0-9_]{1,80}$/, PARAM_RE = /^[A-Za-z][A-Za-z0-9_]{
 const RESERVED = new Set(['servicekey', 'resulttype']);
 function dgUrl(api, op, params, key) {
   if (!api || typeof api.path !== 'string' || !OP_RE.test(op)) throw new DgErr('param', { op });
-  let q = 'serviceKey=' + encodeURIComponent(key) + '&resultType=json';
+  let q = 'serviceKey=' + encodeURIComponent(key) + (api.xml ? '' : '&resultType=json');
   for (const [k, v] of Object.entries(params || {})) {
     if (v == null || v === '') continue;
     if (!PARAM_RE.test(k) || RESERVED.has(k.toLowerCase())) throw new DgErr('param', { op });
@@ -140,6 +140,7 @@ function codeOf(rc, msg) {
   if (/SERVICE_ACCESS_DENIED|Forbidden/i.test(m)) return 'forbidden';
   if (/NO_OPENAPI_SERVICE|API not found/i.test(m)) return 'notfound';
   if (/rate limit/i.test(m)) return 'rate';
+  if (c === '99' && /조회기간.*1년.*이내/.test(m)) return 'param';
   return RC[c] || (c ? 'status' : 'shape');
 }
 // the gateway's own words (plain text, or wrapped in a little JSON / XML)
@@ -297,17 +298,15 @@ export class DgRun {
     this.maxCalls = Math.min(opt.maxCalls || MAX_CALLS_PER_RUN, MAX_CALLS_PER_RUN);
     this.cap = dgCap(this.env, api);
   }
-  async budget() {
-    if (!this.key) throw new DgErr('nokey');
-    if (this.base == null) this.base = await callsRead(this.env, this.api.id, this.day);
-    if (this.base + this.calls >= this.cap || this.calls >= this.maxCalls) throw new DgErr('cap');
-  }
   // one page → {items, total, pageNo, numOfRows}
   async call(op, params = {}, opt = {}) {
-    await this.budget();
+    if (!this.key) throw new DgErr('nokey');
+    // Parallel products share one read. Check and reserve a slot without yielding in between.
+    if (this.base == null) this.base = await (this.budgetRead ??= callsRead(this.env, this.api.id, this.day));
+    if (this.base + this.calls >= this.cap || this.calls >= this.maxCalls) throw new DgErr('cap');
     const numOfRows = Math.max(1, Math.min(DG_MAX_ROWS, Math.floor(+opt.numOfRows || +params.numOfRows || 100)));
     const pageNo = Math.max(1, Math.floor(+opt.pageNo || +params.pageNo || 1));
-    const url = dgUrl(this.api, op, { ...params, numOfRows, pageNo }, this.key);
+    const url = dgUrl(this.api, op, this.api.paged === false ? params : { ...params, numOfRows, pageNo }, this.key);
     this.calls++;
     MEM_CALLS.set(callsKey(this.api.id, this.day), this.base + this.calls);
     try {

@@ -47,11 +47,15 @@ const TXT_OUT = 100, TXT_GAP = 60;                                        // des
 function phase() {
   if (DEV_PHASE) return DEV_PHASE;
   const now = kstOf(nowMs()), st = KH.marketStatus ? KH.marketStatus() : {};
-  if (now.dow === 0 || now.dow === 6) return 'closed';
-  if (st.KOSPI === 'OPEN' || st.KOSDAQ === 'OPEN') return 'open';
-  if (now.hm < 900) return 'pre';
+  if (now.dow === 0 || now.dow === 6 || window.KHCal?.dayState?.(now.day) === 'closed') return 'closed';
+  const day = window.KHCal?.dayInfo?.(now.day);
+  const special = day?.kind === 'special' && !day.tentative && day.open && day.close;
+  if (now.hm < (special ? +day.open.replace(':', '') : 900)) return 'pre';
   const a = asOfMs(), dd = a ? kstOf(a).day : null;
-  if (dd === now.day) return now.hm < 1530 ? 'open' : 'after';
+  if (dd === now.day) {
+    if (st.KOSPI === 'OPEN' || st.KOSDAQ === 'OPEN') return 'open';
+    return now.hm < (special ? +day.close.replace(':', '') : 1530) ? 'open' : 'after';
+  }
   return 'closed';                                   // a weekday with no trades today (공휴일)
 }
 const dataDay = () => { const a = asOfMs(); return a ? kstOf(a).day : null; };
@@ -66,9 +70,11 @@ const streaming = () => { try { const L = window.KHLive, st = L && typeof L.stat
 function whenText(ph) {
   const a = asOfMs(), k = a ? kstOf(a) : null, d = dataDay();
   if (!LIVE) return d ? `${dayLong(d)} 15:30 종가 기준` : '스냅샷 기준';
+  const day = window.KHCal?.dayInfo?.(kstOf(nowMs()).day);
+  const special = day?.kind === 'special' && !day.tentative;
   if (ph === 'open') return k ? `${k.hhmm} 기준` : '장중';
-  if (ph === 'after') return '15:30 정규장 종가 기준';
-  if (ph === 'pre') return d ? `${dayLong(d)} 마감 기준 · 9시에 시작해요` : '장 시작 전이에요';
+  if (ph === 'after') return `${special && day.close || '15:30'} 정규장 종가 기준`;
+  if (ph === 'pre') return d ? `${dayLong(d)} 마감 기준 · ${special && day.open || '9시'}에 시작해요` : '장 시작 전이에요';
   return d ? `${dayLong(d)} 마감 기준` : '마지막 거래일 기준';
 }
 
@@ -294,6 +300,7 @@ function marksView(R, ph) {
 }
 function model() {
   const ph = phase(), M = { ph, pill: PILL[ph], when: whenText(ph), live: ph === 'open' };
+  if (ph === 'closed' && LIVE && !DEV_PHASE && window.KHCal?.dayState?.(kstOf(nowMs()).day) !== 'closed') M.pill = '마지막 거래일';
   // 장중 + the 3-second stream running → "실시간" in --live, the header's word (사용자 2026-11-16 11:45 "장중이 아니라 실시간으로 바꾸고 색깔")
   if (ph === 'open' && streaming()) M.pill = '실시간';
   if (!LIVE) M.pill = '스냅샷';

@@ -349,12 +349,15 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 .header-picker::backdrop{background:transparent}
 .header-picker-head{display:flex;align-items:center;justify-content:space-between;gap:var(--space-4);padding-left:var(--space-4)}
 .header-picker-head h2{margin:0;font-size:var(--fs-xl)}
-.header-picker-head button,.header-picker-list button{min-height:var(--h-row);border-radius:var(--r-key)}
-.header-picker-head button{min-width:var(--h-row);font-size:var(--fs-2xl)}
-.header-picker-list{display:grid;gap:var(--space-1)}
-.header-picker-list button{padding:0 var(--space-4);text-align:left;font-size:var(--fs-md)}
-.header-picker-list button[aria-pressed="true"]{background:var(--acc-soft);color:var(--acc)}
-@media (hover:hover) and (pointer:fine){.header-picker button:hover{background:var(--fill-2)}}
+.header-picker-head button{min-width:var(--h-row);min-height:var(--h-row);border-radius:var(--r-key);font-size:var(--fs-2xl)}
+.header-picker-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--space-3)}
+.header-picker-list button{display:flex;align-items:center;justify-content:center;gap:var(--space-2);min-width:0;min-height:var(--h-row);
+  padding:var(--space-2) var(--space-4);border-radius:min(var(--r-key),var(--r-card));background:var(--fill-1);box-shadow:inset 0 0 0 1px var(--line);
+  font-size:var(--fs-lg);font-weight:550;line-height:var(--lh-row);word-break:keep-all;overflow-wrap:anywhere}
+.header-picker-list button:last-child:nth-child(odd){grid-column:1 / -1}
+.header-picker-list button[aria-pressed="true"]{background:var(--acc-soft);box-shadow:inset 0 0 0 1px var(--acc-bd);font-weight:var(--w-head)}
+.header-picker-list button[aria-pressed="true"]::before{content:"";flex:none;width:1em;height:1em;background:var(--acc);-webkit-mask:var(--ck-mask) center/contain no-repeat;mask:var(--ck-mask) center/contain no-repeat}
+@media (hover:hover) and (pointer:fine){.header-picker button:enabled:not([aria-pressed="true"]):hover{background:var(--fill-2)}}
 .header-picker{opacity:1;transition:var(--fl-open),overlay var(--sp-open-dur) allow-discrete}
 .header-picker:not([open]){opacity:0;pointer-events:none;transition:var(--fl-close),overlay var(--sp-close-dur) allow-discrete}
 @starting-style{.header-picker[open]{opacity:0}}
@@ -876,6 +879,7 @@ main.layout[hidden],#world[hidden]{display:none}
 /* legend under the map */
 .legend{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-3) 18px;padding-top:7px;min-height:29px;font-size:var(--fs-sm);color:var(--muted)}
 .legend .lg{display:inline-flex;align-items:center;gap:7px;white-space:nowrap}
+.legend .scale{display:inline-flex;align-items:center;gap:var(--space-3);flex:none}
 .legend .k{color:var(--muted)}
 .legend b{color:var(--fg2);font-weight:600}
 .legend .grad{width:140px;height:8px;border-radius:var(--r-mark);flex:none}
@@ -921,6 +925,16 @@ table.list{width:100%;border-collapse:collapse;font-size:var(--fs-md)}
 .wbtn{position:relative;flex:none;display:inline-grid;place-items:center;width:var(--h-chip);height:var(--h-chip);margin:-4px -4px -4px -6px;border-radius:var(--r-row);font-size:var(--fs-xl);line-height:1;color:var(--faint);transition:color var(--c-fast) var(--c-out),filter var(--c-fast) var(--c-out)}
 @media (hover:hover) and (pointer:fine){ .wbtn:hover{color:var(--fg);background:color-mix(in srgb,var(--ov) 6%,transparent)} }
 .wbtn[aria-pressed="true"]{color:var(--acc)}
+/* Touch tablets use the same hit areas as phones, including the star within its own row. */
+@media (min-width:761px) and (pointer:coarse){
+  .list,.sugg,.ssheet,.kw-tools{--h-row:44px}
+}
+@media (max-width:760px),(pointer:coarse){
+  .list td.k-n{padding-block:0}
+  .list .wbtn{width:var(--h-row);height:var(--h-row);margin:0}
+  .sugg button,.ss-list .sg-clr{min-height:var(--h-row)}
+  .kw-tools .seg button{min-width:var(--h-row);min-height:var(--h-row)}
+}
 .list tr.nonx .nmt{color:var(--fg2);font-weight:500}
 .nxtag{display:inline-block;flex:none;font-size:var(--fs-xs);font-weight:600;line-height:16px;padding:0 var(--space-2);border-radius:var(--r-badge);color:var(--muted);border:1px solid var(--line2);white-space:nowrap}
 .card-head .nxrow{display:flex;align-items:baseline;gap:var(--space-3);margin-top:var(--space-2);font-size:var(--fs-sm);color:var(--fg2);font-variant-numeric:tabular-nums;flex-wrap:wrap}
@@ -1131,7 +1145,9 @@ footer .credit .dc{width:1.15em;height:1.15em;flex:none}
   .setbtn{height:var(--h-key);padding:0 var(--space-5)}
   .ctls{position:fixed;left:0;right:0;bottom:0;z-index:91;max-height:82svh;overflow:auto;background:var(--sheet-bg);border:0;border-top:1px solid var(--sheet-bd);border-radius:var(--sheet-r) var(--sheet-r) 0 0;box-shadow:var(--sheet-sh);-webkit-backdrop-filter:var(--blur);backdrop-filter:var(--blur);padding:var(--space-4) var(--space-6) calc(18px + env(safe-area-inset-bottom))}
   .ctls-hd{min-height:var(--h-row)}
-  .ctls-hd .x{width:var(--h-key);height:var(--h-key)}
+  .ctls{gap:var(--space-4)}
+  .ctls .ctl{gap:var(--space-2)}
+  .ctls-hd .x{width:var(--h-row);height:var(--h-row)}
   .scrim2{position:fixed;inset:0;z-index:89;background:var(--scrim)}
   .scrim2.open{display:block}
   .layout{padding:0 var(--space-5) var(--space-5);gap:var(--space-5)}
@@ -1163,13 +1179,13 @@ footer .credit .dc{width:1.15em;height:1.15em;flex:none}
   .list.th5 th:nth-child(5),.list.th5 td:nth-child(5){display:none}
   table.list{font-size:var(--fs-md)}
   .list th{font-size:var(--fs-sm)}
-  .list th button{min-height:var(--h-key);padding:0 var(--space-3)}
-  .list td{padding:var(--space-4) var(--space-3)}
+  .list th button{min-height:var(--h-row);padding:0 var(--space-3)}
+  .list td{height:var(--h-row);padding:var(--space-4) var(--space-3)}
   .list .nmcell{gap:var(--space-3)}
   .list .nmcell small{display:none}
   .list td:first-child{width:100%;max-width:0}
   .list .nmt{min-width:0;overflow:hidden;text-overflow:ellipsis}
-  .wbtn{width:32px;height:var(--h-key);margin:-10px -4px -10px -4px}
+  .sugg{top:calc(100% + var(--space-2))}
   /* compact phone header: one tools row (search · 표시 설정 · extras icons), 지도/표 on the breadcrumb line */
   /* 8px over the clock row (사용자 2026-11-15 19:52 "모바일에서는 시계가 위 테두리랑 너무 붙어보여": the analog face sat 1.5px under the
      glass panel's top edge); PC unchanged */
@@ -1186,7 +1202,7 @@ footer .credit .dc{width:1.15em;height:1.15em;flex:none}
   .search svg{top:12px}
   html #extras-tools.xt,#extras-tools{display:none}
   #toolsBtn:not([hidden]){display:inline-flex}
-  .tools .setbtn,.tools #toolsBtn,.tools .search input,.viewseg button{min-height:var(--h-row)}
+  .tools .setbtn,.tools #toolsBtn,.tools .search input,.viewseg button,.crumbs button.c,.crumbs .back{min-height:var(--h-row)}
   .tools .setbtn,.tools #toolsBtn{padding-inline:var(--space-4)}
   .header-picker{inset:auto 0 0;margin:0;width:100%;max-width:none;max-height:82svh;padding:var(--space-4) var(--space-5) calc(var(--space-5) + env(safe-area-inset-bottom));border-radius:var(--sheet-r) var(--sheet-r) 0 0;background:var(--sheet-bg);box-shadow:var(--sheet-sh);translate:none;transition:var(--sh-open),overlay var(--sp-open-dur) allow-discrete}
   .header-picker:not([open]){translate:0 104%;transition:var(--sh-close),overlay var(--sp-close-dur) allow-discrete}
@@ -1251,6 +1267,8 @@ footer .credit .dc{width:1.15em;height:1.15em;flex:none}
 .bm-it span{font-size:var(--fs-sm);color:var(--muted);white-space:normal}
 .bm-it[aria-checked="true"]{background:var(--amber-soft)}
 .bm-it[aria-checked="true"] b{color:var(--acc)}
+.bm-it[aria-checked="true"] span{color:var(--fg2)}
+.bm-it[aria-disabled="true"] b,#basis button:disabled{color:var(--muted);cursor:default}
 @media (hover:hover) and (pointer:fine){ .bm-it:hover{background:var(--panel2)} }
 .bm-it:focus-visible{outline:var(--focus-w) solid var(--focus);outline-offset:calc(var(--focus-w) * -1)}
 /* phones: a readable name column (two lines) frozen on the left, the rest swiped sideways (all but 업종, 2026-11-16 12:55) */
@@ -1416,12 +1434,12 @@ html[data-theme^="glass"] header.top.is-stuck::before{-webkit-backdrop-filter:va
 html[data-theme^="glass"] :is(.tip,header.top,.card,.dock,.ssheet,.wgpop)::after{content:"";position:absolute;inset:0;border-radius:inherit;padding:var(--gl-rw);pointer-events:none;
   background:var(--gl-ring);-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0)}
 html[data-theme^="glass"] :is(.card,.dock)::after{background:var(--gl-ring-card)}
-html[data-theme^="glass"] :is(.kw-sec,.sp-chartwrap,.sp-side,.xwc,.kc-card){position:relative}
+/* The world clock already anchors its glass ring with position:fixed. */
+html[data-theme^="glass"] :is(.kw-sec,.sp-chartwrap,.sp-side,.kc-card){position:relative}
 html[data-theme^="glass"] :is(.kw-sec,.sp-chartwrap,.sp-side,.xwc,.kc-card)::after{content:"";position:absolute;inset:0;border-radius:inherit;padding:var(--gl-rw);pointer-events:none;
   background:var(--gl-ring-card);-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0)}
-html[data-theme^="glass"] :is(.kc-dlg,.sc-dlg,.pf-dlg,.sy-dlg,.cn-dlg,.gr-dlg,.rt-dlg,.nt-dlg){-webkit-backdrop-filter:var(--blur);backdrop-filter:var(--blur);--fg2:var(--gl-ink2);--muted:var(--gl-ink2);--faint:var(--gl-ink2)}
-/* The header picker can sit over dense ticker and tile labels. Its glass sheen lies over a solid reading surface. */
-html[data-theme^="glass"] .header-picker{background:var(--gl-sheen),var(--pop-solid)}
+/* The picker shares the sheet/popover background, including its opaque fallback when blur is off. */
+html[data-theme^="glass"] :is(.header-picker,.kc-dlg,.sc-dlg,.pf-dlg,.sy-dlg,.cn-dlg,.gr-dlg,.rt-dlg,.nt-dlg){-webkit-backdrop-filter:var(--blur);backdrop-filter:var(--blur);--fg2:var(--gl-ink2);--muted:var(--gl-ink2);--faint:var(--gl-ink2)}
 html[data-theme^="glass"] .card{position:relative}   /* the ring's box (measured: no descendant moves — the absolute ones already sat in a positioned box) */
 /* the summary card grows on a skin while it opens / closes (src/summary .sm-anim): the ring rides the skin, not the card's final box */
 html[data-theme^="glass"] .msum .sm-skin::after{content:"";position:absolute;inset:0;border-radius:inherit;padding:var(--gl-rw);pointer-events:none;
@@ -1448,7 +1466,7 @@ html[data-theme^="glass"] :is(.tip,.sheet,.sugg,.ssheet,.ixtip) :is(.up,.dn):not
    bright tile through, and --muted / --faint fell to 3:1 there — they take --gl-ink2 (밝게 = --fg2; 어둡게 a step between --fg2 and
    --fg, as the top-left sheen also lifts the dark glass), so does --fg2. On the stuck header the status words (the date, the price
    basis badge) are the only secondary words straight on the glass: 어둡게 writes them in --fg. */
-html[data-theme^="glass"] :is(.tip,.sheet,.sugg,.ssheet,.ixtip){--fg2:var(--gl-ink2);--muted:var(--gl-ink2);--faint:var(--gl-ink2)}
+html[data-theme^="glass"] :is(.tip,.sheet,.sugg,.ssheet,.ixtip,.ctls.open,.bm-in){--fg2:var(--gl-ink2);--muted:var(--gl-ink2);--faint:var(--gl-ink2)}
 /* 시장 경보 on the floating glass: the filled step sits on the number plate (no see-through fill on see-through glass, design.md §5) */
 html[data-theme^="glass"] :is(.tip,.sheet,.sugg,.ssheet) .altag.l2{background:var(--gl-plate)}
 html[data-theme="glass-dark"] header.top .status{--fg2:var(--fg)}
@@ -1494,7 +1512,7 @@ html[data-theme="paper"] :is(.secs > button,.movers > button){border-radius:0;bo
 .flt-bar .fl-t{display:inline-flex;align-items:center;gap:var(--space-2);padding:var(--space-1) var(--space-3);border-radius:var(--r-pill);background:var(--chip-bg);color:var(--fg);font-weight:600}
 .flt-bar .fl-x{margin-left:auto;height:var(--h-chip);padding:0 var(--space-4);border-radius:var(--r-pill);background:var(--key-bg);box-shadow:var(--key-sh);color:var(--key-fg);font-size:var(--fs-xs);font-weight:600}
 .sugg .sg-hd,.ss-list .sg-hd{display:flex;align-items:center;justify-content:space-between;padding:var(--space-2) var(--space-4);font-size:var(--fs-xs);color:var(--muted)}
-.sugg .sg-clr,.ss-list .sg-clr{font-size:var(--fs-xs);color:var(--muted);padding:var(--space-1) var(--space-2);border-radius:var(--r-badge)}
+.sugg .sg-clr,.ss-list .sg-clr{display:inline-flex;align-items:center;justify-content:center;width:auto;min-width:var(--h-row);font-size:var(--fs-xs);color:var(--muted);padding:var(--space-1) var(--space-2);border-radius:var(--r-badge)}
 @media (hover:hover) and (pointer:fine){ .sugg .sg-clr:hover,.ss-list .sg-clr:hover{color:var(--fg);background:var(--fill-1)} }
 .status.err .badge{cursor:pointer}
 .kb-btn{width:100%;height:var(--h-key);padding:0 var(--space-5);border-radius:var(--r-key);background:var(--key-bg);box-shadow:var(--key-sh);color:var(--key-fg);font-size:var(--fs-sm);font-weight:600;display:flex;align-items:center;justify-content:space-between}
@@ -1549,7 +1567,7 @@ html[data-theme="paper"] :is(.secs > button,.movers > button){border-radius:0;bo
 .famst:empty{display:none}
 /* 순매수 기간 오늘 잠정 (§3-40, family devices only): a small neutral tag after 오늘 */
 .fwtag{display:inline-block;margin-left:var(--space-2);padding:0 var(--space-2);border-radius:var(--r-badge);box-shadow:inset 0 0 0 1px var(--line2);font-size:var(--fs-xs);font-weight:600;line-height:var(--lh-ui);color:var(--fg2);vertical-align:1px}
-@media (max-width:760px){.thm .seg button{min-height:var(--h-key)}}
+@media (max-width:760px){:is(.ctls,.thm) .seg button{min-width:var(--h-row);min-height:var(--h-row)}}
 
 /* ───────────────── 아래 막대 — the phone dock (docs/standards/dock.md, V2 two cells + swipe pages, 🔍 at the end) ─────────────────
    Floats once the map has gone by (never over it), hides while any sheet / dialog / the stock page / the keyboard is open. No blur, and an
@@ -2972,7 +2990,13 @@ function loadData(name, fresh) {
     } catch (e) { return null; } finally { clearTimeout(killer); }
   })();
   dataMemo.set(name, p);
-  p.then(j => { if (j == null) dataMemo.delete(name); });   // forget failures so a later call retries
+  p.then(j => {
+    if (j == null && dataMemo.get(name) === p) dataMemo.delete(name);
+    // The screener and comparison view can be the first consumers of this file.
+    if (name === 'periods' && j?.c && DS.periods.st === 'idle') {
+      Object.assign(DS.periods, { j, st: 'ok', at: Date.now() });
+    }
+  });
   return p;
 }
 /* 공용 JSON 요청 캐시 버스 (Phase 1): 여러 모듈이 같은 /api/* · /data/* 경로를 중복 호출하지 않도록 in-flight 합치기 + TTL 캐시 */
@@ -3016,7 +3040,7 @@ sharedFetch.clear = prefix => {
   const pre = String(prefix);
   for (const k of sharedMemo.keys()) if (k.startsWith(pre)) sharedMemo.delete(k);
 };
-const DS = { themes: { st: 'idle', j: null }, periods: { st: 'idle', j: null }, flows: { st: 'idle', j: null } };
+const DS = { themes: { st: 'idle', j: null }, periods: { st: 'idle', j: null, at: 0 }, flows: { st: 'idle', j: null } };
 let THEMES = null;   // {asOf, list:[{id,name,cap,codes}], byId}
 function need(name) {
   const d = DS[name];
@@ -3032,6 +3056,7 @@ function need(name) {
     else if (j && name === 'flows' && j.f && typeof j.f === 'object') ok = true;
     d.j = ok ? j : null; d.st = ok ? 'ok' : 'fail';
     bump();
+    if (name === 'periods') d.at = Date.now();
     if (name === 'flows') FLF.at = Date.now();                       // §3-40 the evening re-check counts from here
     if (name === 'flows' && flowOptSync()) { rebuildColor(); state.bucket = null; syncControls(); }   // §3-40 an evening file dated today: 오늘 잠정 steps aside
     if (name === 'themes' && state.market === 'THEME' && state.theme != null && !THEMES.byId.has(state.theme)) state.theme = null;
@@ -3040,7 +3065,54 @@ function need(name) {
   });
   return null;
 }
-const PER = () => DS.periods.j, FLO = () => DS.flows.j;
+// Every comparison uses the session being drawn. At New Year a delayed file may
+// predate the final December session. Never guess the missing year-end close.
+let periodMemo = null;
+function yearEndKnown(asOf, date) {
+  if (asOf.slice(0, 4) === date.slice(0, 4)) return true;
+  const last = Date.parse(date.slice(0, 4) + '-01-01');
+  for (let t = Date.parse(asOf) + 864e5; t < last; t += 864e5) {
+    if (window.KHCal?.dayState?.(new Date(t).toISOString().slice(0, 10)) !== 'closed') return false;
+  }
+  return true;
+}
+function periodsFor(file) {
+  const latest = DS.periods.j;
+  if (latest && (!file || latest.asOf > file.asOf)) file = latest;
+  if (!file || !file.c) return null;
+  const date = REPLAY?.date || (basisId() === 'krx-prev' ? CLOSE?.date : nxDrawn() && DATA?.nx?.t ? DATA.nx.t.date : DATA?.k?.date);
+  if (!date || file.asOf === date) return file;
+  if (periodMemo?.file === file && periodMemo.date === date) return periodMemo.value;
+  const roll = file.roll, base = roll?.base?.[date];
+  if (!base || !file.base || !Array.isArray(roll.dates) || !roll.c) return null;
+  const keys = ['w1', 'm1', 'm3', 'ytd', 'y1'];
+  const dates = keys.map(k => file.base[k]).concat(roll.dates);
+  const columns = keys.map(k => dates.indexOf(base[k]));
+  if (columns.includes(-1)) return null;
+  const known = yearEndKnown(file.asOf, date);
+  if (!known) columns[keys.indexOf('ytd')] = -1;
+  const c = Object.create(null);
+  for (const [code, row] of Object.entries(file.c)) {
+    c[code] = columns.map(i => i < 0 ? null : i < keys.length ? row[i] : roll.c[code]?.[i - keys.length] ?? null);
+  }
+  const value = { asOf: file.asOf, base: known ? base : { ...base, ytd: null }, c };
+  periodMemo = { file, date, value };
+  return value;
+}
+const PER = () => periodsFor(DS.periods.j), FLO = () => DS.flows.j;
+async function maybeReloadPeriods(force = false) {
+  const d = DS.periods;
+  if (MODE !== 'live' || d.busy || d.st !== 'ok' || !DATA.k || d.j.asOf >= DATA.k.date
+      || (!force && Date.now() - d.at < 600000) || REPLAY) return;
+  d.at = Date.now();
+  d.busy = true;
+  const fresh = await loadData('periods', true);
+  d.busy = false;
+  if (!fresh?.c || !(fresh.asOf > d.j.asOf)) return;
+  d.j = fresh;
+  bump();
+  if (kind() === 'period') { renderAll(); refreshOpenViews(); }
+}
 function needForMetric() { if (kind() === 'period') need('periods'); if (isFlow()) need('flows'); if (state.market === 'THEME') need('themes'); }
 
 /* ───────────────── 시장 경보 (AGENTS §3-37 ⓐ): web/alerts.json + the quotes' hx ─────────────────
@@ -3734,27 +3806,37 @@ let basisPick = (() => {
 // NXT summary of the quotes: {n rows with nx, s 'pre'|'reg'|'after'|null, open (as the data says), t (kst of the latest NXT trade),
 // head (the Worker sent one), reg (rows trading on NXT's 메인마켓 that day), tv (rows carry NXT value)}
 function nxInfo(stocks, head, k) {
-  let n = 0, tm = -Infinity, open = 0, reg = 0, tv = 0;
+  let n = 0, tm = -Infinity, reg = 0, tv = 0, active = null;
   const cnt = { pre: 0, reg: 0, after: 0 };
   const r0 = k ? Date.parse(`${k.date}T09:00:00+09:00`) : NaN, r1 = k ? Date.parse(`${k.date}T15:30:00+09:00`) : NaN;
   for (const s of stocks) {
     const x = s.nx; if (!x) continue;
     n++; if (x.tm > tm) tm = x.tm;
     if (x.s in cnt) cnt[x.s]++;
-    if (x.o) open++;
+    if (x.o && x.s in cnt && isFinite(x.tm) && (!active || x.tm > active.tm)) active = x;
     if (x.s === 'reg' || (x.o && x.tm >= r0 && x.tm < r1)) reg++;
     if (x.tv != null) tv++;
   }
   const hd = head && typeof head === 'object' ? head : null;
-  const s = hd ? (hd.session in NX_NAME ? hd.session : null) : n ? Object.keys(cnt).reduce((a, b) => cnt[b] > cnt[a] ? b : a) : null;
-  return { n, s, open: !!s && (hd ? !!hd.open : open > 0), t: isFinite(tm) ? kst(new Date(tm)) : null, head: !!hd, reg, tv: tv > 0 };
+  const s = hd ? (hd.session in NX_NAME ? hd.session : null) : active ? active.s : n ? Object.keys(cnt).reduce((a, b) => cnt[b] > cnt[a] ? b : a) : null;
+  const openAt = active && active.s === s && (!hd || hd.open) ? kst(active.tm) : null;
+  return { n, s, open: !!openAt, openAt, t: isFinite(tm) ? kst(tm) : null, head: !!hd, reg, tv: tv > 0 };
 }
-// the NXT session of the quotes is open now: the data says so and the KST clock is inside its window, on the quotes' day
-function nxOpenNow() {
-  if (MODE !== 'live' || !DATA || !DATA.nx.open) return false;
-  const w = NX_WIN[DATA.nx.s], now = kst(new Date());
-  return !!w && !!now && !!DATA.k && now.date === DATA.k.date && now.hm >= w[0] && now.hm < w[1];
+// A schedule alone is not a live signal. The clock, price selector and NXT card share this check.
+const marketNow = () => kst(window.KH?.now?.() ?? Date.now());
+function nxtOpenSession() {
+  if (MODE !== 'live' || !DATA?.nx?.openAt || !DATA.k) return null;
+  const { s, openAt } = DATA.nx, now = marketNow(), cal = window.KHCal;
+  if (now.date !== DATA.k.date || openAt.date !== now.date || cal?.dayState?.(now.date) !== 'trading') return null;
+  const day = cal.dayInfo(now.date);
+  let [start, end] = NX_WIN[s];
+  if (day?.kind === 'special' && day.open && day.close) {
+    if (s === 'after') start = day.close.replace(':', '');
+    if (s === 'reg') { start = day.open.replace(':', ''); end = day.close.replace(':', ''); }
+  }
+  return now.hm >= start && now.hm < end && openAt.hm >= start && openAt.hm <= now.hm ? s : null;
 }
+const nxOpenNow = () => nxtOpenSession() !== null;
 // (no quotes yet: null — shown as 'regular', and a stored pick waits for the first quotes)
 function phaseNow() {
   if (MODE !== 'live' || !DATA || marketOpen()) return 'regular';
@@ -3784,18 +3866,24 @@ function krxTime() {
 // → true when what is drawn changed
 function syncBasis() {
   const ph0 = phaseNow(), ph = ph0 || 'regular';
-  if (basisPick && ph0 && basisPick.phase !== ph) { basisPick = null; store.set('basis', null); }
+  const waiting = DATA.nx?.open && (!window.KHCal || window.KHCal.dayState?.(DATA.k?.date || marketNow().date) === 'pending');
+  if (basisPick && ph0 && !waiting && basisPick.phase !== ph) { basisPick = null; store.set('basis', null); }
   const live = MODE === 'live' && !!DATA.stocks.length;
   const krx = krxSrc(ph);
   const nxt = live && DATA.nx.n > 0 && (ph !== 'regular' || DATA.nx.reg > 0);
   const legacy = live && !nxt && !DATA.nx.head && ph !== 'regular' && krx === 'close';
-  const opts = nxt ? ['krx', 'nxt', 'int'] : legacy ? ['krx', 'int'] : ['krx'];
+  const pending = live && krx === 'quote' && afterClose();
+  const opts = nxt ? ['krx', 'nxt', 'int'] : legacy ? ['krx', 'int'] : pending ? ['int'] : ['krx'];
   const def = nxt && ph !== 'closed' ? 'int' : 'krx';
-  const v = basisPick && opts.includes(basisPick.v) ? basisPick.v : def;
+  // Keep the user's preference until that day's closes arrive. Until then the
+  // post-close quote is integrated and must be identified as such everywhere.
+  const requested = basisPick && opts.includes(basisPick.v) ? basisPick.v : def;
+  const fallback = pending && requested === 'krx';
+  const v = fallback ? 'int' : requested;
   const kt = live ? krxTime() : 0;
-  const key = [ph, v, krx, nxt, legacy].join('|');
+  const key = [ph, v, krx, nxt, legacy, pending, fallback].join('|');
   if (key === BASIS.key) { if (kt !== BASIS.kt) { BASIS.kt = kt; bump(); } return false; }
-  BASIS = { key, phase: ph, v, krx, nxt, legacy, opts, show: opts.length > 1, kt };
+  BASIS = { key, phase: ph, v, krx, nxt, legacy, pending, fallback, opts, show: opts.length > 1, kt };
   bump();
   return true;
 }
@@ -3818,6 +3906,7 @@ const basisLive = () => BASIS.phase === 'regular' || (BASIS.v !== 'krx' && nxOpe
 // the header badge for what is drawn: {long, short (phones), title}
 function basisLabel() {
   const k = DATA.k, tq = k ? k.hhmm : '', reg = BASIS.phase === 'regular';
+  if (BASIS.fallback) return krxLabel();
   const tvTxt = DATA.nx.tv ? ', 거래대금은 두 시장 합이에요' : '예요';
   if (BASIS.v === 'nxt' && BASIS.nxt) {
     const n = DATA.nx, t = n.t ? n.t.hhmm : tq, ss = NX_NAME[n.s] || '';
@@ -3844,7 +3933,18 @@ function krxLabel() {
     return { long: `KRX ${y} 종가`, short: `${y} 종가`, title: `KRX는 9시에 열려요. ${dayName(CLOSE.date)} KRX 종가와 그날 등락률로 그려요` };
   }
   if (k && k.hm < '0900') return { long: 'KRX 장 시작 전', short: 'KRX 개장 전', title: 'KRX는 9시에 열려요. 지금 KRX 가격은 전일 종가라 등락이 0%예요' };
-  return { long: `통합 시세 · ${tq} 기준`, short: `통합 ${tq}`, title: '오늘 KRX 종가 자료가 아직 없어 네이버 통합 시세(NXT·시간외 거래 포함)로 그려요' };
+  return { long: `통합 시세 · ${tq} 기준`, short: `통합 ${tq}`, title: 'KRX 종가를 기다리는 동안 NXT·시간외 거래가 포함된 통합 시세로 그려요.' };
+}
+function basisCaption() {
+  const venue = { krx: 'KRX', nxt: 'NXT', int: '통합' }[BASIS.v];
+  const close = BASIS.v === 'krx' && BASIS.krx !== 'quote';
+  const tick = close ? CLOSE : BASIS.v === 'nxt' && DATA.nx.t ? DATA.nx.t : DATA.k;
+  if (!tick) return basisLabel().long;
+  const date = tick.date !== marketNow().date ? mdDay(tick.date) + ' ' : '';
+  if (close) return `KRX ${date}${hhmm(tick.hm)} 종가`;
+  if (BASIS.v === 'krx' && tick.hm < '0900') return 'KRX 개장 전';
+  const time = BASIS.v === 'int' ? intTime() : tick.hhmm;
+  return `${venue} ${date}${time} 기준` + (BASIS.fallback ? ' · KRX 종가 대기' : '');
 }
 // the value column's name for what is drawn: 거래대금 | NXT 거래대금 | 통합 거래대금
 function tvLabel() {
@@ -5332,7 +5432,7 @@ function peerRow(p, R, me, o, CR) {
 // under the price (§3-8, §3-10), while the rows carry NXT prices: the markets not drawn — under KRX its NXT price, under NXT its
 // KRX value, under 통합 both — or "NXT 거래 없음" for a stock without an NXT trade
 function nxRowEl(x) {
-  const t = x.t ? kst(x.t) : null, on = x.o && (BASIS.phase === 'regular' ? x.s === 'reg' : nxOpenNow());
+  const t = x.t ? kst(x.t) : null, on = x.o && t && t.date === DATA.k?.date && x.s === nxtOpenSession();
   return h('div', { class: 'nxrow' }, h('b', { text: `NXT ${NX_NAME[x.s] || ''}${on ? '' : ' 마감'}` }), h('span', { class: 'num', text: fmtInt(x.p) }),
     h('span', { class: 'num ' + cls(x.r), text: fmtPct(x.r) }), t ? h('span', { class: 'num', text: t.hhmm }) : null);
 }
@@ -6114,10 +6214,13 @@ function renderLegend() {
   const kids = [];
   if (REPLAY) kids.push(h('span', { class: 'lg lg-replay', text: `리플레이 ${hhmm(REPLAY.t)}` }));
   const grad = h('span', { class: 'grad', style: `background:linear-gradient(90deg,${P.join(',')})`, 'aria-hidden': 'true' });
-  const ticks = [h('span', { class: 'tk', 'data-sw': 'lo', text: `${MINUS}${fmtR(R)}%` }), grad, h('span', { class: 'tk', 'data-sw': 'hi', text: `+${fmtR(R)}%` })];
+  const ticks = h('span', { class: 'scale' },
+    h('span', { class: 'tk', 'data-sw': 'lo', text: `${MINUS}${fmtR(R)}%` }), grad,
+    h('span', { class: 'tk', 'data-sw': 'hi', text: `+${fmtR(R)}%` }));
   const themeOv = state.market === 'THEME' && state.theme == null;
   const size = themeOv ? '테마 시총' : state.sizeBy === 'cap' ? '시총' : sizeLabel();
-  const color = themeOv && naverThemeDay() ? '테마 등락률' : k === 'flow' ? '시총 대비 순매수' : metricLong();
+  const pending = k === 'period' && DS.periods.st === 'ok' && !PER()?.base?.[COLOR_METRICS[state.colorBy].key];
+  const color = pending ? '기간 기준가 갱신 대기' : themeOv && naverThemeDay() ? '테마 등락률' : k === 'flow' ? '시총 대비 순매수' : metricLong();
   const encoding = $('#mapEncoding'), text = `크기 ${size} · 색 ${color}`;
   if (encoding.textContent !== text) encoding.textContent = text;
   let missing = 0;
@@ -6148,6 +6251,7 @@ function renderLegend() {
       rangeAuto() ? h('span', { class: 'rauto', title: autoTitle() }, '자동 ±', h('span', { 'data-sw': 'auto', text: `${fmtR(R)}%` })) : null, ticks));
     if (k === 'period' && DS.periods.st === 'loading') kids.push(h('span', { class: 'lg note', text: '기간 수익률 데이터를 불러오는 중…' }));
     else if (k === 'period' && DS.periods.st === 'fail') kids.push(h('span', { class: 'lg note', text: '기간 수익률 데이터를 불러오지 못했어요' }));
+    else if (pending) kids.push(h('span', { class: 'lg note', text: '이 거래일의 비교 종가가 아직 없어요. 갱신되면 표시해요.' }));
     kids.push(h('span', { class: 'lg right' }, h('span', { class: 'k', text: '크기' }), h('b', { text: themeOv ? '테마 시가총액' : sizeLabel() })));
   }
   if (missing) kids.splice(REPLAY ? 2 : 1 + (k === 'flow' ? 1 : 0), 0, h('span', { class: 'lg' }, h('i', { class: 'sw nodsw' }), h('span', {}, '데이터 없음 ', h('span', { 'data-sw': 'miss', text: String(missing) }))));
@@ -6874,9 +6978,8 @@ function renderStatus() {
   else if (MODE === 'snapshot' && DATA.k) basisText = `스냅샷 · ${shortDay(DATA.k)} 기준`;
   else if (DATA.k && DATA.stocks.length) {
     if (blab) {
-      const label = basisLabel();
-      basisText = /\d\d:\d\d$/.test(label.short) ? label.short + ' 기준' : label.long;
-      mapBasis.title = label.title;
+      basisText = basisCaption();
+      mapBasis.title = basisLabel().title;
     } else basisText = `${open ? 'KRX · ' + DATA.k.hhmm : shortDay(DATA.k)} 기준`;
     if (!liveState.ok) basisText = `${navigator.onLine === false ? '오프라인' : '연결 지연'} · ${basisText}`;
   }
@@ -6898,7 +7001,10 @@ function renderStatus() {
     badge.title = '지도가 이 시각 시세로 그려져 있어요';
     return;
   }
-  el.classList.toggle('live', MODE === 'live' && liveState.ok && (open || DATA.afterHours || nxOpenNow()));
+  const now = marketNow();
+  const today = now.date === DATA.k?.date && window.KHCal?.dayState?.(now.date) === 'trading';
+  const moving = today && (open || (DATA.afterHours && now.hm >= '0800' && now.hm < '2000') || nxOpenNow());
+  el.classList.toggle('live', MODE === 'live' && liveState.ok && moving);
   el.classList.toggle('err', MODE === 'live' && !liveState.ok);
   const k = DATA.k, lastK = liveState.last ? kst(liveState.last) : null;
   if (MODE === 'snapshot') {
@@ -6916,6 +7022,7 @@ function renderStatus() {
     for (const b of bas.children) {
       const v = b.dataset.v;
       b.hidden = !BASIS.opts.includes(v);
+      b.disabled = v === 'krx' && !!BASIS.pending;
       b.setAttribute('aria-pressed', String(v === BASIS.v));
       if (v === 'nxt') {
         b.title = '넥스트레이드(NXT) 가격으로 그려요. NXT에서 거래되지 않는 종목은 KRX 값 그대로 빗금으로 보여요';
@@ -6926,7 +7033,7 @@ function renderStatus() {
       } else {
         const L = krxLabel();
         b.title = L.title;
-        b.setAttribute('aria-label', L.long);
+        b.setAttribute('aria-label', BASIS.pending ? 'KRX 종가 대기' : L.long);
       }
     }
     const L = basisLabel();
@@ -6939,10 +7046,10 @@ function renderStatus() {
     const venue = { krx: 'KRX', nxt: 'NXT', int: '통합' }[BASIS.v] || 'KRX', sfx = basisLive() ? '' : L.short.replace(/^(KRX|NXT|통합)\s*/, '');
     uiSwap(bchip.querySelector('.bcv'), venue);
     bchip.querySelector('.bcs').textContent = sfx ? `· ${sfx}` : '';
-    bchip.setAttribute('aria-label', `가격 기준 ${venue}${sfx ? ', ' + sfx : ''}, 바꾸기`);
+    bchip.setAttribute('aria-label', `가격 기준 ${basisText}, 바꾸기`);
     bchip.title = L.title;
     if (!bmenu.hidden) bmFill();
-    txt.textContent = (open || DATA.afterHours || nxOpenNow()) && lastK ? `${kstClock.format(liveState.last)} 갱신` : (okAsOf ? kstDayFmt.format(asOf) : '');
+    txt.textContent = moving && lastK ? `${kstClock.format(liveState.last)} 갱신` : (okAsOf ? kstDayFmt.format(asOf) : '');
   } else if (open) {
     badge.removeAttribute('role'); badge.removeAttribute('tabindex');
     txt.textContent = lastK ? `${kstClock.format(liveState.last)} 갱신` : '';
@@ -8273,6 +8380,7 @@ function feed(raw, src) {
   if (hadBasis !== BASIS.key) renderFooter();
   refreshOpenViews();                      // the open sheet / stock or theme tooltip follow every poll (they froze before)
   maybeReloadClose();
+  maybeReloadPeriods();
   // flashes follow the prices as drawn (NXT, KRX quotes); KRX closes do not move
   flashChanged(changed);
   if (fancy()) { const dot = $('#status .dot'); if (dot) { dot.classList.remove('beat'); requestAnimationFrame(() => dot.classList.add('beat')); } }
@@ -8341,6 +8449,11 @@ function refresh() {
   }
   document.dispatchEvent(new CustomEvent('kh:refresh'));
   const jobs = [liveState.inflight || poll()];
+  if (BASIS.pending) jobs.push(loadClose(true));
+  if (kind() === 'period' && !PER()?.base?.[COLOR_METRICS[state.colorBy].key]) {
+    if (DS.periods.st === 'fail') need('periods');
+    else jobs.push(maybeReloadPeriods(true));
+  }
   if (extraWanted().length) jobs.push(pollExtra());
   if (state.market === 'THEME') jobs.push(pollThemes());
   ixSync(true);
@@ -8566,6 +8679,7 @@ window.KH = {
   ohlc: khOhlc, candleIcon, candleBar,
   h,
   loadData: (name, fresh) => loadData(name, fresh),
+  periodsFor,
   sharedFetch,
   // 시장 경보 (AGENTS §3-37 ⓐ): of(code) → {keys, labels, live, file, when, quoteAt} | null · tags(code, {max, cls}) → the badges | null ·
   // note(code) → "한국거래소 지정 · M/D HH:MM 기준" | '' · aria(code) → ", 투자경고" | '' · info() → {asOf, at, n, count, fresh, when} | null;
@@ -8604,8 +8718,9 @@ window.KH = {
   autoSteps: unit => (unit === 'bp' || unit === '%' ? AUTO_STEPS_ZONE[unit] : AUTO_STEPS).slice(),
   market: () => ({ THEME: 'theme', WATCH: 'watch', WORLD: 'world', CMDTY: 'cmdty', CAL: 'cal' })[state.market] || state.market,
   basis: basisId,
+  nxtOpenSession,
   setBasis(v) {
-    if (!BASIS.opts.includes(v) || v === BASIS.v) return false;
+    if (!BASIS.opts.includes(v) || (BASIS.pending && v === 'krx') || v === BASIS.v) return false;
     basisPick = { v, phase: BASIS.phase, at: Date.now() };
     store.set('basis', basisPick);
     if (!syncBasis()) return false;
@@ -8615,7 +8730,7 @@ window.KH = {
     emitBasis();
     return true;
   },
-  basisOpts: () => BASIS.opts.slice(),
+  basisOpts: () => BASIS.opts.filter(v => !(BASIS.pending && v === 'krx')),
   filterCodes(codes, label) {
     if (codes == null) {
       if (!CODE_FILTER) return;
@@ -8699,14 +8814,30 @@ window.KH = {
 /* phones: the basis chip's menu (a bottom sheet): KRX · NXT · 통합 with a line each; arrows / Home / End move, Enter picks, Esc closes,
    focus returns to the chip. Picking goes through the same #basis buttons as on desktop. */
 const BM_DESC = {
-  krx: () => (BASIS.phase === 'pre' ? '한국거래소 · 장 전에는 어제 종가' : '한국거래소(KRX) 가격'),
+  krx: () => BASIS.pending ? '정규장 종가를 기다리고 있어요' : BASIS.krx === 'prev' ? '직전 거래일 종가' : '한국거래소(KRX) 가격',
   nxt: () => '넥스트레이드(NXT) 가격 · NXT에 없는 종목은 KRX 값(빗금)',
   int: () => (BASIS.legacy ? '정규장 뒤 NXT·시간외가 섞인 마지막 가격' : '두 시장 중 더 최근 체결가 · 등락은 KRX 기준가 대비'),
 };
 function bmFill() {
   const box = bmenu.firstElementChild;
-  box.replaceChildren(h('div', { class: 'bm-t', text: '가격 기준' }), ...BASIS.opts.map(v => h('button', { type: 'button', class: 'bm-it', role: 'menuitemradio', 'data-v': v, 'aria-checked': String(v === BASIS.v), tabindex: '-1' },
-    h('b', { text: { krx: 'KRX', nxt: 'NXT', int: '통합' }[v] }), h('span', { text: BM_DESC[v]() }))));
+  const active = box.contains(document.activeElement) ? document.activeElement.dataset.v : null;
+  // Quote refreshes normally change only the description. Retain the focused node.
+  if (box.dataset.options !== BASIS.opts.join()) {
+    box.dataset.options = BASIS.opts.join();
+    box.replaceChildren(h('div', { class: 'bm-t', text: '가격 기준' }), ...BASIS.opts.map(v =>
+      h('button', { type: 'button', class: 'bm-it', role: 'menuitemradio', 'data-v': v, tabindex: '-1' },
+        h('b', { text: { krx: 'KRX', nxt: 'NXT', int: '통합' }[v] }), h('span'))));
+  }
+  for (const b of box.querySelectorAll('.bm-it')) {
+    const v = b.dataset.v;
+    b.setAttribute('aria-checked', String(v === BASIS.v));
+    b.setAttribute('aria-disabled', String(v === 'krx' && !!BASIS.pending));
+    const desc = v === BASIS.v ? basisCaption() + ' · ' + BM_DESC[v]() : BM_DESC[v]();
+    if (b.lastChild.textContent !== desc) b.lastChild.textContent = desc;
+  }
+  if (active && !box.contains(document.activeElement)) {
+    (box.querySelector(`[data-v="${active}"]`) || box.querySelector('[aria-checked="true"]'))?.focus({ preventScroll: true });
+  }
 }
 function bmOpen() {
   bmFill();
@@ -8723,6 +8854,7 @@ bchip.addEventListener('click', () => (bmenu.hidden ? bmOpen() : bmClose()));
 bmenu.addEventListener('click', e => {
   const it = e.target.closest('.bm-it');
   if (!it) { if (!e.target.closest('.bm-in')) bmClose(); return; }
+  if (it.getAttribute('aria-disabled') === 'true') return;
   const b = $(`#basis button[data-v="${it.dataset.v}"]`);
   bmClose();
   if (b && it.dataset.v !== BASIS.v) b.click();
@@ -8739,6 +8871,13 @@ narrowMQ.addEventListener('change', () => bmClose(false));
 uiSheetDrag(bmenu.firstElementChild, { zone: '.bm-in', on: () => !bmenu.hidden, close: () => bmClose() });
 
 /* KRX · NXT · 통합 (§3-8, §3-10): the pick lasts while the session phase lasts (khm.basis) */
+document.addEventListener('kh:calendar', () => {
+  if (MODE !== 'live' || !DATA?.stocks.length) return;
+  const resolved = periodMemo?.value.base.ytd === null && yearEndKnown(periodMemo.file.asOf, periodMemo.date);
+  if (resolved) { periodMemo = null; bump(); }
+  if (syncBasis() || resolved) { snapShown(); renderAll(); refreshOpenViews(); emitBasis(); }
+  renderStatus();
+});
 $('#basis').addEventListener('click', e => {
   const b = e.target.closest('button[data-v]');
   if (!b || b.dataset.v === BASIS.v) return;

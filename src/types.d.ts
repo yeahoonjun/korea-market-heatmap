@@ -161,6 +161,7 @@ export interface KHApi {
   candleBar(o: { pc: number; o: number; h: number; l: number; c: number } | null, range?: number): HTMLElement;
   h<K extends keyof HTMLElementTagNameMap>(tag: K, props?: Record<string, any> | null, ...kids: any[]): HTMLElementTagNameMap[K];
   loadData(name: 'themes' | 'periods' | 'flows' | 'names' | 'close' | 'alerts' | 'marks' | 'market' | 'groups', fresh?: boolean): Promise<any>;
+  periodsFor(file: any): { asOf: string; base: Record<string, string | null>; c: Record<string, (number | null)[]> } | null;
   sharedFetch: {
     (url: string, opts?: { ttl?: number; force?: boolean; timeout?: number; init?: RequestInit }): Promise<any>;
     peek(url: string): { data: any; at: number } | null;
@@ -179,6 +180,7 @@ export interface KHApi {
   setReplay(frame: Record<string, any> | null, opts?: { tween?: number; easing?: 'out' | 'linear' }): void;
   index(): Record<string, { value: number; change: number; ratio: number }> | null;
   marketStatus(): Record<string, string>;
+  nxtOpenSession(): 'pre' | 'reg' | 'after' | null;
   motion(): MotionMode;
   addSetting(opts: Record<string, any>): any;
   getSetting(key: string): any;
@@ -240,6 +242,7 @@ declare global {
       footText?(): string;
       next?(opts?: { now?: number; minStar?: number }): Record<string, any> | null;
       dayInfo?(date: string): { kind: 'closed' | 'special'; note: string; open?: string; close?: string; tentative?: string } | null;
+      dayState?(date: string): 'trading' | 'closed' | 'pending' | 'unknown';
       ensureUpcoming?(force?: boolean): Promise<void>;
       openEvent?(e: Record<string, any>, opener?: HTMLElement | null): void;
       exDates?(code: string): Array<Record<string, any>>;

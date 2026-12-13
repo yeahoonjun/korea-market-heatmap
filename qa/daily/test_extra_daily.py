@@ -6,6 +6,7 @@ streak() · streaks over gaps, profile_flags() (alert / 관리 / 거래정지 ru
 mark_row() · build_periods() + build_marks() (marks.json from the periods chart call: tv20, 52-week window, halted / new listings / stale,
 previous row kept on failure, >3 % failing keeps the old marks.json but periods is still written)."""
 import importlib.util, json, os, sys, tempfile
+from unittest.mock import patch
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 spec = importlib.util.spec_from_file_location("build_daily", os.path.join(ROOT, "scripts", "build_daily.py"))
@@ -198,6 +199,14 @@ with tempfile.TemporaryDirectory() as d:
     B.LIMIT[0] = None
     pe, part = B.build_periods(fsnap)
     t("build_periods returns periods (as before) + the marks part", pe["asOf"] == "2026-11-20" and len(pe["c"]) == len(CODES) and part["from"] == FROM)
+    roll = pe["roll"]
+    t("next Monday uses the preceding Monday, not Friday minus a week",
+      roll["base"]["2026-11-23"]["w1"] == "2026-11-16" and len(roll["base"]) == 7)
+    t("last supported week uses the latest available close without requesting future data",
+      roll["base"]["2026-11-27"]["w1"] == pe["asOf"] and max(roll["dates"]) == pe["asOf"] and
+      roll["c"]["005930"][roll["dates"].index(pe["asOf"])] == base[-1][1])
+    t("the New Year switches year-to-date to the last December close",
+      B.period_bases(_dt.date(2027, 1, 4), ["2025-12-30", "2026-12-24", "2026-12-30"])["ytd"] == "2026-12-30")
     m = B.build_marks(fsnap, part)
     t("marks top: asOf = periods asOf, unit, tvn, from", (m["asOf"], m["unit"], m["tvn"], m["from"]) == ("2026-11-20", "억원", 20, FROM))
     t("every stock with a candle in the window has a row", set(m["c"]) == set(CODES))
@@ -239,6 +248,45 @@ with tempfile.TemporaryDirectory() as d:
     mm = json.load(open(os.path.join(d, "marks.json")))
     t("main(): --only periods also writes marks.json (fresh rows, stale only the short chart)", mm["asOf"] == "2026-11-20" and mm["stale"] == {"000040": SES[-3]}
       and mm["c"]["000010"][0] == 20)
+
+    print("isolation: a theme provider outage must not hold back prices or the other feeds")
+    prices_file = os.path.join(d, "periods.json")
+    theme_file = os.path.join(d, "themes.json")
+    for path in (prices_file, theme_file):
+        with open(path, "w") as f:
+            json.dump({"asOf": "2026-11-19"}, f)
+    newer = {"asOf": "2026-11-20"}
+    with patch.object(B, "build_themes", side_effect=RuntimeError("HTTP 404")), \
+            patch.object(B, "build_flows", return_value=newer), patch.object(B, "build_alerts", return_value=newer), \
+            patch.object(sys, "argv", ["build_daily.py", "--out", d]):
+        status = 0
+        try:
+            B.main()
+        except SystemExit as exc:
+            status = exc.code
+    t("a failed feed is still reported", status == 1)
+    t("no previous themes are replaced by an empty feed", json.load(open(theme_file))["asOf"] == "2026-11-19")
+    t("periods, flows and alerts all advance despite a failed theme API",
+      all(json.load(open(os.path.join(d, name + ".json")))["asOf"] == "2026-11-20"
+          for name in ("periods", "flows", "alerts")))
+    with patch.object(B, "get_json", side_effect=[{"groups": [{"no": 1}], "totalCount": 2}, {"groups": []}]):
+        try:
+            B.build_themes(fsnap)
+            rejected = False
+        except RuntimeError:
+            rejected = True
+    t("an incomplete final page cannot silently replace all the themes", rejected)
+
+print("evening flows with a delayed snapshot")
+def trend(url, **kw):
+    return [dict(bizdate=day, closePrice=10000, foreignerPureBuyQuant=qty, organPureBuyQuant=-qty,
+                 individualPureBuyQuant=0) for day, qty in [("20261211", 80000), ("20261209", 12000)]]
+B.get_json = trend
+with tempfile.TemporaryDirectory() as d:
+    B.OUT[0] = d
+    rows = B.build_flows({"asOf": "2026-12-09", "stocks": [{"c": "005930"}]})
+    t("a newer first row does not hide usable rows or leak future prices into the totals",
+      rows["asOf"] == "2026-12-09" and rows["f"]["005930"][0:2] == [1.2, -1.2])
 
 print(f"\n{ok} passed, {bad} failed")
 sys.exit(1 if bad else 0)

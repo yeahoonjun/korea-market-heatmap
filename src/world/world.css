@@ -126,7 +126,7 @@ html[data-theme="glass-dark"]{--kw-lb-bg:#06070a; --kw-lb-edge:inset 0 1px 3px r
 .kw-retry.sm{margin:0 0 0 var(--space-3);padding:0 var(--space-5);font-size:var(--fs-sm)}
 
 /* header toggles: 지역순 · 등락률순, 목록 · 지도 — the template's segment exactly (deep tray + one raised indicator, KH.ui.seg: every
-   edge on --sp-lead, the shape kept; press = the theme's filter, the cells do not sink; --h-key on phones) */
+   edge on --sp-lead, the shape kept; press = the theme's filter, the cells do not sink; --h-row on phones) */
 .kw-tools{display:flex;align-items:center;gap:var(--space-4)}
 .kw-seg[hidden]{display:none}
 
@@ -296,6 +296,9 @@ html[data-motion="reduced"] .kw-lbp{display:none}
 .kw-geo[hidden],.kw-gnote[hidden]{display:none}
 .kw-gnote{display:flex;align-items:center;gap:var(--space-3);flex-wrap:wrap;margin:0 0 var(--space-4);padding:var(--space-4) var(--space-5);border-radius:var(--r-row);background:var(--panel2);box-shadow:inset 0 0 0 1px var(--line2);font-size:var(--fs-md);color:var(--fg2)}
 .kw-gnote .kw-retry.sm{margin-left:auto}
+.kw-customs-status{margin-top:var(--space-4);line-height:var(--lh-text)}
+.kw-customs-status .kw-retry[hidden]{display:none}
+@media (max-width:760px){.kw-customs-status .kw-retry{min-height:var(--h-row)}}
 .kw-gmap{position:relative;background:var(--map-bg,#000);border-radius:var(--r-map);box-shadow:var(--map-sh,none);overflow:hidden;user-select:none;-webkit-user-select:none;touch-action:manipulation}
 .kw-gsvg{display:block}
 .kw-gsea{fill:var(--kw-sea)}
@@ -379,6 +382,8 @@ html[data-motion="reduced"] .kw-lbp{display:none}
 .kw-peers-h{width:100%;font-size:var(--fs-sm);font-weight:600;color:var(--muted);margin-bottom:1px}
 .kw-peers button{position:relative;display:inline-flex;align-items:center;gap:var(--space-3);height:var(--h-key);padding:0 var(--space-5);border-radius:var(--r-chip);border:0;background:var(--chip-bg);box-shadow:var(--key-sh);font-size:var(--fs-sm);color:var(--fg2);white-space:nowrap;font-variant-numeric:tabular-nums;transition:transform var(--c-fast) var(--c-out),filter var(--c-fast) var(--c-out),background-color var(--sp-close-dur) var(--sp-close),box-shadow var(--sp-close-dur) var(--sp-close),color var(--sp-close-dur) var(--sp-close)}
 .kw-peers button .v{font-weight:600}
+/* Preserve the data colour on the selected chip without mixing it with the amber fill. */
+.kw-peers button[aria-pressed="true"] .v{background:var(--gl-plate,var(--panel));border-radius:var(--r-badge);padding:0 var(--space-1);margin:0 calc(-1 * var(--space-1))}
 /* ② 단단한 이동 (AGENTS §3-38): the colour change is `fade` in / `close` out, nothing moves */
 .kw-peers button[aria-pressed="true"]{background:var(--chip-on);box-shadow:inset 0 0 0 1.5px var(--chip-ring);color:var(--fg);transition:transform var(--c-fast) var(--c-out),filter var(--c-fast) var(--c-out),background-color var(--sp-fade-dur) var(--sp-fade),box-shadow var(--sp-fade-dur) var(--sp-fade),color var(--sp-fade-dur) var(--sp-fade)}
 @media (hover:hover) and (pointer:fine){.kw-peers button:hover{color:var(--fg)}}
@@ -505,7 +510,6 @@ html[data-theme^="glass"] .kw-sheet :is(.up,.dn):not(svg){background:var(--gl-pl
   .kw-bar{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:var(--space-1) var(--space-4)}
   .kw-title{grid-area:1/1;min-width:0;overflow:hidden;text-overflow:ellipsis}
   .kw-tools{grid-area:1/2;gap:var(--space-3)}
-  .kw-seg>button{min-width:var(--h-key)}   /* two-letter cells (목록 · 지도) stay ≥ 40 wide to press */
   .kw-sum{grid-area:2/1;gap:var(--space-2);min-width:0}
   .kw-time{grid-area:2/2;margin-left:0;text-align:right}
   .kw-legend .right{margin-left:0}
@@ -530,10 +534,10 @@ html[data-theme^="glass"] .kw-sheet :is(.up,.dn):not(svg){background:var(--gl-pl
   .kw-peers button .n{min-width:0;overflow:hidden;text-overflow:ellipsis}
   .kw-peers button .v{flex:none}
 }
-/* 44px to press on touch screens, the drawn size unchanged; segment buttons (40px on phones) grow only up and down, into the tray */
+/* 44px to press on touch screens. Timeframes can use the space above and below the tray. */
 @media (pointer:coarse){
   :is(.kw-x,.kw-retry,.kw-peers button,.kw-snap-a)::before{content:"";position:absolute;left:50%;top:50%;width:max(100%,44px);height:max(100%,44px);transform:translate(-50%,-50%)}
-  :is(.kw-seg,.kw-tf)>button::before{content:"";position:absolute;left:0;right:0;top:50%;height:max(100%,44px);transform:translateY(-50%)}
+  .kw-tf>button::before{content:"";position:absolute;left:0;right:0;top:50%;height:max(100%,44px);transform:translateY(-50%)}
 }
 
 /* ticker → 코스피 / 코스닥: today's line in the detail sheet */

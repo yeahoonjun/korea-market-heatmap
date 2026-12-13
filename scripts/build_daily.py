@@ -29,6 +29,7 @@ Sources (data/ENDPOINTS_EXTRA.md §1, §6, §7, §9):
            + stock.naver.com/api/domestic/market/stock/default?orderType=marketAlertType (3 calls, cross-check only)
 """
 import argparse
+from bisect import bisect_right
 import datetime as dt
 import gzip
 import json
@@ -101,12 +102,14 @@ def get_json(url, tries=5, ua=None, referer="https://m.stock.naver.com/"):
             return json.loads(raw)
         except urllib.error.HTTPError as e:
             err = f"HTTP {e.code}"
-            if e.code in (400, 404):       # permanent: no point retrying
+            # A public list can briefly return 404 during a provider refresh.
+            if e.code == 400 or (e.code == 404 and not url.startswith(f"{M_API}/stocks/theme?")):
                 break
         except Exception as e:  # noqa: BLE001  (timeouts, resets, bad JSON)
             err = repr(e)
-        stats["retries"] += 1
-        time.sleep(min(20, 1.0 * 2 ** i) + random.random())
+        if i + 1 < tries:
+            stats["retries"] += 1
+            time.sleep(min(20, 1.0 * 2 ** i) + random.random())
     raise RuntimeError(f"GET failed: {url} ({err})")
 
 
@@ -201,6 +204,7 @@ def check_trading_day(wait=False):
     if os.environ.get("GITHUB_OUTPUT"):
         with open(os.environ["GITHUB_OUTPUT"], "a") as f:
             f.write(f"session_end={end}\n")
+            f.write(f"trade_date={now:%Y-%m-%d}\n")
     if wait:
         ready = dt.datetime.strptime(now.strftime("%Y%m%d") + end, "%Y%m%d%H%M").replace(tzinfo=KST) \
             + dt.timedelta(minutes=2)               # the 1-min bars of the last minute need a moment to appear
@@ -257,12 +261,19 @@ def short_why(text, cap=WHY_MAX):
 
 def build_themes(snap):
     groups = {}
-    for page in (1, 2, 3, 4):
+    expected = 0
+    for page in range(1, 11):
         d = get_json(f"{M_API}/stocks/theme?page={page}&pageSize=100")
-        for g in d.get("groups") or []:
+        rows = d.get("groups") or []
+        expected = max(expected, int(d.get("totalCount") or 0))
+        for g in rows:
             groups.setdefault(g["no"], g)
-        if len(groups) >= int(d.get("totalCount", 0)) or not d.get("groups"):
+        if (expected and len(groups) >= expected) or not rows or (not expected and len(rows) < 100):
             break
+    else:
+        raise RuntimeError("theme pagination did not finish")
+    if not groups or len(groups) < expected:
+        raise RuntimeError(f"incomplete theme list ({len(groups)} groups)")
     log(f"themes: {len(groups)} in list")
     snap_cap = {s["c"]: s["cap"] for s in snap["stocks"]}
     glist = list(groups.values())
@@ -348,6 +359,19 @@ def month_back(d, n):
             day -= 1
 
 
+def period_bases(day, dates):
+    """Trading-day closes on or before the calendar targets, including holiday gaps."""
+    targets = (day - dt.timedelta(days=7), month_back(day, 1), month_back(day, 3),
+               dt.date(day.year - 1, 12, 31), month_back(day, 12))
+    result = {}
+    for key, target in zip(PERIOD_ORDER, targets):
+        i = bisect_right(dates, target.isoformat()) - 1
+        if i < 0:
+            raise RuntimeError(f"reference chart does not reach {key} ({target})")
+        result[key] = dates[i]
+    return result
+
+
 def build_periods(snap):
     """Bases are anchored to the LATEST TRADING DAY OF THE DATA (the snapshot's date / the last bar of the
     reference stock), never to the wall clock, so re-running on a later day or a weekend gives the same bases.
@@ -362,22 +386,18 @@ def build_periods(snap):
     data_day = dt.date.fromisoformat(snap["asOf"][:10])
     ref = day_bars(REF, ymd(data_day - dt.timedelta(days=420)), ymd(data_day))
     dates = [d for d, _ in ref]
+    if not dates:
+        raise RuntimeError("empty reference chart")
     last = dates[-1]
     last_d = dt.date.fromisoformat(last)
     if last_d != data_day:
-        log(f"periods: WARNING reference last bar {last} != snapshot day {data_day}; anchoring to {last}")
-    target = {"w1": last_d - dt.timedelta(days=7), "m1": month_back(last_d, 1), "m3": month_back(last_d, 3),
-              "y1": month_back(last_d, 12)}
-    base = {}
-    for k, t in target.items():
-        cand = [d for d in dates if d <= t.isoformat()]
-        if not cand:
-            raise RuntimeError(f"reference chart does not reach {k} ({t})")
-        base[k] = cand[-1]
-    prev_year = [d for d in dates if d < f"{last_d.year}-01-01"]
-    if not prev_year:
-        raise RuntimeError("reference chart does not reach last year-end")
-    base["ytd"] = prev_year[-1]
+        raise RuntimeError(f"periods: reference last bar {last} != snapshot day {data_day}")
+    base = period_bases(last_d, dates)
+    # Through D+7 every requested comparison close is already in the D chart.
+    # Share one column per extra date across all quote days and all five metrics.
+    ahead = [last_d + dt.timedelta(days=n) for n in range(1, 8)]
+    roll = {d.isoformat(): period_bases(d, dates) for d in ahead}
+    extra = sorted({day for row in roll.values() for day in row.values()} - set(base.values()))
     off = {k: len(dates) - 1 - dates.index(base[k]) for k in PERIOD_ORDER}
     order = PERIOD_ORDER
     log(f"periods: ref {REF} last bar {last}; base " + ", ".join(f"{k}={base[k]}(-{off[k]} sessions)" for k in order))
@@ -393,29 +413,24 @@ def build_periods(snap):
         except RuntimeError as e:
             log("  ", e)
             return code, None, None, False
-        bars = [(d, c) for d, c, *_ in cand]
+        sessions = [d for d, *_ in cand]
         mk = mark_row(cand, w_from, dates)            # same response, no extra call
         out = []
-        for k in order:
-            v = None
-            for d, c in bars:                             # on/before the base date; older than listing -> null
-                if d <= base[k]:
-                    v = c
-                else:
-                    break
-            if v is not None and bars[0][0] > base[k]:
-                v = None
+        for day in [*base.values(), *extra]:
+            i = bisect_right(sessions, day) - 1
+            v = cand[i][1] if i >= 0 else None           # older than listing -> null
             out.append(None if v is None else (int(v) if float(v).is_integer() else v))
         return code, out, mk, True
 
     pcodes = [s["c"] for s in snap["stocks"]]
     got = pmap(one, pcodes[:LIMIT[0]] if LIMIT[0] else pcodes)
     res = {code: out for code, out, _, _ in got}
-    c = {k: v for k, v in res.items() if v is not None}
+    c = {k: v[:len(order)] for k, v in res.items() if v is not None}
     nulls = [sum(v[i] is None for v in c.values()) for i in range(5)]
     log(f"periods: {len(c)}/{len(res)} stocks, nulls per period {dict(zip(order, nulls))}, "
         f"{len(res) - len(c)} fetch failures")
     periods = {"asOf": last, "base": {k: base[k] for k in order}, "off": {k: off[k] for k in order}, "c": c}
+    periods["roll"] = {"base": roll, "dates": extra, "c": {k: res[k][len(order):] for k in c}}
     return periods, {"asOf": last, "from": w_from, "got": [(code, mk, ok) for code, _, mk, ok in got]}
 
 
@@ -608,7 +623,9 @@ def build_flows(snap, fake_publish=None):
             if rows and rng.random() >= fake_publish:
                 res[code] = rows[1:]                  # drop the newest row, as if not yet published
     usable = {c: ([r for r in rows if r[1] is not None] if rows else rows) for c, rows in res.items()}
-    seen = [r[0][0] for r in usable.values() if r and r[0][0] <= snap_day]
+    # A delayed snapshot may be older than the newest trend row. Filter rows
+    # before selecting each stock's newest date, not whole stocks afterwards.
+    seen = [r[0] for rows in usable.values() for r in (rows or []) if r[0] <= snap_day]
     if not seen:
         raise RuntimeError("no trend rows at all")
     asof = max(seen)
@@ -621,10 +638,12 @@ def build_flows(snap, fake_publish=None):
         rows = [r for r in rows if r[0] <= asof] if rows else rows
         if not rows:                               # fetch failure or no usable rows
             failed += 1
-            if code in prev_f and prev_asof:       # previous flows.json value, flagged with its date
+            saved_day = (prev or {}).get("stale", {}).get(code, prev_asof)
+            if code in prev_f and saved_day and saved_day <= iso(asof):
                 old = list(prev_f[code])
                 f[code] = old + [None] * (11 - len(old)) if len(old) < 11 else old   # an older 7-column file
-                stale[code] = prev_asof
+                if saved_day < iso(asof):
+                    stale[code] = saved_day
                 kept_prev += 1
             continue
         start = rows[0][0]                         # streaks walk every row from the same newest usable day, gaps included
@@ -779,35 +798,33 @@ def main():
     t0 = time.time()
     snap = load_snapshot()
     failed = []
-    for name, fn in (("themes", build_themes), ("periods", build_periods), ("flows", build_flows), ("alerts", build_alerts)):
+    for name, fn in (("periods", build_periods), ("themes", build_themes), ("flows", build_flows), ("alerts", build_alerts)):
         if a.only and name not in a.only:
             continue
         t = time.time()
-        if name == "alerts":
-            # the slowest part and the least important: when it fails the other files still get written and committed
-            try:
+        try:
+            if name == "periods":
+                obj, part = fn(snap)
+                try:                         # marks.json comes from the same chart responses (no extra calls)
+                    write_json("marks.json", build_marks(snap, part))
+                except RuntimeError as e:    # too many failures: the old marks.json stays, periods is still written
+                    log(f"::warning::{e}")
+            elif name == "themes":
+                obj, why = fn(snap)
+                write_theme_why(why, obj["asOf"])
+            elif name == "flows":
+                obj = fn(snap, a.fake_publish)
+            else:
                 obj = fn(snap)
-            except RuntimeError as e:
-                log(f"::warning::{e}")
-                failed.append(name)
-                continue
-        elif name == "flows":
-            obj = fn(snap, a.fake_publish)
-        elif name == "themes":
-            obj, why = fn(snap)
-            write_theme_why(why, obj["asOf"])
-        elif name == "periods":
-            obj, part = fn(snap)
-            try:                             # marks.json comes from the same chart responses (no extra calls)
-                write_json("marks.json", build_marks(snap, part))
-            except RuntimeError as e:        # too many failures: the old marks.json stays, periods is still written
-                log(f"::warning::{e}")
-        else:
-            obj = fn(snap)
+        except RuntimeError as e:
+            log(f"::warning::{name}: {e}")
+            failed.append(name)
+            continue
         write_json(f"{name}.json", obj)
         log(f"  {name}: {time.time() - t:.0f}s")
     log(f"done in {time.time() - t0:.0f}s, {stats['requests']} requests, {stats['retries']} retries")
-    if failed and a.only and set(a.only) <= set(failed):   # e.g. the morning `--only alerts` run: nothing to commit
+    if failed:
+        log("::error::failed data sources: " + ", ".join(failed))
         sys.exit(1)
 
 

@@ -219,6 +219,14 @@
     return out;
   }
   function dayInfo(d) { for (const v of bodiesIn(d, d)) if (v.body && v.body.days && v.body.days[d]) return v.body.days[d]; return null; }
+  // An empty holidays table confirms a normal weekday. A missing table confirms nothing.
+  function dayState(d) {
+    if ([0, 6].includes(wday(d))) return 'closed';
+    const block = st.blocks.get(blockOf(d)), days = block?.body?.days;
+    if (!block) return 'pending';
+    if (!days || typeof days !== 'object' || Array.isArray(days) || days[d]?.tentative) return 'unknown';
+    return days[d]?.kind === 'closed' ? 'closed' : 'trading';
+  }
 
   // ── what a row is: region (미국 · 한국), importance, filters
   const regionOf = e => (e.rg ? e.rg === 'us' : e.k === 'us' || /^cb:fomc/.test(e.id || '')) ? 'us' : 'kr';
@@ -730,9 +738,10 @@
   }
   if (KH.cardExtra && typeof KH.cardExtra.add === 'function') KH.cardExtra.add('exdate', exCardExtra);
   if (KH.MODE !== 'snapshot') {
-    setTimeout(() => ensureUpcoming(), 1800);
+    ensureUpcoming();
     st.cdTimer = setInterval(() => {
       if (document.hidden) return;
+      ensureUpcoming();
       if (st.on) refreshCd();
       document.dispatchEvent(new CustomEvent('kh:calendar'));
     }, 60e3);
@@ -741,5 +750,5 @@
   document.addEventListener('kh:watch', () => { if (st.on) refresh(); });
   document.addEventListener('visibilitychange', () => { if (!document.hidden && st.on) { const [a, b] = rangeNow(); ensure(a, b); } });
   window.KHCal = { show, hide, isOn: () => st.on, detailOpen: () => !!(dlg && dlg.open), footText: () => FOOT,
-    next: nextEvent, dayInfo, ensureUpcoming, openEvent: (e, el) => openDetail(e, el), exDates: exDatesOf, formatCountdown };
+    next: nextEvent, dayInfo, dayState, ensureUpcoming, openEvent: (e, el) => openDetail(e, el), exDates: exDatesOf, formatCountdown };
 })();

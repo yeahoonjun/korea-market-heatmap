@@ -98,7 +98,7 @@ const RATE_NOTE = '값은 연 수익률(%)이고 변화는 bp(1bp = 0.01%p)로 �
 const FUNDS_URL = 'api/funds', FUNDS_POLL_MS = 10 * 60e3, FUNDS_RETRY_MS = 2 * 60e3, FUND_PFX = 'fd:';
 const FUNDS = { data: null, tried: 0, gone: false, busy: null, chartGone: false };
 const CUSTOMS_URL = 'api/customs', CUSTOMS_PFX = 'cu:';
-const CUSTOMS = { data: null, tried: 0, gone: false, busy: null, chartGone: false };
+const CUSTOMS = { data: null, tried: 0, gone: false, busy: null, chartGone: false, err: null };
 const CUSTOMS_SRC = '관세청 · 월별 수출(백만 달러) · 공공데이터포털';
 const FUND_SRC = '금융투자협회 · 하루 한 번(전 영업일 기준)';
 const FUND_SUB = { forced: '하루 금액', forcedRatio: '미수금 대비' };
@@ -430,7 +430,8 @@ function customsItems(j) {
       status: 'CLOSE', tradedAt: null, delayed: 0, tz: null, ref: false, group: '주요 품목 월별 수출', gkey: 'customs', bp: null, eod: false, calc: false, via: '관세청', cm: true,
     });
   }
-  return items.length ? { asOf: j.asOf || null, month: j.month || null, stale: !!j.stale, items } : null;
+  return items.length ? { asOf: j.asOf || null, month: j.month || null, stale: !!j.stale,
+    partial: Array.isArray(j.partial) ? j.partial : [], items } : null;
 }
 function withFunds(d) {
   if (!d || d.kind !== 'commodity') return d;
@@ -458,20 +459,40 @@ function loadCustoms(force) {
   CUSTOMS.tried = now;
   CUSTOMS.busy = (async () => {
     try {
-      CUSTOMS.data = customsItems(await getJSON(CUSTOMS_URL));
+      const result = customsItems(await getJSON(CUSTOMS_URL));
+      if (!result) throw new Error('empty');
+      CUSTOMS.data = result;
       CUSTOMS.err = null;
+      failedW.delete('customs');
     } catch (e) {
-      if (e.status === 404) { CUSTOMS.gone = true; CUSTOMS.data = null; }
+      if (e.status === 404) CUSTOMS.gone = true;
       CUSTOMS.err = e;
     } finally { CUSTOMS.busy = null; }
     const d = S.data.commodity;
     if (d) {
-      const had = d.groups.some(g => g.key === 'customs');
       withFunds(d);
-      if ((had || CUSTOMS.data) && S.shown && S.kind === 'commodity' && els && !els.snap) render();
+      if (!force && S.shown && S.kind === 'commodity' && els && !els.snap) render();
     }
+    return !!CUSTOMS.data && !CUSTOMS.err;
   })();
   return CUSTOMS.busy;
+}
+function renderCustomsStatus() {
+  const { data, err, gone } = CUSTOMS, box = els.customsStatus;
+  const unavailable = gone || ['nokey', 'key', 'forbidden', 'notfound'].includes(err?.message);
+  const stale = data && (data.stale || err);
+  const partial = data?.partial.length;
+  const show = S.kind === 'commodity' && (err || stale || partial);
+  box.hidden = !show;
+  if (!show) return;
+  const label = data?.month?.replace('-', '.') || '';
+  const text = stale ? `관세청 월별 수출 · 갱신이 늦어 ${label} 기준 저장 자료를 보여 드려요.`
+    : partial ? '관세청 월별 수출 · 일부 품목이나 비교 자료가 빠졌어요. 품목별 기준월을 확인해 주세요.'
+    : unavailable ? '관세청 월별 수출 자료를 현재 제공할 수 없어요.'
+    : err?.message === 'empty' ? '관세청에 표시할 월별 수출 자료가 아직 없어요.'
+    : '관세청 월별 수출 자료를 불러오지 못했어요.';
+  if (box.firstChild.textContent !== text) box.firstChild.textContent = text;
+  box.lastChild.hidden = unavailable || !!data && !err;
 }
 // at most every 10 min while the 지표 tab is shown (the Worker caches an hour; the source changes once a day). 404 = a Worker
 // without the route: stop asking for this page. Other failures keep the last good values.
@@ -853,6 +874,12 @@ function scaffold() {
   const note = h('p', { class: 'kw-gnote', role: 'status', hidden: true }, '세계지도를 불러오지 못해서 목록으로 보여 드려요. ',
     retryKey('geo', async () => { GEO.state = 'idle'; await loadAtlas(true); return GEO.state === 'ready'; }, () => render(), 'sm',
       () => S.shown && S.kind === 'index' && S.view === 'map'));
+  const customsStatus = h('div', { class: 'kw-gnote kw-customs-status', role: 'status', hidden: true },
+    h('span'), retryKey('customs', () => loadCustoms(true), () => {
+      const focused = customsStatus.contains(document.activeElement);
+      render();
+      if (focused) els.list.querySelector('[data-g="customs"] .kw-lr')?.focus();
+    }, 'sm', () => S.shown && S.kind === 'commodity'));
   const seg = (name, label, opts) => uiSeg(h('div', { class: 'seg kw-seg', role: 'group', 'aria-label': label, 'data-kw': name },
     opts.map(([v, t]) => h('button', { type: 'button', 'data-v': v, 'aria-pressed': 'false' }, t))));
   const sortSeg = seg('sort', '정렬', [['group', '지역순'], ['pct', '등락률순']]);
@@ -865,13 +892,13 @@ function scaffold() {
   const src = h('p', { class: 'kw-src' });
   const live = h('div', { class: 'sr', role: 'status', 'aria-live': 'polite' });
   root.append(
-    h('section', { class: 'kw-stage' }, bar, note, list, map, geo, legend),
+    h('section', { class: 'kw-stage' }, bar, note, list, customsStatus, map, geo, legend),
     h('aside', { class: 'kw-side' },
       h('section', { class: 'card kw-card' }, h('h2', {}, h('span', { text: '많이 오른·내린' }), h('small', { class: 'kw-rank-sub' })), rank),
       h('section', { class: 'card kw-card' }, h('h2', {}, h('span', { text: '지금 열린 시장' }), h('small', { text: '현지 시각' })), open),
       src),
     live);
-  els = { map, list, geo, note, bar, tools, sortSeg, viewSeg, legend, rank, open, src, live, tiles: new Map(), heads: new Map(), boxes: null, mapW: 0,
+  els = { map, list, geo, note, customsStatus, bar, tools, sortSeg, viewSeg, legend, rank, open, src, live, tiles: new Map(), heads: new Map(), boxes: null, mapW: 0,
     rows: new Map(), listW: 0, listSig: '', g: null };
   root.__kw = true;
   map.addEventListener('click', e => { const t = e.target.closest('.kw-tile'); if (t) openDetail(t.dataset.k, t); });
@@ -991,6 +1018,7 @@ function render() {
   els.geo.hidden = mode !== 'geo';
   els.map.hidden = mode === 'list' || mode === 'geo';
   els.note.hidden = !geoFailed;
+  renderCustomsStatus();
   root.classList.toggle('kw-v-list', mode === 'list');
   root.classList.toggle('kw-v-geo', mode === 'geo');
   if (!d) {
@@ -1488,7 +1516,7 @@ function listGeom(W, minWide) {
 // sections → columns with heights as even as possible. Contiguous runs keep the reading order; when that leaves one
 // column much taller, the biggest sections are spread first (each column still lists its sections in the original order).
 function distribute(secs, n, rowH) {
-  const hs = secs.map(s => (s.head ? HEAD_H : 6) + s.items.length * rowH + SEC_PAD + (s.key === 'funds' ? 24 : 0) + kxHeight(s.key, rowH === ROW_HC));
+  const hs = secs.map(s => (s.head ? HEAD_H : 6) + s.items.length * rowH + SEC_PAD + (['funds', 'customs'].includes(s.key) ? 24 : 0) + kxHeight(s.key, rowH === ROW_HC));
   const colH = idx => idx.reduce((a, i) => a + hs[i], 0) + Math.max(0, idx.length - 1) * COL_GAP;
   n = Math.min(n, secs.length);
   if (n <= 1) return [secs];
@@ -1653,7 +1681,7 @@ function fillHead(sec, hd) {
     s.replaceChildren(dt ? `${mdText(dt, true)} 기준` : '');
   } else if (sec.key === 'customs') {
     const mo = sec.items.map(it => it.month).filter(Boolean).sort().pop();
-    s.replaceChildren(mo ? `${mo.slice(0, 4)}년 ${+mo.slice(5)}월 확정` : '월별');
+    s.replaceChildren(mo ? `${mo.slice(0, 4)}년 ${+mo.slice(5)}월 기준` : '월별');
   } else {
     const st = stateOf(cash);
     s.replaceChildren(h('i', { class: 'kw-sd ' + (st.open ? 'open' : 'close'), 'aria-hidden': 'true' }), st.text);
@@ -2546,7 +2574,7 @@ function customsHead(it) {
   return h('div', { class: 'kw-dh', 'data-k': it.key },
     h('div', { class: 'kw-path', text: `주요 품목 월별 수출 · 관세청 (HS ${it.hs || '—'})` }),
     h('div', { class: 'kw-nmrow' }, h('i', { class: 'kw-sw', style: `background:${colorOf(it, dScope())}` }), h('b', { id: 'kw-dt', text: it.name }),
-      h('span', { class: 'kw-st close', text: '월별 확정' })),
+      h('span', { class: 'kw-st close', text: CUSTOMS.data?.stale || CUSTOMS.err ? '저장 자료' : '월별 실적' })),
     h('div', { class: 'kw-px' }, bigNum(customsValKo(it), it.value), h('span', { class: 'kw-pc2 ' + (it.ratio == null ? 'flat' : cls(it.ratio)), text: yoyLine })),
     h('dl', { class: 'kw-meta' },
       h('dt', { text: '기준월' }), h('dd', { text: it.month ? `${it.month.slice(0, 4)}년 ${+it.month.slice(5)}월` : '—' }),
@@ -2558,7 +2586,7 @@ function customsHead(it) {
 }
 // the chart of a computed 달러/엔 comes from another source than its headline value: say so
 const srcLine = it => isFund(it) ? `출처: 금융투자협회 · 금융위원회 공공데이터포털 · ${FUND_SRC.split(' · ')[1]}`
-  : isCustoms(it) ? '출처: 관세청 · 공공데이터포털 · 월별 확정치'
+  : isCustoms(it) ? '출처: 관세청 · 공공데이터포털 · 월별 실적'
   : `출처: 네이버 증권${it.via ? ` (${it.via})` : ''} · ${delayText(it)}${it.eod ? '' : ' 시세'}${it.calc ? ' · 차트는 레피니티브 종가' : ''}`;
 // 코스피 / 코스닥 opened from the ticker: today's intraday line ({pts:[[unix s, value]], base}) above the daily chart
 function todayBox(T, it) {

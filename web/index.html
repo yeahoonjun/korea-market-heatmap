@@ -286,12 +286,15 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 .header-picker::backdrop{background:transparent}
 .header-picker-head{display:flex;align-items:center;justify-content:space-between;gap:var(--space-4);padding-left:var(--space-4)}
 .header-picker-head h2{margin:0;font-size:var(--fs-xl)}
-.header-picker-head button,.header-picker-list button{min-height:var(--h-row);border-radius:var(--r-key)}
-.header-picker-head button{min-width:var(--h-row);font-size:var(--fs-2xl)}
-.header-picker-list{display:grid;gap:var(--space-1)}
-.header-picker-list button{padding:0 var(--space-4);text-align:left;font-size:var(--fs-md)}
-.header-picker-list button[aria-pressed="true"]{background:var(--acc-soft);color:var(--acc)}
-@media (hover:hover) and (pointer:fine){.header-picker button:hover{background:var(--fill-2)}}
+.header-picker-head button{min-width:var(--h-row);min-height:var(--h-row);border-radius:var(--r-key);font-size:var(--fs-2xl)}
+.header-picker-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--space-3)}
+.header-picker-list button{display:flex;align-items:center;justify-content:center;gap:var(--space-2);min-width:0;min-height:var(--h-row);
+padding:var(--space-2) var(--space-4);border-radius:min(var(--r-key),var(--r-card));background:var(--fill-1);box-shadow:inset 0 0 0 1px var(--line);
+font-size:var(--fs-lg);font-weight:550;line-height:var(--lh-row);word-break:keep-all;overflow-wrap:anywhere}
+.header-picker-list button:last-child:nth-child(odd){grid-column:1 / -1}
+.header-picker-list button[aria-pressed="true"]{background:var(--acc-soft);box-shadow:inset 0 0 0 1px var(--acc-bd);font-weight:var(--w-head)}
+.header-picker-list button[aria-pressed="true"]::before{content:"";flex:none;width:1em;height:1em;background:var(--acc);-webkit-mask:var(--ck-mask) center/contain no-repeat;mask:var(--ck-mask) center/contain no-repeat}
+@media (hover:hover) and (pointer:fine){.header-picker button:enabled:not([aria-pressed="true"]):hover{background:var(--fill-2)}}
 .header-picker{opacity:1;transition:var(--fl-open),overlay var(--sp-open-dur) allow-discrete}
 .header-picker:not([open]){opacity:0;pointer-events:none;transition:var(--fl-close),overlay var(--sp-close-dur) allow-discrete}
 @starting-style{.header-picker[open]{opacity:0}}
@@ -744,6 +747,7 @@ main.layout[hidden],#world[hidden]{display:none}
 .world-missing b{color:var(--fg);font-size:var(--fs-xl)}
 .legend{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-3) 18px;padding-top:7px;min-height:29px;font-size:var(--fs-sm);color:var(--muted)}
 .legend .lg{display:inline-flex;align-items:center;gap:7px;white-space:nowrap}
+.legend .scale{display:inline-flex;align-items:center;gap:var(--space-3);flex:none}
 .legend .k{color:var(--muted)}
 .legend b{color:var(--fg2);font-weight:600}
 .legend .grad{width:140px;height:8px;border-radius:var(--r-mark);flex:none}
@@ -784,6 +788,15 @@ table.list{width:100%;border-collapse:collapse;font-size:var(--fs-md)}
 .wbtn{position:relative;flex:none;display:inline-grid;place-items:center;width:var(--h-chip);height:var(--h-chip);margin:-4px -4px -4px -6px;border-radius:var(--r-row);font-size:var(--fs-xl);line-height:1;color:var(--faint);transition:color var(--c-fast) var(--c-out),filter var(--c-fast) var(--c-out)}
 @media (hover:hover) and (pointer:fine){ .wbtn:hover{color:var(--fg);background:color-mix(in srgb,var(--ov) 6%,transparent)} }
 .wbtn[aria-pressed="true"]{color:var(--acc)}
+@media (min-width:761px) and (pointer:coarse){
+.list,.sugg,.ssheet,.kw-tools{--h-row:44px}
+}
+@media (max-width:760px),(pointer:coarse){
+.list td.k-n{padding-block:0}
+.list .wbtn{width:var(--h-row);height:var(--h-row);margin:0}
+.sugg button,.ss-list .sg-clr{min-height:var(--h-row)}
+.kw-tools .seg button{min-width:var(--h-row);min-height:var(--h-row)}
+}
 .list tr.nonx .nmt{color:var(--fg2);font-weight:500}
 .nxtag{display:inline-block;flex:none;font-size:var(--fs-xs);font-weight:600;line-height:16px;padding:0 var(--space-2);border-radius:var(--r-badge);color:var(--muted);border:1px solid var(--line2);white-space:nowrap}
 .card-head .nxrow{display:flex;align-items:baseline;gap:var(--space-3);margin-top:var(--space-2);font-size:var(--fs-sm);color:var(--fg2);font-variant-numeric:tabular-nums;flex-wrap:wrap}
@@ -976,7 +989,9 @@ footer .credit .dc{width:1.15em;height:1.15em;flex:none}
 .setbtn{height:var(--h-key);padding:0 var(--space-5)}
 .ctls{position:fixed;left:0;right:0;bottom:0;z-index:91;max-height:82svh;overflow:auto;background:var(--sheet-bg);border:0;border-top:1px solid var(--sheet-bd);border-radius:var(--sheet-r) var(--sheet-r) 0 0;box-shadow:var(--sheet-sh);-webkit-backdrop-filter:var(--blur);backdrop-filter:var(--blur);padding:var(--space-4) var(--space-6) calc(18px + env(safe-area-inset-bottom))}
 .ctls-hd{min-height:var(--h-row)}
-.ctls-hd .x{width:var(--h-key);height:var(--h-key)}
+.ctls{gap:var(--space-4)}
+.ctls .ctl{gap:var(--space-2)}
+.ctls-hd .x{width:var(--h-row);height:var(--h-row)}
 .scrim2{position:fixed;inset:0;z-index:89;background:var(--scrim)}
 .scrim2.open{display:block}
 .layout{padding:0 var(--space-5) var(--space-5);gap:var(--space-5)}
@@ -1006,13 +1021,13 @@ footer{padding:var(--space-2) var(--space-5) var(--space-7)}
 .list.th5 th:nth-child(5),.list.th5 td:nth-child(5){display:none}
 table.list{font-size:var(--fs-md)}
 .list th{font-size:var(--fs-sm)}
-.list th button{min-height:var(--h-key);padding:0 var(--space-3)}
-.list td{padding:var(--space-4) var(--space-3)}
+.list th button{min-height:var(--h-row);padding:0 var(--space-3)}
+.list td{height:var(--h-row);padding:var(--space-4) var(--space-3)}
 .list .nmcell{gap:var(--space-3)}
 .list .nmcell small{display:none}
 .list td:first-child{width:100%;max-width:0}
 .list .nmt{min-width:0;overflow:hidden;text-overflow:ellipsis}
-.wbtn{width:32px;height:var(--h-key);margin:-10px -4px -10px -4px}
+.sugg{top:calc(100% + var(--space-2))}
 .top{padding:var(--space-4) var(--space-5) var(--space-2);gap:var(--space-3) var(--space-5);min-height:var(--h-row)}
 .tabs{padding:0;background:none;box-shadow:none;border-radius:0}
 .top .tabs button{min-height:var(--h-row)}
@@ -1026,7 +1041,7 @@ table.list{font-size:var(--fs-md)}
 .search svg{top:12px}
 html #extras-tools.xt,#extras-tools{display:none}
 #toolsBtn:not([hidden]){display:inline-flex}
-.tools .setbtn,.tools #toolsBtn,.tools .search input,.viewseg button{min-height:var(--h-row)}
+.tools .setbtn,.tools #toolsBtn,.tools .search input,.viewseg button,.crumbs button.c,.crumbs .back{min-height:var(--h-row)}
 .tools .setbtn,.tools #toolsBtn{padding-inline:var(--space-4)}
 .header-picker{inset:auto 0 0;margin:0;width:100%;max-width:none;max-height:82svh;padding:var(--space-4) var(--space-5) calc(var(--space-5) + env(safe-area-inset-bottom));border-radius:var(--sheet-r) var(--sheet-r) 0 0;background:var(--sheet-bg);box-shadow:var(--sheet-sh);translate:none;transition:var(--sh-open),overlay var(--sp-open-dur) allow-discrete}
 .header-picker:not([open]){translate:0 104%;transition:var(--sh-close),overlay var(--sp-close-dur) allow-discrete}
@@ -1084,6 +1099,8 @@ html #extras-tools.xt,#extras-tools{display:none}
 .bm-it span{font-size:var(--fs-sm);color:var(--muted);white-space:normal}
 .bm-it[aria-checked="true"]{background:var(--amber-soft)}
 .bm-it[aria-checked="true"] b{color:var(--acc)}
+.bm-it[aria-checked="true"] span{color:var(--fg2)}
+.bm-it[aria-disabled="true"] b,#basis button:disabled{color:var(--muted);cursor:default}
 @media (hover:hover) and (pointer:fine){ .bm-it:hover{background:var(--panel2)} }
 .bm-it:focus-visible{outline:var(--focus-w) solid var(--focus);outline-offset:calc(var(--focus-w) * -1)}
 @media (max-width:430px){
@@ -1195,11 +1212,10 @@ html[data-theme^="glass"] header.top.is-stuck::before{-webkit-backdrop-filter:va
 html[data-theme^="glass"] :is(.tip,header.top,.card,.dock,.ssheet,.wgpop)::after{content:"";position:absolute;inset:0;border-radius:inherit;padding:var(--gl-rw);pointer-events:none;
 background:var(--gl-ring);-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0)}
 html[data-theme^="glass"] :is(.card,.dock)::after{background:var(--gl-ring-card)}
-html[data-theme^="glass"] :is(.kw-sec,.sp-chartwrap,.sp-side,.xwc,.kc-card){position:relative}
+html[data-theme^="glass"] :is(.kw-sec,.sp-chartwrap,.sp-side,.kc-card){position:relative}
 html[data-theme^="glass"] :is(.kw-sec,.sp-chartwrap,.sp-side,.xwc,.kc-card)::after{content:"";position:absolute;inset:0;border-radius:inherit;padding:var(--gl-rw);pointer-events:none;
 background:var(--gl-ring-card);-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0)}
-html[data-theme^="glass"] :is(.kc-dlg,.sc-dlg,.pf-dlg,.sy-dlg,.cn-dlg,.gr-dlg,.rt-dlg,.nt-dlg){-webkit-backdrop-filter:var(--blur);backdrop-filter:var(--blur);--fg2:var(--gl-ink2);--muted:var(--gl-ink2);--faint:var(--gl-ink2)}
-html[data-theme^="glass"] .header-picker{background:var(--gl-sheen),var(--pop-solid)}
+html[data-theme^="glass"] :is(.header-picker,.kc-dlg,.sc-dlg,.pf-dlg,.sy-dlg,.cn-dlg,.gr-dlg,.rt-dlg,.nt-dlg){-webkit-backdrop-filter:var(--blur);backdrop-filter:var(--blur);--fg2:var(--gl-ink2);--muted:var(--gl-ink2);--faint:var(--gl-ink2)}
 html[data-theme^="glass"] .card{position:relative}
 html[data-theme^="glass"] .msum .sm-skin::after{content:"";position:absolute;inset:0;border-radius:inherit;padding:var(--gl-rw);pointer-events:none;
 background:var(--gl-ring-card);-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0)}
@@ -1216,7 +1232,7 @@ html[data-theme^="glass"] header.top .tabs{background:var(--tray-bg);box-shadow:
 html[data-theme^="glass"] header.top .tabs-sc{border-radius:var(--r-tray) 0 0 var(--r-tray)}
 }
 html[data-theme^="glass"] :is(.tip,.sheet,.sugg,.ssheet,.ixtip) :is(.up,.dn):not(.limtag){background:var(--gl-plate);border-radius:var(--r-badge);padding:0 var(--space-1);margin:0 calc(-1 * var(--space-1));-webkit-box-decoration-break:clone;box-decoration-break:clone}
-html[data-theme^="glass"] :is(.tip,.sheet,.sugg,.ssheet,.ixtip){--fg2:var(--gl-ink2);--muted:var(--gl-ink2);--faint:var(--gl-ink2)}
+html[data-theme^="glass"] :is(.tip,.sheet,.sugg,.ssheet,.ixtip,.ctls.open,.bm-in){--fg2:var(--gl-ink2);--muted:var(--gl-ink2);--faint:var(--gl-ink2)}
 html[data-theme^="glass"] :is(.tip,.sheet,.sugg,.ssheet) .altag.l2{background:var(--gl-plate)}
 html[data-theme="glass-dark"] header.top .status{--fg2:var(--fg)}
 html[data-theme^="glass"] header.top .status .badge{background:var(--gl-sel)}
@@ -1250,7 +1266,7 @@ html[data-theme="paper"] :is(.secs > button,.movers > button){border-radius:0;bo
 .flt-bar .fl-t{display:inline-flex;align-items:center;gap:var(--space-2);padding:var(--space-1) var(--space-3);border-radius:var(--r-pill);background:var(--chip-bg);color:var(--fg);font-weight:600}
 .flt-bar .fl-x{margin-left:auto;height:var(--h-chip);padding:0 var(--space-4);border-radius:var(--r-pill);background:var(--key-bg);box-shadow:var(--key-sh);color:var(--key-fg);font-size:var(--fs-xs);font-weight:600}
 .sugg .sg-hd,.ss-list .sg-hd{display:flex;align-items:center;justify-content:space-between;padding:var(--space-2) var(--space-4);font-size:var(--fs-xs);color:var(--muted)}
-.sugg .sg-clr,.ss-list .sg-clr{font-size:var(--fs-xs);color:var(--muted);padding:var(--space-1) var(--space-2);border-radius:var(--r-badge)}
+.sugg .sg-clr,.ss-list .sg-clr{display:inline-flex;align-items:center;justify-content:center;width:auto;min-width:var(--h-row);font-size:var(--fs-xs);color:var(--muted);padding:var(--space-1) var(--space-2);border-radius:var(--r-badge)}
 @media (hover:hover) and (pointer:fine){ .sugg .sg-clr:hover,.ss-list .sg-clr:hover{color:var(--fg);background:var(--fill-1)} }
 .status.err .badge{cursor:pointer}
 .kb-btn{width:100%;height:var(--h-key);padding:0 var(--space-5);border-radius:var(--r-key);background:var(--key-bg);box-shadow:var(--key-sh);color:var(--key-fg);font-size:var(--fs-sm);font-weight:600;display:flex;align-items:center;justify-content:space-between}
@@ -1300,7 +1316,7 @@ transition:transform var(--c-fast) var(--c-out),box-shadow var(--c-fast) var(--c
 .famst .kwn{color:var(--fail-dot)}
 .famst:empty{display:none}
 .fwtag{display:inline-block;margin-left:var(--space-2);padding:0 var(--space-2);border-radius:var(--r-badge);box-shadow:inset 0 0 0 1px var(--line2);font-size:var(--fs-xs);font-weight:600;line-height:var(--lh-ui);color:var(--fg2);vertical-align:1px}
-@media (max-width:760px){.thm .seg button{min-height:var(--h-key)}}
+@media (max-width:760px){:is(.ctls,.thm) .seg button{min-width:var(--h-row);min-height:var(--h-row)}}
 .dock{position:fixed;z-index:50;left:var(--space-4);right:var(--space-4);bottom:calc(var(--space-4) + env(safe-area-inset-bottom));height:56px;display:flex;align-items:stretch;padding:var(--space-3);border-radius:var(--dock-r);background:var(--dock-bg);box-shadow:var(--dock-sh);color:var(--fg);
 transform:translateY(calc(100% + var(--space-6)));opacity:0;visibility:hidden;transition:transform var(--sp-close-dur) var(--sp-close),opacity var(--sp-close-dur) var(--sp-close),visibility 0s linear var(--sp-close-dur)}
 .dock.on{transform:none;opacity:1;visibility:visible;transition:transform var(--sp-open-dur) var(--sp-open),opacity var(--sp-fade-dur) var(--sp-fade),visibility 0s}
@@ -2410,7 +2426,12 @@ return await res.json();
 } catch (e) { return null; } finally { clearTimeout(killer); }
 })();
 dataMemo.set(name, p);
-p.then(j => { if (j == null) dataMemo.delete(name); });   // forget failures so a later call retries
+p.then(j => {
+if (j == null && dataMemo.get(name) === p) dataMemo.delete(name);
+if (name === 'periods' && j?.c && DS.periods.st === 'idle') {
+Object.assign(DS.periods, { j, st: 'ok', at: Date.now() });
+}
+});
 return p;
 }
 const sharedMemo = new Map();       // url → { data, at }
@@ -2453,7 +2474,7 @@ if (!prefix) { sharedMemo.clear(); return; }
 const pre = String(prefix);
 for (const k of sharedMemo.keys()) if (k.startsWith(pre)) sharedMemo.delete(k);
 };
-const DS = { themes: { st: 'idle', j: null }, periods: { st: 'idle', j: null }, flows: { st: 'idle', j: null } };
+const DS = { themes: { st: 'idle', j: null }, periods: { st: 'idle', j: null, at: 0 }, flows: { st: 'idle', j: null } };
 let THEMES = null;   // {asOf, list:[{id,name,cap,codes}], byId}
 function need(name) {
 const d = DS[name];
@@ -2469,6 +2490,7 @@ ok = true;
 else if (j && name === 'flows' && j.f && typeof j.f === 'object') ok = true;
 d.j = ok ? j : null; d.st = ok ? 'ok' : 'fail';
 bump();
+if (name === 'periods') d.at = Date.now();
 if (name === 'flows') FLF.at = Date.now();                       // §3-40 the evening re-check counts from here
 if (name === 'flows' && flowOptSync()) { rebuildColor(); state.bucket = null; syncControls(); }   // §3-40 an evening file dated today: 오늘 잠정 steps aside
 if (name === 'themes' && state.market === 'THEME' && state.theme != null && !THEMES.byId.has(state.theme)) state.theme = null;
@@ -2477,7 +2499,52 @@ syncPollers();
 });
 return null;
 }
-const PER = () => DS.periods.j, FLO = () => DS.flows.j;
+let periodMemo = null;
+function yearEndKnown(asOf, date) {
+if (asOf.slice(0, 4) === date.slice(0, 4)) return true;
+const last = Date.parse(date.slice(0, 4) + '-01-01');
+for (let t = Date.parse(asOf) + 864e5; t < last; t += 864e5) {
+if (window.KHCal?.dayState?.(new Date(t).toISOString().slice(0, 10)) !== 'closed') return false;
+}
+return true;
+}
+function periodsFor(file) {
+const latest = DS.periods.j;
+if (latest && (!file || latest.asOf > file.asOf)) file = latest;
+if (!file || !file.c) return null;
+const date = REPLAY?.date || (basisId() === 'krx-prev' ? CLOSE?.date : nxDrawn() && DATA?.nx?.t ? DATA.nx.t.date : DATA?.k?.date);
+if (!date || file.asOf === date) return file;
+if (periodMemo?.file === file && periodMemo.date === date) return periodMemo.value;
+const roll = file.roll, base = roll?.base?.[date];
+if (!base || !file.base || !Array.isArray(roll.dates) || !roll.c) return null;
+const keys = ['w1', 'm1', 'm3', 'ytd', 'y1'];
+const dates = keys.map(k => file.base[k]).concat(roll.dates);
+const columns = keys.map(k => dates.indexOf(base[k]));
+if (columns.includes(-1)) return null;
+const known = yearEndKnown(file.asOf, date);
+if (!known) columns[keys.indexOf('ytd')] = -1;
+const c = Object.create(null);
+for (const [code, row] of Object.entries(file.c)) {
+c[code] = columns.map(i => i < 0 ? null : i < keys.length ? row[i] : roll.c[code]?.[i - keys.length] ?? null);
+}
+const value = { asOf: file.asOf, base: known ? base : { ...base, ytd: null }, c };
+periodMemo = { file, date, value };
+return value;
+}
+const PER = () => periodsFor(DS.periods.j), FLO = () => DS.flows.j;
+async function maybeReloadPeriods(force = false) {
+const d = DS.periods;
+if (MODE !== 'live' || d.busy || d.st !== 'ok' || !DATA.k || d.j.asOf >= DATA.k.date
+|| (!force && Date.now() - d.at < 600000) || REPLAY) return;
+d.at = Date.now();
+d.busy = true;
+const fresh = await loadData('periods', true);
+d.busy = false;
+if (!fresh?.c || !(fresh.asOf > d.j.asOf)) return;
+d.j = fresh;
+bump();
+if (kind() === 'period') { renderAll(); refreshOpenViews(); }
+}
 function needForMetric() { if (kind() === 'period') need('periods'); if (isFlow()) need('flows'); if (state.market === 'THEME') need('themes'); }
 const AL_LABEL = { stop: '거래정지', risk: '투자위험', warning: '투자경고', adm: '관리종목', caution: '투자주의', other: '시장 경보' };
 const AL_ORDER = ['stop', 'risk', 'warning', 'adm', 'caution', 'other'];      // the most important first (2 shown + "외 N")
@@ -3056,26 +3123,36 @@ const v = store.get('basis', null);
 return v && ['krx', 'nxt', 'int'].includes(v.v) && PHASES.includes(v.phase) && Date.now() - (+v.at || 0) < 16 * 3600e3 ? v : null;
 })();
 function nxInfo(stocks, head, k) {
-let n = 0, tm = -Infinity, open = 0, reg = 0, tv = 0;
+let n = 0, tm = -Infinity, reg = 0, tv = 0, active = null;
 const cnt = { pre: 0, reg: 0, after: 0 };
 const r0 = k ? Date.parse(`${k.date}T09:00:00+09:00`) : NaN, r1 = k ? Date.parse(`${k.date}T15:30:00+09:00`) : NaN;
 for (const s of stocks) {
 const x = s.nx; if (!x) continue;
 n++; if (x.tm > tm) tm = x.tm;
 if (x.s in cnt) cnt[x.s]++;
-if (x.o) open++;
+if (x.o && x.s in cnt && isFinite(x.tm) && (!active || x.tm > active.tm)) active = x;
 if (x.s === 'reg' || (x.o && x.tm >= r0 && x.tm < r1)) reg++;
 if (x.tv != null) tv++;
 }
 const hd = head && typeof head === 'object' ? head : null;
-const s = hd ? (hd.session in NX_NAME ? hd.session : null) : n ? Object.keys(cnt).reduce((a, b) => cnt[b] > cnt[a] ? b : a) : null;
-return { n, s, open: !!s && (hd ? !!hd.open : open > 0), t: isFinite(tm) ? kst(new Date(tm)) : null, head: !!hd, reg, tv: tv > 0 };
+const s = hd ? (hd.session in NX_NAME ? hd.session : null) : active ? active.s : n ? Object.keys(cnt).reduce((a, b) => cnt[b] > cnt[a] ? b : a) : null;
+const openAt = active && active.s === s && (!hd || hd.open) ? kst(active.tm) : null;
+return { n, s, open: !!openAt, openAt, t: isFinite(tm) ? kst(tm) : null, head: !!hd, reg, tv: tv > 0 };
 }
-function nxOpenNow() {
-if (MODE !== 'live' || !DATA || !DATA.nx.open) return false;
-const w = NX_WIN[DATA.nx.s], now = kst(new Date());
-return !!w && !!now && !!DATA.k && now.date === DATA.k.date && now.hm >= w[0] && now.hm < w[1];
+const marketNow = () => kst(window.KH?.now?.() ?? Date.now());
+function nxtOpenSession() {
+if (MODE !== 'live' || !DATA?.nx?.openAt || !DATA.k) return null;
+const { s, openAt } = DATA.nx, now = marketNow(), cal = window.KHCal;
+if (now.date !== DATA.k.date || openAt.date !== now.date || cal?.dayState?.(now.date) !== 'trading') return null;
+const day = cal.dayInfo(now.date);
+let [start, end] = NX_WIN[s];
+if (day?.kind === 'special' && day.open && day.close) {
+if (s === 'after') start = day.close.replace(':', '');
+if (s === 'reg') { start = day.open.replace(':', ''); end = day.close.replace(':', ''); }
 }
+return now.hm >= start && now.hm < end && openAt.hm >= start && openAt.hm <= now.hm ? s : null;
+}
+const nxOpenNow = () => nxtOpenSession() !== null;
 function phaseNow() {
 if (MODE !== 'live' || !DATA || marketOpen()) return 'regular';
 if (!DATA.stocks.length) return null;
@@ -3100,18 +3177,22 @@ return Date.parse(DATA.asOf) || 0;
 }
 function syncBasis() {
 const ph0 = phaseNow(), ph = ph0 || 'regular';
-if (basisPick && ph0 && basisPick.phase !== ph) { basisPick = null; store.set('basis', null); }
+const waiting = DATA.nx?.open && (!window.KHCal || window.KHCal.dayState?.(DATA.k?.date || marketNow().date) === 'pending');
+if (basisPick && ph0 && !waiting && basisPick.phase !== ph) { basisPick = null; store.set('basis', null); }
 const live = MODE === 'live' && !!DATA.stocks.length;
 const krx = krxSrc(ph);
 const nxt = live && DATA.nx.n > 0 && (ph !== 'regular' || DATA.nx.reg > 0);
 const legacy = live && !nxt && !DATA.nx.head && ph !== 'regular' && krx === 'close';
-const opts = nxt ? ['krx', 'nxt', 'int'] : legacy ? ['krx', 'int'] : ['krx'];
+const pending = live && krx === 'quote' && afterClose();
+const opts = nxt ? ['krx', 'nxt', 'int'] : legacy ? ['krx', 'int'] : pending ? ['int'] : ['krx'];
 const def = nxt && ph !== 'closed' ? 'int' : 'krx';
-const v = basisPick && opts.includes(basisPick.v) ? basisPick.v : def;
+const requested = basisPick && opts.includes(basisPick.v) ? basisPick.v : def;
+const fallback = pending && requested === 'krx';
+const v = fallback ? 'int' : requested;
 const kt = live ? krxTime() : 0;
-const key = [ph, v, krx, nxt, legacy].join('|');
+const key = [ph, v, krx, nxt, legacy, pending, fallback].join('|');
 if (key === BASIS.key) { if (kt !== BASIS.kt) { BASIS.kt = kt; bump(); } return false; }
-BASIS = { key, phase: ph, v, krx, nxt, legacy, opts, show: opts.length > 1, kt };
+BASIS = { key, phase: ph, v, krx, nxt, legacy, pending, fallback, opts, show: opts.length > 1, kt };
 bump();
 return true;
 }
@@ -3129,6 +3210,7 @@ const INT_TITLE = 'KRX와 NXT 중 더 최근 체결가로 그려요. 전일 대�
 const basisLive = () => BASIS.phase === 'regular' || (BASIS.v !== 'krx' && nxOpenNow());
 function basisLabel() {
 const k = DATA.k, tq = k ? k.hhmm : '', reg = BASIS.phase === 'regular';
+if (BASIS.fallback) return krxLabel();
 const tvTxt = DATA.nx.tv ? ', 거래대금은 두 시장 합이에요' : '예요';
 if (BASIS.v === 'nxt' && BASIS.nxt) {
 const n = DATA.nx, t = n.t ? n.t.hhmm : tq, ss = NX_NAME[n.s] || '';
@@ -3154,7 +3236,18 @@ const y = kstDay(k.date) - kstDay(CLOSE.date) === 1 ? '어제' : mdDay(CLOSE.dat
 return { long: `KRX ${y} 종가`, short: `${y} 종가`, title: `KRX는 9시에 열려요. ${dayName(CLOSE.date)} KRX 종가와 그날 등락률로 그려요` };
 }
 if (k && k.hm < '0900') return { long: 'KRX 장 시작 전', short: 'KRX 개장 전', title: 'KRX는 9시에 열려요. 지금 KRX 가격은 전일 종가라 등락이 0%예요' };
-return { long: `통합 시세 · ${tq} 기준`, short: `통합 ${tq}`, title: '오늘 KRX 종가 자료가 아직 없어 네이버 통합 시세(NXT·시간외 거래 포함)로 그려요' };
+return { long: `통합 시세 · ${tq} 기준`, short: `통합 ${tq}`, title: 'KRX 종가를 기다리는 동안 NXT·시간외 거래가 포함된 통합 시세로 그려요.' };
+}
+function basisCaption() {
+const venue = { krx: 'KRX', nxt: 'NXT', int: '통합' }[BASIS.v];
+const close = BASIS.v === 'krx' && BASIS.krx !== 'quote';
+const tick = close ? CLOSE : BASIS.v === 'nxt' && DATA.nx.t ? DATA.nx.t : DATA.k;
+if (!tick) return basisLabel().long;
+const date = tick.date !== marketNow().date ? mdDay(tick.date) + ' ' : '';
+if (close) return `KRX ${date}${hhmm(tick.hm)} 종가`;
+if (BASIS.v === 'krx' && tick.hm < '0900') return 'KRX 개장 전';
+const time = BASIS.v === 'int' ? intTime() : tick.hhmm;
+return `${venue} ${date}${time} 기준` + (BASIS.fallback ? ' · KRX 종가 대기' : '');
 }
 function tvLabel() {
 if (MODE !== 'live' || REPLAY || !DATA.nx.tv) return '거래대금';
@@ -4455,7 +4548,7 @@ el.__cd = !!o;
 return el;
 }
 function nxRowEl(x) {
-const t = x.t ? kst(x.t) : null, on = x.o && (BASIS.phase === 'regular' ? x.s === 'reg' : nxOpenNow());
+const t = x.t ? kst(x.t) : null, on = x.o && t && t.date === DATA.k?.date && x.s === nxtOpenSession();
 return h('div', { class: 'nxrow' }, h('b', { text: `NXT ${NX_NAME[x.s] || ''}${on ? '' : ' 마감'}` }), h('span', { class: 'num', text: fmtInt(x.p) }),
 h('span', { class: 'num ' + cls(x.r), text: fmtPct(x.r) }), t ? h('span', { class: 'num', text: t.hhmm }) : null);
 }
@@ -5175,10 +5268,13 @@ const k = kind(), R = curRange(), P = PAL().stops;
 const kids = [];
 if (REPLAY) kids.push(h('span', { class: 'lg lg-replay', text: `리플레이 ${hhmm(REPLAY.t)}` }));
 const grad = h('span', { class: 'grad', style: `background:linear-gradient(90deg,${P.join(',')})`, 'aria-hidden': 'true' });
-const ticks = [h('span', { class: 'tk', 'data-sw': 'lo', text: `${MINUS}${fmtR(R)}%` }), grad, h('span', { class: 'tk', 'data-sw': 'hi', text: `+${fmtR(R)}%` })];
+const ticks = h('span', { class: 'scale' },
+h('span', { class: 'tk', 'data-sw': 'lo', text: `${MINUS}${fmtR(R)}%` }), grad,
+h('span', { class: 'tk', 'data-sw': 'hi', text: `+${fmtR(R)}%` }));
 const themeOv = state.market === 'THEME' && state.theme == null;
 const size = themeOv ? '테마 시총' : state.sizeBy === 'cap' ? '시총' : sizeLabel();
-const color = themeOv && naverThemeDay() ? '테마 등락률' : k === 'flow' ? '시총 대비 순매수' : metricLong();
+const pending = k === 'period' && DS.periods.st === 'ok' && !PER()?.base?.[COLOR_METRICS[state.colorBy].key];
+const color = pending ? '기간 기준가 갱신 대기' : themeOv && naverThemeDay() ? '테마 등락률' : k === 'flow' ? '시총 대비 순매수' : metricLong();
 const encoding = $('#mapEncoding'), text = `크기 ${size} · 색 ${color}`;
 if (encoding.textContent !== text) encoding.textContent = text;
 let missing = 0;
@@ -5209,6 +5305,7 @@ base ? h('span', { class: 'note', text: `${base} 종가 대비` }) : null,
 rangeAuto() ? h('span', { class: 'rauto', title: autoTitle() }, '자동 ±', h('span', { 'data-sw': 'auto', text: `${fmtR(R)}%` })) : null, ticks));
 if (k === 'period' && DS.periods.st === 'loading') kids.push(h('span', { class: 'lg note', text: '기간 수익률 데이터를 불러오는 중…' }));
 else if (k === 'period' && DS.periods.st === 'fail') kids.push(h('span', { class: 'lg note', text: '기간 수익률 데이터를 불러오지 못했어요' }));
+else if (pending) kids.push(h('span', { class: 'lg note', text: '이 거래일의 비교 종가가 아직 없어요. 갱신되면 표시해요.' }));
 kids.push(h('span', { class: 'lg right' }, h('span', { class: 'k', text: '크기' }), h('b', { text: themeOv ? '테마 시가총액' : sizeLabel() })));
 }
 if (missing) kids.splice(REPLAY ? 2 : 1 + (k === 'flow' ? 1 : 0), 0, h('span', { class: 'lg' }, h('i', { class: 'sw nodsw' }), h('span', {}, '데이터 없음 ', h('span', { 'data-sw': 'miss', text: String(missing) }))));
@@ -5867,9 +5964,8 @@ if (REPLAY) basisText = `다시 보기 · ${REPLAY.date ? mdDay(REPLAY.date) + '
 else if (MODE === 'snapshot' && DATA.k) basisText = `스냅샷 · ${shortDay(DATA.k)} 기준`;
 else if (DATA.k && DATA.stocks.length) {
 if (blab) {
-const label = basisLabel();
-basisText = /\d\d:\d\d$/.test(label.short) ? label.short + ' 기준' : label.long;
-mapBasis.title = label.title;
+basisText = basisCaption();
+mapBasis.title = basisLabel().title;
 } else basisText = `${open ? 'KRX · ' + DATA.k.hhmm : shortDay(DATA.k)} 기준`;
 if (!liveState.ok) basisText = `${navigator.onLine === false ? '오프라인' : '연결 지연'} · ${basisText}`;
 }
@@ -5891,7 +5987,10 @@ badge.textContent = `리플레이 ${hhmm(REPLAY.t)}`;
 badge.title = '지도가 이 시각 시세로 그려져 있어요';
 return;
 }
-el.classList.toggle('live', MODE === 'live' && liveState.ok && (open || DATA.afterHours || nxOpenNow()));
+const now = marketNow();
+const today = now.date === DATA.k?.date && window.KHCal?.dayState?.(now.date) === 'trading';
+const moving = today && (open || (DATA.afterHours && now.hm >= '0800' && now.hm < '2000') || nxOpenNow());
+el.classList.toggle('live', MODE === 'live' && liveState.ok && moving);
 el.classList.toggle('err', MODE === 'live' && !liveState.ok);
 const k = DATA.k, lastK = liveState.last ? kst(liveState.last) : null;
 if (MODE === 'snapshot') {
@@ -5909,6 +6008,7 @@ badge.removeAttribute('role'); badge.removeAttribute('tabindex');
 for (const b of bas.children) {
 const v = b.dataset.v;
 b.hidden = !BASIS.opts.includes(v);
+b.disabled = v === 'krx' && !!BASIS.pending;
 b.setAttribute('aria-pressed', String(v === BASIS.v));
 if (v === 'nxt') {
 b.title = '넥스트레이드(NXT) 가격으로 그려요. NXT에서 거래되지 않는 종목은 KRX 값 그대로 빗금으로 보여요';
@@ -5919,7 +6019,7 @@ b.setAttribute('aria-label', '통합 시세(KRX와 NXT 중 최근 체결가)');
 } else {
 const L = krxLabel();
 b.title = L.title;
-b.setAttribute('aria-label', L.long);
+b.setAttribute('aria-label', BASIS.pending ? 'KRX 종가 대기' : L.long);
 }
 }
 const L = basisLabel();
@@ -5930,10 +6030,10 @@ badge.title = L.title;
 const venue = { krx: 'KRX', nxt: 'NXT', int: '통합' }[BASIS.v] || 'KRX', sfx = basisLive() ? '' : L.short.replace(/^(KRX|NXT|통합)\s*/, '');
 uiSwap(bchip.querySelector('.bcv'), venue);
 bchip.querySelector('.bcs').textContent = sfx ? `· ${sfx}` : '';
-bchip.setAttribute('aria-label', `가격 기준 ${venue}${sfx ? ', ' + sfx : ''}, 바꾸기`);
+bchip.setAttribute('aria-label', `가격 기준 ${basisText}, 바꾸기`);
 bchip.title = L.title;
 if (!bmenu.hidden) bmFill();
-txt.textContent = (open || DATA.afterHours || nxOpenNow()) && lastK ? `${kstClock.format(liveState.last)} 갱신` : (okAsOf ? kstDayFmt.format(asOf) : '');
+txt.textContent = moving && lastK ? `${kstClock.format(liveState.last)} 갱신` : (okAsOf ? kstDayFmt.format(asOf) : '');
 } else if (open) {
 badge.removeAttribute('role'); badge.removeAttribute('tabindex');
 txt.textContent = lastK ? `${kstClock.format(liveState.last)} 갱신` : '';
@@ -7148,6 +7248,7 @@ renderSide(); renderCrumbs(); renderHeader(); renderLegend();
 if (hadBasis !== BASIS.key) renderFooter();
 refreshOpenViews();                      // the open sheet / stock or theme tooltip follow every poll (they froze before)
 maybeReloadClose();
+maybeReloadPeriods();
 flashChanged(changed);
 if (fancy()) { const dot = $('#status .dot'); if (dot) { dot.classList.remove('beat'); requestAnimationFrame(() => dot.classList.add('beat')); } }
 if (extraWanted().length && !extra.live) pollExtra();     // first data, or 전체 → 300: codes outside the stream again
@@ -7207,6 +7308,11 @@ return refreshP;
 }
 document.dispatchEvent(new CustomEvent('kh:refresh'));
 const jobs = [liveState.inflight || poll()];
+if (BASIS.pending) jobs.push(loadClose(true));
+if (kind() === 'period' && !PER()?.base?.[COLOR_METRICS[state.colorBy].key]) {
+if (DS.periods.st === 'fail') need('periods');
+else jobs.push(maybeReloadPeriods(true));
+}
 if (extraWanted().length) jobs.push(pollExtra());
 if (state.market === 'THEME') jobs.push(pollThemes());
 ixSync(true);
@@ -7404,6 +7510,7 @@ fmt: { pct: fmtPct, int: fmtInt, chg: fmtChg, eok: fmtEok, vol: fmtVol, cls },
 ohlc: khOhlc, candleIcon, candleBar,
 h,
 loadData: (name, fresh) => loadData(name, fresh),
+periodsFor,
 sharedFetch,
 alerts: {
 of: code => alertOf(String(code)),
@@ -7431,8 +7538,9 @@ autoRange,
 autoSteps: unit => (unit === 'bp' || unit === '%' ? AUTO_STEPS_ZONE[unit] : AUTO_STEPS).slice(),
 market: () => ({ THEME: 'theme', WATCH: 'watch', WORLD: 'world', CMDTY: 'cmdty', CAL: 'cal' })[state.market] || state.market,
 basis: basisId,
+nxtOpenSession,
 setBasis(v) {
-if (!BASIS.opts.includes(v) || v === BASIS.v) return false;
+if (!BASIS.opts.includes(v) || (BASIS.pending && v === 'krx') || v === BASIS.v) return false;
 basisPick = { v, phase: BASIS.phase, at: Date.now() };
 store.set('basis', basisPick);
 if (!syncBasis()) return false;
@@ -7442,7 +7550,7 @@ refreshOpenViews();
 emitBasis();
 return true;
 },
-basisOpts: () => BASIS.opts.slice(),
+basisOpts: () => BASIS.opts.filter(v => !(BASIS.pending && v === 'krx')),
 filterCodes(codes, label) {
 if (codes == null) {
 if (!CODE_FILTER) return;
@@ -7511,14 +7619,29 @@ return true;
 },
 };
 const BM_DESC = {
-krx: () => (BASIS.phase === 'pre' ? '한국거래소 · 장 전에는 어제 종가' : '한국거래소(KRX) 가격'),
+krx: () => BASIS.pending ? '정규장 종가를 기다리고 있어요' : BASIS.krx === 'prev' ? '직전 거래일 종가' : '한국거래소(KRX) 가격',
 nxt: () => '넥스트레이드(NXT) 가격 · NXT에 없는 종목은 KRX 값(빗금)',
 int: () => (BASIS.legacy ? '정규장 뒤 NXT·시간외가 섞인 마지막 가격' : '두 시장 중 더 최근 체결가 · 등락은 KRX 기준가 대비'),
 };
 function bmFill() {
 const box = bmenu.firstElementChild;
-box.replaceChildren(h('div', { class: 'bm-t', text: '가격 기준' }), ...BASIS.opts.map(v => h('button', { type: 'button', class: 'bm-it', role: 'menuitemradio', 'data-v': v, 'aria-checked': String(v === BASIS.v), tabindex: '-1' },
-h('b', { text: { krx: 'KRX', nxt: 'NXT', int: '통합' }[v] }), h('span', { text: BM_DESC[v]() }))));
+const active = box.contains(document.activeElement) ? document.activeElement.dataset.v : null;
+if (box.dataset.options !== BASIS.opts.join()) {
+box.dataset.options = BASIS.opts.join();
+box.replaceChildren(h('div', { class: 'bm-t', text: '가격 기준' }), ...BASIS.opts.map(v =>
+h('button', { type: 'button', class: 'bm-it', role: 'menuitemradio', 'data-v': v, tabindex: '-1' },
+h('b', { text: { krx: 'KRX', nxt: 'NXT', int: '통합' }[v] }), h('span'))));
+}
+for (const b of box.querySelectorAll('.bm-it')) {
+const v = b.dataset.v;
+b.setAttribute('aria-checked', String(v === BASIS.v));
+b.setAttribute('aria-disabled', String(v === 'krx' && !!BASIS.pending));
+const desc = v === BASIS.v ? basisCaption() + ' · ' + BM_DESC[v]() : BM_DESC[v]();
+if (b.lastChild.textContent !== desc) b.lastChild.textContent = desc;
+}
+if (active && !box.contains(document.activeElement)) {
+(box.querySelector(`[data-v="${active}"]`) || box.querySelector('[aria-checked="true"]'))?.focus({ preventScroll: true });
+}
 }
 function bmOpen() {
 bmFill();
@@ -7535,6 +7658,7 @@ bchip.addEventListener('click', () => (bmenu.hidden ? bmOpen() : bmClose()));
 bmenu.addEventListener('click', e => {
 const it = e.target.closest('.bm-it');
 if (!it) { if (!e.target.closest('.bm-in')) bmClose(); return; }
+if (it.getAttribute('aria-disabled') === 'true') return;
 const b = $(`#basis button[data-v="${it.dataset.v}"]`);
 bmClose();
 if (b && it.dataset.v !== BASIS.v) b.click();
@@ -7549,6 +7673,13 @@ its[(to + its.length) % its.length].focus();
 });
 narrowMQ.addEventListener('change', () => bmClose(false));
 uiSheetDrag(bmenu.firstElementChild, { zone: '.bm-in', on: () => !bmenu.hidden, close: () => bmClose() });
+document.addEventListener('kh:calendar', () => {
+if (MODE !== 'live' || !DATA?.stocks.length) return;
+const resolved = periodMemo?.value.base.ytd === null && yearEndKnown(periodMemo.file.asOf, periodMemo.date);
+if (resolved) { periodMemo = null; bump(); }
+if (syncBasis() || resolved) { snapShown(); renderAll(); refreshOpenViews(); emitBasis(); }
+renderStatus();
+});
 $('#basis').addEventListener('click', e => {
 const b = e.target.closest('button[data-v]');
 if (!b || b.dataset.v === BASIS.v) return;
@@ -8819,7 +8950,7 @@ E.chips.replaceChildren(...chips);
 function renderTable() {
 const E = S.els;
 if (!E) return;
-const pMap = S.aux.periods && S.aux.periods.c ? S.aux.periods.c : null;
+const pMap = KH.periodsFor(S.aux.periods)?.c;
 const fMap = S.aux.flows && S.aux.flows.f ? S.aux.flows.f : null;
 const mMap = S.aux.marks && S.aux.marks.c ? S.aux.marks.c : null;
 const pRet = (c, p, key) => {
@@ -9069,6 +9200,10 @@ transition: color var(--sp-fade-dur) var(--sp-fade), filter var(--c-fast) var(--
 .sp :is(.sp-seg, .sp-mseg, .sp-dfilt) > button:active { transform: translateY(1px); filter: var(--press-f); transition-duration: 0s; }
 .sp-tabs > button:focus-visible { outline-offset: -1px; }
 .sp-tfs { flex: 1; }
+@media (max-width: 760px) {
+.sp :is(.sp-seg, .sp-mseg, .sp-dfilt) > button,
+.sp :is(.sp-link, .sp-peer, .sp-btn, .sp-switch, .sp-fin-tbl summary) { min-height: var(--h-row); }
+}
 .sp-period { display: none; font-size: var(--fs-sm); color: var(--muted); white-space: nowrap; }
 .sp-period b { font-weight: 600; }
 .sp-tfmin { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-1); }
@@ -15059,17 +15194,14 @@ const PH_FIX = { am: '#5cc0f2', pm: '#ffb547', auc: '#ee7a2c' };
 const ck = { on: false, style: 'digital', cells: [], timer: 0, raf: 0, busy: false, shown: '', lastMin: -1, key: '' };
 function ckSession(n) {
 const day = window.KHCal?.dayInfo?.(n.date);
+const state = LIVE ? window.KHCal?.dayState?.(n.date) ?? 'pending' : 'trading';
 const session = strip.session;
 const announced = day?.kind === 'special' && !day.tentative && day.open && day.close;
 const a = announced ? hm2m(day.open.replace(':', '')) : session ? hm2m(session.start) : 9 * 60;
 const b = announced ? hm2m(day.close.replace(':', '')) : session ? hm2m(session.end) : 15 * 60 + 30;
 const start = b > a ? a : 9 * 60, end = b > a ? b : 15 * 60 + 30;
-let holiday = n.dow === 0 || n.dow === 6 || day?.kind === 'closed' && !day.tentative;
-if (!holiday && LIVE && n.min >= start + 10 && n.min < end && has('marketStatus')) {
-const statuses = Object.values(KH.marketStatus() || {});
-holiday = statuses.length > 0 && statuses.every(s => s === 'CLOSE');
-}
-return { start, end, auc: end - 10, mid: Math.min(start + 180, Math.round((start + end) / 2)), holiday };
+const holiday = n.dow === 0 || n.dow === 6 || state === 'closed';
+return { start, end, auc: end - 10, mid: Math.min(start + 180, Math.round((start + end) / 2)), holiday, state };
 }
 function flapCell(ch) {
 const el = h('span', { class: 'xdg' }, h('i', { text: ch }));
@@ -15272,12 +15404,16 @@ sb.sky.replaceChildren(sbIcon(sky));
 sb.sky.title = '서울 · ' + SKY_LABEL[sky];
 sb.status.setAttribute('aria-description', sb.sky.title);
 }
-function sbState(n, { start, auc, end, holiday }) {
+function sbState(n, { start, auc, end, holiday, state }) {
 if (holiday) return ['holiday', '휴장', '오늘은 장이 쉬어요'];
+if (state === 'pending') return ['pending', '일정 확인 중', '거래일을 확인해요'];
+if (state === 'unknown') return ['unknown', '장 상태 미확인', '일정을 못 받았어요'];
 const t = n.min;
+if (t < start && KH.nxtOpenSession?.() === 'pre') return ['nxt-pre', 'NXT 프리마켓', `정규장까지 ${fmtLeft(start - t)}`];
 if (t < start) return ['pre', '장 시작 전', `개장까지 ${fmtLeft(start - t)}`];
 if (t < auc) return ['regular', '정규장', `동시호가까지 ${fmtLeft(auc - t)}`];
 if (t < end) return ['auction', '마감 동시호가', `마감까지 ${fmtLeft(end - t)}`];
+if (t < SB1 && LIVE && KH.nxtOpenSession?.() !== 'after') return ['krx-end', '정규장 마감', 'NXT 거래 미확인'];
 if (t < SB1) return ['nxt', 'NXT 애프터마켓', `종료까지 ${fmtLeft(SB1 - t)}`];
 return ['closed', '장 마감', '오늘 거래가 끝났어요'];
 }
@@ -15354,11 +15490,11 @@ if (sb.statusDetail.textContent !== detail) sb.statusDetail.textContent = detail
 if (!sb.dialog?.open) return;
 const current = `${two(n.h)}:${two(n.m)} 한국 시각 · ${name} · ${detail}`;
 if (sb.current.textContent !== current) sb.current.textContent = current;
-const scheduleSig = [start, auc, end, holiday].join();
+const scheduleSig = [start, auc, end, holiday, session.state].join();
 if (sb.scheduleSig === scheduleSig) return;
 sb.scheduleSig = scheduleSig;
-sb.schedule.hidden = holiday;
-if (!holiday) sb.schedule.replaceChildren(...[
+sb.schedule.hidden = holiday || session.state !== 'trading';
+if (!sb.schedule.hidden) sb.schedule.replaceChildren(...[
 ['장 시작 전', `${minLabel(SB0)}–${minLabel(start)}`],
 ['정규장', `${minLabel(start)}–${minLabel(end)}`],
 ['마감 동시호가', `${minLabel(auc)}–${minLabel(end)}`],
@@ -15877,6 +16013,9 @@ html[data-motion="reduced"] .kw-lbp{display:none}
 .kw-geo[hidden],.kw-gnote[hidden]{display:none}
 .kw-gnote{display:flex;align-items:center;gap:var(--space-3);flex-wrap:wrap;margin:0 0 var(--space-4);padding:var(--space-4) var(--space-5);border-radius:var(--r-row);background:var(--panel2);box-shadow:inset 0 0 0 1px var(--line2);font-size:var(--fs-md);color:var(--fg2)}
 .kw-gnote .kw-retry.sm{margin-left:auto}
+.kw-customs-status{margin-top:var(--space-4);line-height:var(--lh-text)}
+.kw-customs-status .kw-retry[hidden]{display:none}
+@media (max-width:760px){.kw-customs-status .kw-retry{min-height:var(--h-row)}}
 .kw-gmap{position:relative;background:var(--map-bg,#000);border-radius:var(--r-map);box-shadow:var(--map-sh,none);overflow:hidden;user-select:none;-webkit-user-select:none;touch-action:manipulation}
 .kw-gsvg{display:block}
 .kw-gsea{fill:var(--kw-sea)}
@@ -15950,6 +16089,7 @@ html[data-motion="reduced"] .kw-lbp{display:none}
 .kw-peers-h{width:100%;font-size:var(--fs-sm);font-weight:600;color:var(--muted);margin-bottom:1px}
 .kw-peers button{position:relative;display:inline-flex;align-items:center;gap:var(--space-3);height:var(--h-key);padding:0 var(--space-5);border-radius:var(--r-chip);border:0;background:var(--chip-bg);box-shadow:var(--key-sh);font-size:var(--fs-sm);color:var(--fg2);white-space:nowrap;font-variant-numeric:tabular-nums;transition:transform var(--c-fast) var(--c-out),filter var(--c-fast) var(--c-out),background-color var(--sp-close-dur) var(--sp-close),box-shadow var(--sp-close-dur) var(--sp-close),color var(--sp-close-dur) var(--sp-close)}
 .kw-peers button .v{font-weight:600}
+.kw-peers button[aria-pressed="true"] .v{background:var(--gl-plate,var(--panel));border-radius:var(--r-badge);padding:0 var(--space-1);margin:0 calc(-1 * var(--space-1))}
 .kw-peers button[aria-pressed="true"]{background:var(--chip-on);box-shadow:inset 0 0 0 1.5px var(--chip-ring);color:var(--fg);transition:transform var(--c-fast) var(--c-out),filter var(--c-fast) var(--c-out),background-color var(--sp-fade-dur) var(--sp-fade),box-shadow var(--sp-fade-dur) var(--sp-fade),color var(--sp-fade-dur) var(--sp-fade)}
 @media (hover:hover) and (pointer:fine){.kw-peers button:hover{color:var(--fg)}}
 .kw-peers button:is(:active,.is-press){transform:translateY(1px);filter:var(--press-f);transition-duration:0s}
@@ -16050,7 +16190,6 @@ html[data-theme^="glass"] .kw-sheet :is(.up,.dn):not(svg){background:var(--gl-pl
 .kw-bar{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:var(--space-1) var(--space-4)}
 .kw-title{grid-area:1/1;min-width:0;overflow:hidden;text-overflow:ellipsis}
 .kw-tools{grid-area:1/2;gap:var(--space-3)}
-.kw-seg>button{min-width:var(--h-key)}
 .kw-sum{grid-area:2/1;gap:var(--space-2);min-width:0}
 .kw-time{grid-area:2/2;margin-left:0;text-align:right}
 .kw-legend .right{margin-left:0}
@@ -16075,7 +16214,7 @@ html[data-theme^="glass"] .kw-sheet :is(.up,.dn):not(svg){background:var(--gl-pl
 }
 @media (pointer:coarse){
 :is(.kw-x,.kw-retry,.kw-peers button,.kw-snap-a)::before{content:"";position:absolute;left:50%;top:50%;width:max(100%,44px);height:max(100%,44px);transform:translate(-50%,-50%)}
-:is(.kw-seg,.kw-tf)>button::before{content:"";position:absolute;left:0;right:0;top:50%;height:max(100%,44px);transform:translateY(-50%)}
+.kw-tf>button::before{content:"";position:absolute;left:0;right:0;top:50%;height:max(100%,44px);transform:translateY(-50%)}
 }
 .kw-today{padding:var(--space-4) var(--space-6) var(--space-1)}
 .kw-today .kw-ctop{display:flex;align-items:baseline;justify-content:space-between;gap:var(--space-4);font-size:var(--fs-sm)}
@@ -16161,7 +16300,7 @@ const RATE_NOTE = '값은 연 수익률(%)이고 변화는 bp(1bp = 0.01%p)로 �
 const FUNDS_URL = 'api/funds', FUNDS_POLL_MS = 10 * 60e3, FUNDS_RETRY_MS = 2 * 60e3, FUND_PFX = 'fd:';
 const FUNDS = { data: null, tried: 0, gone: false, busy: null, chartGone: false };
 const CUSTOMS_URL = 'api/customs', CUSTOMS_PFX = 'cu:';
-const CUSTOMS = { data: null, tried: 0, gone: false, busy: null, chartGone: false };
+const CUSTOMS = { data: null, tried: 0, gone: false, busy: null, chartGone: false, err: null };
 const CUSTOMS_SRC = '관세청 · 월별 수출(백만 달러) · 공공데이터포털';
 const FUND_SRC = '금융투자협회 · 하루 한 번(전 영업일 기준)';
 const FUND_SUB = { forced: '하루 금액', forcedRatio: '미수금 대비' };
@@ -16431,7 +16570,8 @@ unit: '백만 달러', month: /^\d{4}-\d{2}$/.test(x.month || '') ? x.month : (j
 status: 'CLOSE', tradedAt: null, delayed: 0, tz: null, ref: false, group: '주요 품목 월별 수출', gkey: 'customs', bp: null, eod: false, calc: false, via: '관세청', cm: true,
 });
 }
-return items.length ? { asOf: j.asOf || null, month: j.month || null, stale: !!j.stale, items } : null;
+return items.length ? { asOf: j.asOf || null, month: j.month || null, stale: !!j.stale,
+partial: Array.isArray(j.partial) ? j.partial : [], items } : null;
 }
 function withFunds(d) {
 if (!d || d.kind !== 'commodity') return d;
@@ -16459,20 +16599,40 @@ if (!force && now - CUSTOMS.tried < (CUSTOMS.data ? FUNDS_POLL_MS : FUNDS_RETRY_
 CUSTOMS.tried = now;
 CUSTOMS.busy = (async () => {
 try {
-CUSTOMS.data = customsItems(await getJSON(CUSTOMS_URL));
+const result = customsItems(await getJSON(CUSTOMS_URL));
+if (!result) throw new Error('empty');
+CUSTOMS.data = result;
 CUSTOMS.err = null;
+failedW.delete('customs');
 } catch (e) {
-if (e.status === 404) { CUSTOMS.gone = true; CUSTOMS.data = null; }
+if (e.status === 404) CUSTOMS.gone = true;
 CUSTOMS.err = e;
 } finally { CUSTOMS.busy = null; }
 const d = S.data.commodity;
 if (d) {
-const had = d.groups.some(g => g.key === 'customs');
 withFunds(d);
-if ((had || CUSTOMS.data) && S.shown && S.kind === 'commodity' && els && !els.snap) render();
+if (!force && S.shown && S.kind === 'commodity' && els && !els.snap) render();
 }
+return !!CUSTOMS.data && !CUSTOMS.err;
 })();
 return CUSTOMS.busy;
+}
+function renderCustomsStatus() {
+const { data, err, gone } = CUSTOMS, box = els.customsStatus;
+const unavailable = gone || ['nokey', 'key', 'forbidden', 'notfound'].includes(err?.message);
+const stale = data && (data.stale || err);
+const partial = data?.partial.length;
+const show = S.kind === 'commodity' && (err || stale || partial);
+box.hidden = !show;
+if (!show) return;
+const label = data?.month?.replace('-', '.') || '';
+const text = stale ? `관세청 월별 수출 · 갱신이 늦어 ${label} 기준 저장 자료를 보여 드려요.`
+: partial ? '관세청 월별 수출 · 일부 품목이나 비교 자료가 빠졌어요. 품목별 기준월을 확인해 주세요.'
+: unavailable ? '관세청 월별 수출 자료를 현재 제공할 수 없어요.'
+: err?.message === 'empty' ? '관세청에 표시할 월별 수출 자료가 아직 없어요.'
+: '관세청 월별 수출 자료를 불러오지 못했어요.';
+if (box.firstChild.textContent !== text) box.firstChild.textContent = text;
+box.lastChild.hidden = unavailable || !!data && !err;
 }
 function loadFunds(force) {
 if (!LIVE || FUNDS.gone || FUNDS.busy) return FUNDS.busy;
@@ -16802,6 +16962,12 @@ const geo = h('div', { class: 'kw-geo', hidden: true });
 const note = h('p', { class: 'kw-gnote', role: 'status', hidden: true }, '세계지도를 불러오지 못해서 목록으로 보여 드려요. ',
 retryKey('geo', async () => { GEO.state = 'idle'; await loadAtlas(true); return GEO.state === 'ready'; }, () => render(), 'sm',
 () => S.shown && S.kind === 'index' && S.view === 'map'));
+const customsStatus = h('div', { class: 'kw-gnote kw-customs-status', role: 'status', hidden: true },
+h('span'), retryKey('customs', () => loadCustoms(true), () => {
+const focused = customsStatus.contains(document.activeElement);
+render();
+if (focused) els.list.querySelector('[data-g="customs"] .kw-lr')?.focus();
+}, 'sm', () => S.shown && S.kind === 'commodity'));
 const seg = (name, label, opts) => uiSeg(h('div', { class: 'seg kw-seg', role: 'group', 'aria-label': label, 'data-kw': name },
 opts.map(([v, t]) => h('button', { type: 'button', 'data-v': v, 'aria-pressed': 'false' }, t))));
 const sortSeg = seg('sort', '정렬', [['group', '지역순'], ['pct', '등락률순']]);
@@ -16814,13 +16980,13 @@ const open = h('div', { class: 'kw-open' });
 const src = h('p', { class: 'kw-src' });
 const live = h('div', { class: 'sr', role: 'status', 'aria-live': 'polite' });
 root.append(
-h('section', { class: 'kw-stage' }, bar, note, list, map, geo, legend),
+h('section', { class: 'kw-stage' }, bar, note, list, customsStatus, map, geo, legend),
 h('aside', { class: 'kw-side' },
 h('section', { class: 'card kw-card' }, h('h2', {}, h('span', { text: '많이 오른·내린' }), h('small', { class: 'kw-rank-sub' })), rank),
 h('section', { class: 'card kw-card' }, h('h2', {}, h('span', { text: '지금 열린 시장' }), h('small', { text: '현지 시각' })), open),
 src),
 live);
-els = { map, list, geo, note, bar, tools, sortSeg, viewSeg, legend, rank, open, src, live, tiles: new Map(), heads: new Map(), boxes: null, mapW: 0,
+els = { map, list, geo, note, customsStatus, bar, tools, sortSeg, viewSeg, legend, rank, open, src, live, tiles: new Map(), heads: new Map(), boxes: null, mapW: 0,
 rows: new Map(), listW: 0, listSig: '', g: null };
 root.__kw = true;
 map.addEventListener('click', e => { const t = e.target.closest('.kw-tile'); if (t) openDetail(t.dataset.k, t); });
@@ -16926,6 +17092,7 @@ els.list.hidden = mode !== 'list';
 els.geo.hidden = mode !== 'geo';
 els.map.hidden = mode === 'list' || mode === 'geo';
 els.note.hidden = !geoFailed;
+renderCustomsStatus();
 root.classList.toggle('kw-v-list', mode === 'list');
 root.classList.toggle('kw-v-geo', mode === 'geo');
 if (!d) {
@@ -17378,7 +17545,7 @@ if ((W - COL_GAP) / 2 >= MIN_COL_C) return { n: 2, compact: true };
 return { n: 1, compact: W < minWide };
 }
 function distribute(secs, n, rowH) {
-const hs = secs.map(s => (s.head ? HEAD_H : 6) + s.items.length * rowH + SEC_PAD + (s.key === 'funds' ? 24 : 0) + kxHeight(s.key, rowH === ROW_HC));
+const hs = secs.map(s => (s.head ? HEAD_H : 6) + s.items.length * rowH + SEC_PAD + (['funds', 'customs'].includes(s.key) ? 24 : 0) + kxHeight(s.key, rowH === ROW_HC));
 const colH = idx => idx.reduce((a, i) => a + hs[i], 0) + Math.max(0, idx.length - 1) * COL_GAP;
 n = Math.min(n, secs.length);
 if (n <= 1) return [secs];
@@ -17520,7 +17687,7 @@ const dt = sec.items.map(it => it.basDt).filter(Boolean).sort().pop();
 s.replaceChildren(dt ? `${mdText(dt, true)} 기준` : '');
 } else if (sec.key === 'customs') {
 const mo = sec.items.map(it => it.month).filter(Boolean).sort().pop();
-s.replaceChildren(mo ? `${mo.slice(0, 4)}년 ${+mo.slice(5)}월 확정` : '월별');
+s.replaceChildren(mo ? `${mo.slice(0, 4)}년 ${+mo.slice(5)}월 기준` : '월별');
 } else {
 const st = stateOf(cash);
 s.replaceChildren(h('i', { class: 'kw-sd ' + (st.open ? 'open' : 'close'), 'aria-hidden': 'true' }), st.text);
@@ -18337,7 +18504,7 @@ const yoyLine = it.ratio != null ? `전년 동월 대비 ${pct(it.ratio)}` : '�
 return h('div', { class: 'kw-dh', 'data-k': it.key },
 h('div', { class: 'kw-path', text: `주요 품목 월별 수출 · 관세청 (HS ${it.hs || '—'})` }),
 h('div', { class: 'kw-nmrow' }, h('i', { class: 'kw-sw', style: `background:${colorOf(it, dScope())}` }), h('b', { id: 'kw-dt', text: it.name }),
-h('span', { class: 'kw-st close', text: '월별 확정' })),
+h('span', { class: 'kw-st close', text: CUSTOMS.data?.stale || CUSTOMS.err ? '저장 자료' : '월별 실적' })),
 h('div', { class: 'kw-px' }, bigNum(customsValKo(it), it.value), h('span', { class: 'kw-pc2 ' + (it.ratio == null ? 'flat' : cls(it.ratio)), text: yoyLine })),
 h('dl', { class: 'kw-meta' },
 h('dt', { text: '기준월' }), h('dd', { text: it.month ? `${it.month.slice(0, 4)}년 ${+it.month.slice(5)}월` : '—' }),
@@ -18348,7 +18515,7 @@ h('dt', { text: '출처' }), h('dd', { text: '관세청 품목별 수출입 실�
 h('p', { class: 'kw-note', text: '해당 HS 코드 기준 월별 통관 수출액이에요. 전년 동월 대비 증감률로 색을 표시해요.' }));
 }
 const srcLine = it => isFund(it) ? `출처: 금융투자협회 · 금융위원회 공공데이터포털 · ${FUND_SRC.split(' · ')[1]}`
-: isCustoms(it) ? '출처: 관세청 · 공공데이터포털 · 월별 확정치'
+: isCustoms(it) ? '출처: 관세청 · 공공데이터포털 · 월별 실적'
 : `출처: 네이버 증권${it.via ? ` (${it.via})` : ''} · ${delayText(it)}${it.eod ? '' : ' 시세'}${it.calc ? ' · 차트는 레피니티브 종가' : ''}`;
 function todayBox(T, it) {
 if (!T || !Array.isArray(T.pts) || T.pts.length < 2) return null;
@@ -21348,6 +21515,13 @@ for (const v of bodiesIn(d, d)) if (v.body) for (const e of v.body.events || [])
 return out;
 }
 function dayInfo(d) { for (const v of bodiesIn(d, d)) if (v.body && v.body.days && v.body.days[d]) return v.body.days[d]; return null; }
+function dayState(d) {
+if ([0, 6].includes(wday(d))) return 'closed';
+const block = st.blocks.get(blockOf(d)), days = block?.body?.days;
+if (!block) return 'pending';
+if (!days || typeof days !== 'object' || Array.isArray(days) || days[d]?.tentative) return 'unknown';
+return days[d]?.kind === 'closed' ? 'closed' : 'trading';
+}
 const regionOf = e => (e.rg ? e.rg === 'us' : e.k === 'us' || /^cb:fomc/.test(e.id || '')) ? 'us' : 'kr';
 const watched = c => !!(c && KH.watch && typeof KH.watch.has === 'function' && KH.watch.has(c));
 const onMap = c => !!c && (st.map.has(c) || !!(typeof KH.stock === 'function' && KH.stock(c)));
@@ -21824,9 +21998,10 @@ onChange: v => { st.cdMin = +v === 2 ? 2 : 3; refreshCd(); document.dispatchEven
 }
 if (KH.cardExtra && typeof KH.cardExtra.add === 'function') KH.cardExtra.add('exdate', exCardExtra);
 if (KH.MODE !== 'snapshot') {
-setTimeout(() => ensureUpcoming(), 1800);
+ensureUpcoming();
 st.cdTimer = setInterval(() => {
 if (document.hidden) return;
+ensureUpcoming();
 if (st.on) refreshCd();
 document.dispatchEvent(new CustomEvent('kh:calendar'));
 }, 60e3);
@@ -21835,7 +22010,7 @@ addEventListener('resize', onResize);
 document.addEventListener('kh:watch', () => { if (st.on) refresh(); });
 document.addEventListener('visibilitychange', () => { if (!document.hidden && st.on) { const [a, b] = rangeNow(); ensure(a, b); } });
 window.KHCal = { show, hide, isOn: () => st.on, detailOpen: () => !!(dlg && dlg.open), footText: () => FOOT,
-next: nextEvent, dayInfo, ensureUpcoming, openEvent: (e, el) => openDetail(e, el), exDates: exDatesOf, formatCountdown };
+next: nextEvent, dayInfo, dayState, ensureUpcoming, openEvent: (e, el) => openDetail(e, el), exDates: exDatesOf, formatCountdown };
 })();
 </script>
 <style>
@@ -21856,6 +22031,7 @@ next: nextEvent, dayInfo, ensureUpcoming, openEvent: (e, el) => openDetail(e, el
 .sp-why{margin:0 0 var(--space-4)}
 .sp-why-btn{display:flex;align-items:center;gap:var(--space-3);width:100%;min-height:var(--h-key);padding:var(--space-2) var(--space-4);border:0;border-radius:var(--r-row);background:var(--fill-1);color:var(--fg);font:inherit;font-size:var(--fs-sm);line-height:var(--lh-ui);text-align:left;cursor:pointer;transition:background-color var(--c-fast) var(--c-out),transform var(--c-fast) var(--c-out)}
 .sp-why-btn:active{transform:translateY(1px);transition-duration:0s}
+@media (max-width:760px){.sp-why-btn{min-height:var(--h-row)}}
 .sp-why-btn .wy-txt{color:var(--fg)}
 .sp-why-btn .wy-go{flex:none;font-size:var(--fs-xs);font-weight:600;color:var(--muted);white-space:nowrap}
 @media (hover:hover) and (pointer:fine){.sp-why-btn:hover{background:var(--fill-2)}}
@@ -22920,7 +23096,7 @@ if (S.dlg && S.dlg.open) runAndRender();
 }
 function runAndRender() {
 const res = evaluateScreener(KH.stocks(), S.cond, {
-periods: S.aux.periods, flows: S.aux.flows, marks: S.aux.marks,
+periods: KH.periodsFor(S.aux.periods), flows: S.aux.flows, marks: S.aux.marks,
 alertSet: alertCodeSet(),
 quoteOf: typeof KH.quote === 'function' ? KH.quote : null,
 });
@@ -23656,6 +23832,7 @@ transform:translateY(104%);transition:transform var(--sp-close-dur) var(--sp-clo
 .sp-pf{margin:0 0 var(--space-4)}
 .pf-card-btn{display:flex;align-items:center;justify-content:space-between;gap:var(--space-3);width:100%;min-height:var(--h-key);padding:var(--space-2) var(--space-4);border:0;border-radius:var(--r-row);background:var(--fill-1);color:var(--fg);font:inherit;font-size:var(--fs-xs);text-align:left;cursor:pointer;font-variant-numeric:tabular-nums;transition:background-color var(--c-fast) var(--c-out)}
 .pf-card-btn .pf-go{flex:none;color:var(--muted);font-weight:600;white-space:nowrap}
+@media (max-width:760px){.pf-card-btn{min-height:var(--h-row)}}
 @media (hover:hover) and (pointer:fine){
 .pf-btn:hover,.pf-act:hover,.pf-x:hover,.pf-tile:hover,.pf-sm:hover{filter:brightness(1.08)}
 .pf-sugg button:hover,.pf-card-btn:hover{background:var(--fill-2)}
@@ -24453,7 +24630,7 @@ root.KHConsensus = Object.assign({ open: openDlg, close: closeDlg, stockBlock, e
 @media (max-width:760px){
 .gr-dlg{position:fixed;inset:auto 0 0 0;width:100%;max-width:none;max-height:90vh;margin:0;border:0;border-top:1px solid var(--sheet-bd);border-radius:var(--sheet-r) var(--sheet-r) 0 0;background:var(--sheet-bg);box-shadow:var(--sheet-sh)}
 .gr-x{width:var(--h-row);height:var(--h-row)}
-.gr-row,.gr-mrow,.gr-btn,.gr-tab{min-height:var(--h-row)}
+.gr-row,.gr-mrow,.gr-btn,.gr-tab,.gr-chip,.gr-tbar-btn{min-height:var(--h-row)}
 }
 </style>
 <script>
@@ -25489,7 +25666,7 @@ buildSummaryCardData,
 .nt-dlg{position:fixed;inset:auto 0 0 0;width:100%;max-width:none;max-height:90vh;margin:0;border:0;border-top:1px solid var(--sheet-bd);border-radius:var(--sheet-r) var(--sheet-r) 0 0;background:var(--sheet-bg);box-shadow:var(--sheet-sh)}
 .nt-chks{grid-template-columns:1fr}
 .nt-x{width:var(--h-row);height:var(--h-row)}
-.nt-in,.nt-btn,.nt-del,.nt-tab,.nt-srow{min-height:var(--h-row)}
+.nt-in,.nt-btn,.nt-del,.nt-tab,.nt-srow,.nt-chip,.nt-chk{min-height:var(--h-row)}
 }
 </style>
 <script>
@@ -26582,11 +26759,15 @@ const TXT_OUT = 100, TXT_GAP = 60;                                        // des
 function phase() {
 if (DEV_PHASE) return DEV_PHASE;
 const now = kstOf(nowMs()), st = KH.marketStatus ? KH.marketStatus() : {};
-if (now.dow === 0 || now.dow === 6) return 'closed';
-if (st.KOSPI === 'OPEN' || st.KOSDAQ === 'OPEN') return 'open';
-if (now.hm < 900) return 'pre';
+if (now.dow === 0 || now.dow === 6 || window.KHCal?.dayState?.(now.day) === 'closed') return 'closed';
+const day = window.KHCal?.dayInfo?.(now.day);
+const special = day?.kind === 'special' && !day.tentative && day.open && day.close;
+if (now.hm < (special ? +day.open.replace(':', '') : 900)) return 'pre';
 const a = asOfMs(), dd = a ? kstOf(a).day : null;
-if (dd === now.day) return now.hm < 1530 ? 'open' : 'after';
+if (dd === now.day) {
+if (st.KOSPI === 'OPEN' || st.KOSDAQ === 'OPEN') return 'open';
+return now.hm < (special ? +day.close.replace(':', '') : 1530) ? 'open' : 'after';
+}
 return 'closed';                                   // a weekday with no trades today (공휴일)
 }
 const dataDay = () => { const a = asOfMs(); return a ? kstOf(a).day : null; };
@@ -26599,9 +26780,11 @@ const streaming = () => { try { const L = window.KHLive, st = L && typeof L.stat
 function whenText(ph) {
 const a = asOfMs(), k = a ? kstOf(a) : null, d = dataDay();
 if (!LIVE) return d ? `${dayLong(d)} 15:30 종가 기준` : '스냅샷 기준';
+const day = window.KHCal?.dayInfo?.(kstOf(nowMs()).day);
+const special = day?.kind === 'special' && !day.tentative;
 if (ph === 'open') return k ? `${k.hhmm} 기준` : '장중';
-if (ph === 'after') return '15:30 정규장 종가 기준';
-if (ph === 'pre') return d ? `${dayLong(d)} 마감 기준 · 9시에 시작해요` : '장 시작 전이에요';
+if (ph === 'after') return `${special && day.close || '15:30'} 정규장 종가 기준`;
+if (ph === 'pre') return d ? `${dayLong(d)} 마감 기준 · ${special && day.open || '9시'}에 시작해요` : '장 시작 전이에요';
 return d ? `${dayLong(d)} 마감 기준` : '마지막 거래일 기준';
 }
 const D = {
@@ -26806,6 +26989,7 @@ return out;
 }
 function model() {
 const ph = phase(), M = { ph, pill: PILL[ph], when: whenText(ph), live: ph === 'open' };
+if (ph === 'closed' && LIVE && !DEV_PHASE && window.KHCal?.dayState?.(kstOf(nowMs()).day) !== 'closed') M.pill = '마지막 거래일';
 if (ph === 'open' && streaming()) M.pill = '실시간';
 if (!LIVE) M.pill = '스냅샷';
 const ix = KH.index() || {};
@@ -27407,37 +27591,35 @@ window.KHSummary = { phase, model, plain, isOpen: () => open, moving, open: () =
 'use strict';
 const KST = 9 * 3600e3;
 const SES_LABEL = { pre: '프리마켓', reg: 'NXT 메인', after: '애프터마켓' };
-function hmOf(nx) {
-if (nx && typeof nx.t === 'string') {
-const m = /T(\d{2}:\d{2})/.exec(nx.t);
-if (m) return m[1];
+function tradeStamp(nx) {
+const ms = Number.isFinite(nx.tm) ? nx.tm : Date.parse(nx.t);
+if (!Number.isFinite(ms) || ms <= 0) return null;
+return new Date(ms + KST).toISOString();
 }
-if (nx && isFinite(+nx.tm) && +nx.tm > 0) {
-const d = new Date(+nx.tm + KST);
-return `${String(d.getUTCHours()).padStart(2, '0')}:${String(d.getUTCMinutes()).padStart(2, '0')}`;
-}
-return '';
-}
-function summarizeNxt(stocks, nowMs) {
+function summarizeNxt(stocks, nowMs = Date.now(), active = null) {
+const today = new Date(nowMs + KST).toISOString().slice(0, 10);
+let latest = '', latestSession = null;
 const rows = [];
 const cnt = { pre: 0, reg: 0, after: 0 };
-let openCnt = 0, up = 0, flat = 0, dn = 0, sumTv = 0;
+let up = 0, flat = 0, dn = 0, sumTv = 0;
 for (const s of stocks || []) {
 if (!s || !s.c || !s.nx || !(+s.nx.p > 0)) continue;
 const x = s.nx;
+const stamp = tradeStamp(x), date = stamp?.slice(0, 10);
+if (active && (x.s !== active || date !== today)) continue;
+if (stamp && stamp > latest) { latest = stamp; latestSession = x.s; }
 const r = isFinite(+x.r) ? +x.r : 0;
 const tv = isFinite(+x.tv) && +x.tv > 0 ? +x.tv : 0;
 const v = isFinite(+x.v) && +x.v > 0 ? +x.v : 0;
 const krxR = isFinite(+s.r) ? +s.r : null;
 const gap = krxR != null ? Math.round((r - krxR) * 100) / 100 : null;
 if (x.s && x.s in cnt) cnt[x.s]++;
-if (x.o === 1) openCnt++;
 if (r > 0) up++; else if (r < 0) dn++; else flat++;
 sumTv += tv;
 rows.push({
 c: String(s.c), n: String(s.n || s.c), m: s.m || 'K',
 p: +x.p, d: isFinite(+x.d) ? +x.d : 0, r, tv, v, gap,
-hm: hmOf(x), ses: x.s || null, open: x.o === 1,
+hm: stamp?.slice(11, 16) || '', ses: x.s || null, open: !!active && x.o === 1,
 });
 }
 if (!rows.length) return null;
@@ -27445,10 +27627,9 @@ let session = 'after';
 if (cnt.pre >= cnt.after && cnt.pre >= cnt.reg && cnt.pre > 0) session = 'pre';
 else if (cnt.after >= cnt.reg && cnt.after > 0) session = 'after';
 else if (cnt.reg > 0) session = 'reg';
-const ms = isFinite(+nowMs) ? +nowMs : Date.now();
-const kd = new Date(ms + KST), wd = kd.getUTCDay(), hm = kd.getUTCHours() * 100 + kd.getUTCMinutes();
-const inOffHours = wd >= 1 && wd <= 5 && ((hm >= 800 && hm <= 850) || (hm >= 1530 && hm <= 2000));
-const open = openCnt > 0 || (inOffHours && (session === 'pre' || session === 'after'));
+if (latestSession in SES_LABEL) session = latestSession;
+const open = rows.some(row => row.open);
+const date = latest.slice(0, 10);
 const offSession = session === 'pre' || session === 'after';
 const byTv = rows.slice().sort((a, b) => (b.tv - a.tv) || (b.v - a.v) || (Math.abs(b.r) - Math.abs(a.r)));
 const byUp = rows.filter(x => x.r > 0).sort((a, b) => (b.r - a.r) || (b.tv - a.tv));
@@ -27456,7 +27637,7 @@ const byDn = rows.filter(x => x.r < 0).sort((a, b) => (a.r - b.r) || (b.tv - a.t
 return {
 total: rows.length, up, flat, dn, sumTv, session,
 label: (SES_LABEL[session] || 'NXT') + (open ? '' : ' 마감'),
-open, offSession,
+open, offSession, date, today,
 byTv, byUp, byDn,
 };
 }
@@ -27533,7 +27714,7 @@ if (!LIVE) return;
 mount();
 if (isWorld() || (typeof KH.replay === 'function' && KH.replay())) { S.host.hidden = true; return; }
 const now = typeof KH.now === 'function' ? KH.now() : Date.now();
-const sum = lastSummary = summarizeNxt(KH.stocks(), now);
+const sum = lastSummary = summarizeNxt(KH.stocks(), now, KH.nxtOpenSession());
 if (!sum) { S.host.hidden = true; return; }
 S.host.hidden = false;
 const open = isOpenNow(sum);
@@ -27550,11 +27731,15 @@ S.basisBtn.textContent = on ? 'NXT 지도 적용 중' : '지도 NXT 보기';
 S.togBtn.setAttribute('aria-expanded', String(open));
 S.togBtn.textContent = open ? '접기' : '펼치기';
 S.sum.replaceChildren(
+...(sum.date && sum.date !== sum.today ? [h('span', { text: sum.date.slice(5).replace('-', '/') + ' 기준' })] : []),
 h('span', { text: `${sum.total.toLocaleString('ko-KR')}종목` }),
 h('span', null, '상승 ', h('b', { class: 'up', text: String(sum.up) })),
 h('span', null, '보합 ', h('b', { class: 'flat', text: String(sum.flat) })),
 h('span', null, '하락 ', h('b', { class: 'dn', text: String(sum.dn) })),
-sum.sumTv > 0 ? h('span', { text: `합계 ${KH.fmt.eok(sum.sumTv)}` }) : null);
+h('span', { text: sum.sumTv > 0 ? `합계 ${KH.fmt.eok(sum.sumTv)}` : '거래대금 미제공' }));
+const sortLabel = sum.sumTv > 0 ? '거래대금' : '거래량';
+const sortBtn = S.tabs.querySelector('button[data-k="tv"]');
+if (sortBtn.textContent !== sortLabel) sortBtn.textContent = sortLabel;
 S.body.hidden = !open;
 if (!open) return;
 for (const b of S.tabs.querySelectorAll('button[data-k]')) b.setAttribute('aria-pressed', String(b.dataset.k === S.tab));
@@ -27565,7 +27750,7 @@ S.list.replaceChildren(h('li', null, h('p', { class: 'nx-note', text: '해당 �
 } else {
 S.list.replaceChildren(...shown.map(r => {
 const gapTxt = fmtGap(r.gap);
-const subParts = [r.tv > 0 ? KH.fmt.eok(r.tv) : null, gapTxt || null, r.hm || null].filter(Boolean);
+const subParts = [r.tv > 0 ? KH.fmt.eok(r.tv) : !sum.sumTv && r.v ? KH.fmt.int(r.v) + '주' : null, gapTxt || null, r.hm || null].filter(Boolean);
 return h('li', null,
 h('button', { type: 'button', class: 'nx-row', 'data-c': r.c, onclick: ev => { if (typeof KH.quick === 'function') KH.quick(r.c, ev.currentTarget); } },
 h('span', { class: 'nx-nmbox' },
@@ -27575,16 +27760,15 @@ h('span', { class: 'nx-px', text: KH.fmt.int(Math.round(r.p)) }),
 h('span', { class: 'nx-r ' + KH.fmt.cls(r.r), text: KH.fmt.pct(r.r, 2) })));
 }));
 }
-S.more.replaceChildren(
-h('p', { class: 'nx-note', text: '넥스트레이드(NXT) · KRX 기준가 대비 · 정규장과 유동성이 다를 수 있어요.' }),
-pool.length > S.limit && S.limit < 20
-? h('button', { type: 'button', class: 'nx-btn', onclick: () => { S.limit = 20; render(); }, text: '20위까지' })
-: S.limit > 8
-? h('button', { type: 'button', class: 'nx-btn', onclick: () => { S.limit = 8; render(); }, text: '줄이기' })
-: null);
+S.more.replaceChildren(h('p', { class: 'nx-note', text: '넥스트레이드(NXT) · KRX 기준가 대비 · 정규장과 유동성이 다를 수 있어요.' }));
+if (pool.length > 8) {
+const expand = S.limit === 8;
+S.more.append(h('button', { type: 'button', class: 'nx-btn', onclick: () => { S.limit = expand ? 20 : 8; render(); },
+text: expand ? Math.min(20, pool.length) + '위까지' : '줄이기' }));
+}
 }
 if (LIVE) {
-for (const ev of ['kh:data', 'kh:basis', 'kh:render', 'kh:palette']) document.addEventListener(ev, render);
+for (const ev of ['kh:data', 'kh:basis', 'kh:render', 'kh:palette', 'kh:calendar']) document.addEventListener(ev, render);
 render();
 }
 root.KHNxt = Object.assign({ render, summary: () => lastSummary }, API);

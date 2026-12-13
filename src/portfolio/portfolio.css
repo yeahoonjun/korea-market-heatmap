@@ -101,6 +101,7 @@
 .sp-pf{margin:0 0 var(--space-4)}
 .pf-card-btn{display:flex;align-items:center;justify-content:space-between;gap:var(--space-3);width:100%;min-height:var(--h-key);padding:var(--space-2) var(--space-4);border:0;border-radius:var(--r-row);background:var(--fill-1);color:var(--fg);font:inherit;font-size:var(--fs-xs);text-align:left;cursor:pointer;font-variant-numeric:tabular-nums;transition:background-color var(--c-fast) var(--c-out)}
 .pf-card-btn .pf-go{flex:none;color:var(--muted);font-weight:600;white-space:nowrap}
+@media (max-width:760px){.pf-card-btn{min-height:var(--h-row)}}
 
 @media (hover:hover) and (pointer:fine){
   .pf-btn:hover,.pf-act:hover,.pf-x:hover,.pf-tile:hover,.pf-sm:hover{filter:brightness(1.08)}

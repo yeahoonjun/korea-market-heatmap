@@ -53,5 +53,5 @@
 @media (max-width:760px){
   .gr-dlg{position:fixed;inset:auto 0 0 0;width:100%;max-width:none;max-height:90vh;margin:0;border:0;border-top:1px solid var(--sheet-bd);border-radius:var(--sheet-r) var(--sheet-r) 0 0;background:var(--sheet-bg);box-shadow:var(--sheet-sh)}
   .gr-x{width:var(--h-row);height:var(--h-row)}
-  .gr-row,.gr-mrow,.gr-btn,.gr-tab{min-height:var(--h-row)}
+  .gr-row,.gr-mrow,.gr-btn,.gr-tab,.gr-chip,.gr-tbar-btn{min-height:var(--h-row)}
 }

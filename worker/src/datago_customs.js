@@ -5,7 +5,7 @@
 //
 // 수출액·수입액·무역수지 원천 단위는 달러(USD) → 백만 달러(소수 1자리)로 환산해요.
 // ratio(yoy)는 전년 동월 대비 증감률(%), mom은 전월 대비 증감률(%)이에요.
-// 월별 통계라 하루 한 번(12시간)만 갱신하며 KV REPLAY `datago:customs`에 15일간 보관해요.
+// 월별 통계라 12시간마다 갱신하며 KV REPLAY `datago:customs`에 15일간 보관해요.
 import { DG_APIS, DgErr, dgSnapshot, dgEdge, dgJson, kstParts, kstIso } from './datago.js';
 
 export const CUSTOMS_KEY = 'datago:customs';
@@ -26,19 +26,30 @@ const p2 = n => String(n).padStart(2, '0');
 const r1 = v => Math.round(v * 10) / 10;
 const r2 = v => Math.round(v * 100) / 100;
 const num = x => {
-  if (x == null || x === '') return null;
+  if (x == null || String(x).trim() === '') return null;
   const v = +String(x).replace(/,/g, '').trim();
   return isFinite(v) ? v : null;
 };
 
-/** KST 기준 직전 14개월(YYYYMM) 창 — 최근 확정월과 전년 동월을 함께 확보해요 */
-export function customsWindow(now) {
+// YYYYMM in KST, excluding the incomplete current month. UTC math avoids TZ and year boundaries.
+function customsMonth(now, offset) {
   const k = kstParts(now);
-  // 관세청 월별 실적은 당월이 진행 중이면 전월까지 확정, 초순에는 전전월까지 확정
-  const endDate = new Date(Date.UTC(k.y, k.mo - 1, 1));
-  const startDate = new Date(Date.UTC(k.y, k.mo - 15, 1));
-  const ym = d => `${d.getUTCFullYear()}${p2(d.getUTCMonth() + 1)}`;
-  return { strtYymm: ym(startDate), endYymm: ym(endDate) };
+  const d = new Date(Date.UTC(k.y, k.mo - 1 + offset, 1));
+  return `${d.getUTCFullYear()}${p2(d.getUTCMonth() + 1)}`;
+}
+
+export function customsWindow(now) {
+  return { strtYymm: customsMonth(now, -14), endYymm: customsMonth(now, -1) };
+}
+
+// Itemtrade rejects requests spanning over one year (resultCode 99). Month 13/14
+// supplies the YoY base both before and after the latest release arrives.
+export function customsWindows(now) {
+  const { strtYymm, endYymm } = customsWindow(now);
+  return [
+    { strtYymm: customsMonth(now, -12), endYymm },
+    { strtYymm, endYymm: customsMonth(now, -13) },
+  ];
 }
 
 /** 관세청 item 목록 → 월별 시계열 [{ym:'YYYY-MM', exp, imp, bal}] (단위: 백만 달러, 오래된 순) */
@@ -68,32 +79,60 @@ export function parseCustomsRows(rows) {
 }
 
 export function customsDue(snap, now) {
-  if (!snap || !snap.series || !snap.at) return true;
+  if (!snap || snap.v !== 2 || !snap.series || !snap.at) return true;
   return now - snap.at >= REFRESH_MS;
 }
 
+const inCustomsWindow = (point, win) => {
+  const ym = point.ym.replace('-', '');
+  return ym >= win.strtYymm && ym <= win.endYymm;
+};
+
 async function customsBuild(prev, run, now) {
-  const { strtYymm, endYymm } = customsWindow(now);
-  const series = {}, partial = [];
-  let firstErr = null, gotAny = false;
-  const res = await Promise.allSettled(
-    CUSTOMS_ITEMS.map(it => run.call('getItemtradeList', { strtYymm, endYymm, hsSgn: it.hs }, { numOfRows: 100 }))
-  );
-  res.forEach((g, i) => {
-    const it = CUSTOMS_ITEMS[i];
-    if (g.status === 'fulfilled') {
-      const pts = parseCustomsRows(g.value.items);
-      if (pts.length) { series[it.key] = pts; gotAny = true; return; }
-      if (!firstErr) firstErr = new DgErr('empty', { op: 'getItemtradeList' });
-    } else if (!firstErr) {
-      firstErr = g.reason instanceof DgErr ? g.reason : new DgErr('internal', { op: 'getItemtradeList' });
+  const [recent, history] = customsWindows(now);
+  const series = {}, partial = new Set();
+  const fetchWindow = async (item, win) => {
+    const res = await run.call('getItemtradeList', { ...win, hsSgn: item.hs });
+    const points = parseCustomsRows(res.items).filter(p => inCustomsWindow(p, win));
+    if (!points.length) throw new DgErr('empty', { op: 'getItemtradeList' });
+    return points;
+  };
+  const failed = (key, err) => {
+    partial.add(key);
+    run.errors.push(err instanceof DgErr ? err : new DgErr('internal', { op: 'getItemtradeList' }));
+  };
+  let fresh = 0;
+  await Promise.all(CUSTOMS_ITEMS.map(async item => {
+    const key = item.key;
+    const previous = Array.isArray(prev?.series?.[key]) ? prev.series[key] : [];
+    const old = previous.filter(p => inCustomsWindow(p, history));
+    const held = previous.filter(p => inCustomsWindow(p, recent));
+    let latest;
+    try {
+      latest = await fetchWindow(item, recent);
+      if (held.length && latest.at(-1).ym < held.at(-1).ym) throw new DgErr('empty', { op: 'getItemtradeList' });
+    } catch (err) {
+      // Never let a successful historical query replace newer values after a failure.
+      failed(key, err);
+      if (previous.length) series[key] = previous;
+      return;
     }
-    if (prev && prev.series && prev.series[it.key]) { series[it.key] = prev.series[it.key]; partial.push(it.key); }
-  });
-  if (!gotAny) throw firstErr || new DgErr('empty', { op: 'getItemtradeList' });
-  const months = Object.values(series).map(a => a.length ? a[a.length - 1].ym : '').filter(Boolean).sort();
-  const month = months[months.length - 1] || null;
-  return { v: 1, month, series, ...(partial.length ? { partial } : {}) };
+    fresh++;
+    const byMonth = new Map([...old, ...held, ...latest].map(p => [p.ym, p]));
+    if (old.length < 2) {
+      try {
+        for (const p of await fetchWindow(item, history)) byMonth.set(p.ym, p);
+      } catch (err) { failed(key, err); }
+    }
+    series[key] = [...byMonth.values()].sort((a, b) => a.ym.localeCompare(b.ym));
+    if (!byMonth.has(prevYearYm(latest.at(-1).ym))) partial.add(key);
+  }));
+  if (!fresh) throw run.errors[0] || new DgErr('empty', { op: 'getItemtradeList' });
+  const month = Object.values(series).map(a => a.at(-1).ym).sort().at(-1);
+  for (const [key, points] of Object.entries(series)) {
+    if (points.at(-1).ym !== month) partial.add(key);
+  }
+  return { v: 2, month, series, ...(partial.size ? { partial: [...partial].sort() } : {}) };
 }
 
 export const CUSTOMS_SPEC = {
@@ -102,12 +141,16 @@ export const CUSTOMS_SPEC = {
   ttlS: CUSTOMS_TTL_S,
   due: customsDue,
   build: customsBuild,
-  runOpt: { maxCalls: 10 },
+  maxCalls: CUSTOMS_ITEMS.length * 2,
 };
 
 function prevYearYm(ym) {
   const m = /^(\d{4})-(\d{2})$/.exec(ym || '');
   return m ? `${+m[1] - 1}-${m[2]}` : null;
+}
+
+function monthDistance(to, from) {
+  return (+to.slice(0, 4) - +from.slice(0, 4)) * 12 + +to.slice(5) - +from.slice(5);
 }
 
 function summarize(snap, stale) {
@@ -116,7 +159,7 @@ function summarize(snap, stale) {
     const pts = (snap.series && snap.series[it.key]) || [];
     if (!pts.length) continue;
     const cur = pts[pts.length - 1];
-    const prev = pts.length >= 2 ? pts[pts.length - 2] : null;
+    const prev = pts.find(p => monthDistance(cur.ym, p.ym) === 1);
     const py = prevYearYm(cur.ym);
     const lastYr = py ? pts.find(p => p.ym === py) || null : null;
     const yoy = lastYr && lastYr.exp > 0 ? r2(((cur.exp - lastYr.exp) / lastYr.exp) * 100) : null;
@@ -126,8 +169,8 @@ function summarize(snap, stale) {
       hs: it.hs,
       name: it.name,
       value: cur.exp,
-      prev: lastYr ? lastYr.exp : (prev ? prev.exp : null),
-      prevMonth: lastYr ? lastYr.ym : (prev ? prev.ym : null),
+      prev: lastYr?.exp ?? null,
+      prevMonth: lastYr?.ym ?? null,
       yoy,
       mom,
       imp: cur.imp,
@@ -167,11 +210,11 @@ export async function customsRoute(request, env, ctx, url) {
       const r = await dgSnapshot(env, ctx, CUSTOMS_SPEC);
       if (!r.snap) return { status: 503, body: { error: r.error || '관세청 수출 자료를 불러오지 못했어요' }, ttl: 0 };
       const pts = (r.snap.series && r.snap.series[it.key]) || [];
-      const slice = tf === '3m' ? pts.slice(-6) : pts.slice(-14);
+      const slice = pts.filter(p => monthDistance(pts.at(-1).ym, p.ym) <= (tf === '3m' ? 3 : 12));
       if (!slice.length) return { status: 503, body: { error: '품목 시계열이 아직 없어요' }, ttl: 0 };
       return {
         status: 200,
-        body: { key: it.key, name: it.name, hs: it.hs, tf, unit: '백만 달러', bars: slice.map(p => ({ t: p.ym + '-01', c: p.exp })) },
+        body: { key: it.key, name: it.name, hs: it.hs, tf, unit: '백만 달러', stale: !!r.stale || !!r.snap.partial?.includes(it.key), bars: slice.map(p => ({ t: p.ym + '-01', c: p.exp })) },
         ttl: r.stale ? 600 : 3600,
       };
     });
