@@ -37,7 +37,7 @@ function computeGroupStats(doc, stockMap) {
       name: g.name,
       codes: members.map(m => m.c),
       members,
-      count: members.length,
+      count: members.length, listed: g.codes.length,
       cap,
       ratio: Math.round(ratio * 100) / 100,
       tv,
@@ -112,7 +112,7 @@ async function loadDoc() {
 function stockMap() {
   const m = new Map();
   for (const s of (typeof KH.stocks === 'function' ? KH.stocks() : []) || []) {
-    if (s && s.c) m.set(s.c, s);
+    if (s && s.c) m.set(s.c, KH.quote(s.c) || s);
   }
   return m;
 }
@@ -126,23 +126,23 @@ function asOfLabel() {
 
 function renderList(rows) {
   const sorted = sortGroups(rows, S.sort);
-  const tabs = h('div', { class: 'gr-tabs', role: 'tablist', 'aria-label': '기업집단 정렬' },
+  const tabs = h('div', { class: 'gr-tabs', role: 'group', 'aria-label': '기업집단 정렬' },
     [['cap', '시총순'], ['up', '상승률순'], ['dn', '하락률순']].map(([k, lb]) =>
       h('button', {
-        type: 'button', class: 'gr-tab', role: 'tab', 'aria-pressed': String(S.sort === k),
-        onclick: () => { S.sort = k; renderDlg(); },
+        type: 'button', class: 'gr-tab', 'aria-pressed': String(S.sort === k),
+        onclick: () => { S.sort = k; renderDlg(); S.body.querySelector('.gr-tab[aria-pressed=true]')?.focus(); },
       }, lb)));
 
-  const list = h('div', { class: 'gr-list', role: 'list' }, sorted.map(g => {
+  const list = h('div', { class: 'gr-list', role: 'group', 'aria-label': '기업집단' }, sorted.map(g => {
     const col = typeof KH.colorOf === 'function' ? KH.colorOf(g.ratio) : '';
     return h('button', {
-      type: 'button', class: 'gr-row', role: 'listitem',
-      onclick: () => { S.selectedId = g.id; renderDlg(); },
+      type: 'button', class: 'gr-row', 'data-group': g.id,
+      onclick: () => { S.selectedId = g.id; renderDlg(); S.body.querySelector('.gr-btn')?.focus(); },
     },
     h('span', { class: 'gr-sw', style: col ? `background:${col}` : '', 'aria-hidden': 'true' }),
     h('span', { class: 'gr-info' },
       h('b', { class: 'gr-nm', text: g.name }),
-      h('span', { class: 'gr-sub', text: `상장 ${g.count}개 · 시총 ${fmtCap(g.cap)} · ${g.lead ? g.lead.n : ''} 외` })),
+      h('span', { class: 'gr-sub', text: `시세 ${g.count}개 · 시총 ${fmtCap(g.cap)} · ${g.lead ? g.lead.n : ''} 외` })),
     h('span', { class: 'gr-stat' },
       h('b', { class: 'gr-r num ' + clsOf(g.ratio), text: fmtPct(g.ratio) }),
       h('span', { class: 'gr-ud num', text: `▲${g.up} · ▼${g.dn}` })));
@@ -154,16 +154,18 @@ function renderList(rows) {
 function renderDetail(g) {
   const back = h('button', {
     type: 'button', class: 'gr-btn',
-    onclick: () => { S.selectedId = null; renderDlg(); },
+    onclick: () => {
+      S.selectedId = null; renderDlg();
+      [...S.body.querySelectorAll('.gr-row')].find(b => b.dataset.group === String(g.id))?.focus();
+    },
   }, '← 전체 그룹');
 
   const onMap = typeof KH.filterCodes === 'function'
     ? h('button', {
         type: 'button', class: 'gr-btn', 'data-on': '1',
         onclick: () => {
-          KH.filterCodes(g.codes, `${g.name} 그룹`);
+          KH.filterCodes(g.codes, `${g.name} 그룹`, opener => open(g.id, opener));
           close();
-          if (KH.ui && KH.ui.bubble) KH.ui.bubble(`${g.name} 그룹 ${g.count}종목을 지도에 강조했어요.`);
         },
       }, '지도에서 강조')
     : null;
@@ -173,7 +175,7 @@ function renderDetail(g) {
     h('div', { class: 'gr-det-title' },
       h('h3', { class: 'gr-det-nm', text: `${g.name} 그룹` }),
       h('span', { class: 'gr-det-r num ' + clsOf(g.ratio), text: fmtPct(g.ratio) })),
-    h('p', { class: 'gr-det-meta', text: `상장 계열사 ${g.count}개 · 총 시총 ${fmtCap(g.cap)} · 상승 ${g.up} · 보합 ${g.flat} · 하락 ${g.dn}` }));
+    h('p', { class: 'gr-det-meta', text: `등록 ${g.listed}개 중 ${g.count}개 시세 · 총 시총 ${fmtCap(g.cap)} · 상승 ${g.up} · 보합 ${g.flat} · 하락 ${g.dn}` }));
 
   // 시총 비례 미니 띠 바 (상위 8종목)
   const totalCap = Math.max(1, g.cap);
@@ -184,9 +186,9 @@ function renderDetail(g) {
       return h('span', { class: 'gr-seg', style: `width:${pctW.toFixed(2)}%;${col ? `background:${col}` : ''}`, title: `${m.n} ${fmtPct(m.r)}` });
     }));
 
-  const rows = h('div', { class: 'gr-mlist', role: 'list' }, g.members.map(m =>
+  const rows = h('div', { class: 'gr-mlist', role: 'group', 'aria-label': '계열사' }, g.members.map(m =>
     h('button', {
-      type: 'button', class: 'gr-mrow', role: 'listitem',
+      type: 'button', class: 'gr-mrow', 'data-code': m.c,
       onclick: () => {
         close();
         if (typeof KH.openStock === 'function') KH.openStock(m.c);
@@ -214,7 +216,11 @@ function renderDlg() {
     return;
   }
   const sel = S.selectedId ? rows.find(x => x.id === S.selectedId) : null;
+  const buttons = () => [...S.body.querySelectorAll('button')];
+  const before = document.activeElement;
+  const key = S.body.contains(before) && (before.dataset.group || before.dataset.code || before.textContent);
   S.body.replaceChildren(...(sel ? renderDetail(sel) : renderList(rows)));
+  if (key) buttons().find(b => (b.dataset.group || b.dataset.code || b.textContent) === key)?.focus({ preventScroll: true });
 }
 
 function ensureDlg() {

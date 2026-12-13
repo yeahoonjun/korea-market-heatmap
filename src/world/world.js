@@ -2690,7 +2690,8 @@ function drawChart() {
   const keep = seg.contains(document.activeElement) ? document.activeElement : null;
   const put2 = (...kids) => { box.replaceChildren(...kids); if (keep && !keep.isConnected) return; if (keep && document.activeElement !== keep) keep.focus({ preventScroll: true }); };
   const fund = !!it && isFund(it);
-  const top = h('div', { class: 'kw-ctop' }, seg, h('span', { class: 'kw-cnote', text: fund ? '영업일마다 · 금융투자협회' : it && it.calc ? '레피니티브 일봉 종가 · 마지막 점은 계산값' : '일봉 종가 · 마지막 점은 현재 값' }));
+  const monthly = !!it && isCustoms(it);
+  const top = h('div', { class: 'kw-ctop' }, seg, h('span', { class: 'kw-cnote', text: monthly ? '월별 수출액 · 관세청' : fund ? '영업일마다 · 금융투자협회' : it && it.calc ? '레피니티브 일봉 종가 · 마지막 점은 계산값' : '일봉 종가 · 마지막 점은 현재 값' }));
   if (!C || C.loading) { put2(top, h('div', { class: 'kw-cmsg', text: '차트를 불러오는 중이에요…' })); return; }
   if (C.err) {
     put2(top, h('div', { class: 'kw-cmsg' }, C.gone ? '이 항목은 차트 자료가 없어요.' : '차트를 불러오지 못했어요. ', C.gone ? null : chartRetry(D)));
@@ -2706,7 +2707,7 @@ function drawChart() {
     else if (lastB.t < day) bars.push({ t: day, c: it.value });
   }
   if (bars.length < 2) { put2(top, h('div', { class: 'kw-cmsg', text: '차트 자료가 아직 없어요.' })); return; }
-  const W = Math.max(220, Math.round(box.clientWidth || 300)), H = 150, padL = 2, padR = fund && !isFundPct(it) ? 74 : 58, padT = 10, padB = 20;
+  const W = Math.max(220, Math.round(box.clientWidth || 300)), H = 150, padL = 2, padR = monthly ? 77 : fund && !isFundPct(it) ? 74 : 58, padT = 10, padB = 20;
   const cs = bars.map(b => b.c);
   const lo = Math.min(...cs), hi = Math.max(...cs), first = cs[0], last = cs[cs.length - 1];
   const x = i => padL + (i / (bars.length - 1)) * (W - padL - padR);
@@ -2718,26 +2719,27 @@ function drawChart() {
   const chg = share ? last - first : first ? (last / first - 1) * 100 : 0;
   const dirc = isRef(it || {}) ? 'flat' : cls(chg);
   const dp = it ? dpOf(it) : 2;
-  const fv = v => fund ? valText(Object.assign({}, it, { value: v })) : fixed(v, dp) + (rate ? '%' : '');
+  const stamp = t => monthly ? t.slice(0, 7).replace('-', '.') : D.tf === '1y' ? shortDateY(t) : shortDate(t);
+  const fv = v => monthly ? customsValKo({ value: v }) : fund ? valText(Object.assign({}, it, { value: v })) : fixed(v, dp) + (rate ? '%' : '');
   // 증시 자금: money moves in % of the start, a share in %p
   const mv = (a, b) => rate ? bpText((b - a) * 100) : share ? pctpText(b - a, fundDp(it)) : !a ? '—' : pct((b / a - 1) * 100);
   const s = svg('svg', { class: 'kw-svg ' + dirc, viewBox: `0 0 ${W} ${H}`, width: W, height: H, role: 'img',
-    'aria-label': `${TFS.find(t => t[0] === D.tf)[1]} 차트: ${shortDate(bars[0].t)} ${fv(first)}에서 ${shortDate(bars[bars.length - 1].t)} ${fv(last)}, ${mv(first, last)}. 최고 ${fv(hi)}, 최저 ${fv(lo)}` });
+    'aria-label': `${TFS.find(t => t[0] === D.tf)[1]} 차트: ${stamp(bars[0].t)} ${fv(first)}에서 ${stamp(bars[bars.length - 1].t)} ${fv(last)}, ${mv(first, last)}. 최고 ${fv(hi)}, 최저 ${fv(lo)}` });
   s.append(
     svg('line', { class: 'kw-base', x1: padL, x2: W - padR, y1: y(first).toFixed(1), y2: y(first).toFixed(1) }),
     svg('path', { class: 'kw-area', d: area }),
     svg('path', { class: 'kw-line', d: line }),
     svg('text', { class: 'kw-yl', x: W - padR + 6, y: (y(hi) + 4).toFixed(1) }, document.createTextNode(fv(hi))),
     svg('text', { class: 'kw-yl', x: W - padR + 6, y: (y(lo) + 1).toFixed(1) }, document.createTextNode(fv(lo))),
-    svg('text', { class: 'kw-xl', x: padL, y: H - 5 }, document.createTextNode(D.tf === '1y' ? shortDateY(bars[0].t) : shortDate(bars[0].t))),
-    svg('text', { class: 'kw-xl', x: W - padR, y: H - 5, 'text-anchor': 'end' }, document.createTextNode(D.tf === '1y' ? shortDateY(bars[bars.length - 1].t) : shortDate(bars[bars.length - 1].t))));
+    svg('text', { class: 'kw-xl', x: padL, y: H - 5 }, document.createTextNode(stamp(bars[0].t))),
+    svg('text', { class: 'kw-xl', x: W - padR, y: H - 5, 'text-anchor': 'end' }, document.createTextNode(stamp(bars[bars.length - 1].t))));
   const cross = svg('line', { class: 'kw-cross', y1: padT, y2: H - padB, x1: -10, x2: -10 });
   const dot = svg('circle', { class: 'kw-cdot', r: 3, cx: x(bars.length - 1), cy: y(last) });
   s.append(cross, dot);
   const read = h('div', { class: 'kw-read' });
   const showAt = i => {
     const b = bars[i], r = share ? b.c - first : first ? (b.c / first - 1) * 100 : 0;
-    read.replaceChildren(h('span', { text: D.tf === '1y' ? shortDateY(b.t) : shortDate(b.t) }), h('b', { text: fv(b.c) }),
+    read.replaceChildren(h('span', { text: stamp(b.t) }), h('b', { text: fv(b.c) }),
       h('span', { class: isRef(it || {}) ? 'flat' : cls(r), text: i ? `${mv(first, b.c)} (기간 시작 대비)` : '기간 시작' }));
     dot.setAttribute('cx', x(i)); dot.setAttribute('cy', y(b.c));
     cross.setAttribute('x1', x(i)); cross.setAttribute('x2', x(i));

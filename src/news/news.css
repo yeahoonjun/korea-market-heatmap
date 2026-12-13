@@ -56,6 +56,10 @@ html[data-motion="reduced"] .news .nw-rk[data-st="work"] .nw-rki{opacity:.45}
 @media (hover:hover) and (pointer:fine){ .news .nw-rk[data-st="idle"]:hover{background:var(--key-hover);color:var(--key-fg)} }
 .news .nw-rk:not([data-st="work"]):is(:active,.is-press){transform:translateY(1px);box-shadow:var(--key-dn);filter:var(--press-f);transition-duration:0s}
 @media (pointer:coarse){ .news .nw-rk::before{content:"";position:absolute;left:50%;top:50%;width:44px;height:44px;transform:translate(-50%,-50%)} }
+@media (pointer:coarse) and (min-width:761px){
+  .news .nw-hd{--h-row:44px}
+  .news .nw-hd :is(.nw-rk,.nw-ftabs > button){min-height:var(--h-row);min-width:var(--h-row);justify-content:center}
+}
 /* 오래됨 = 실패 표시: ! (--fail-dot) + 글자 — 앰버 아님(design.md §2) */
 .news .nw-at.stale{color:var(--fg2);font-weight:600}
 .news .nw-at svg{width:15px;height:15px;flex:none}
@@ -158,8 +162,15 @@ html:not([data-motion="reduced"]) .news :is(.nw-row,.dc-row).skel .nw-sk{animati
   .news .nw-hd{flex-wrap:wrap}
   .news .nw-hd h2{flex:1 1 auto}
   .news.multi .nw-hd{flex-wrap:nowrap}
-  .news.multi .nw-hd .nw-at{margin-left:auto}
+  .news.multi .nw-hd .nw-at{margin-left:auto;min-width:5ch;justify-content:end}
+  .news.multi .nw-hd:has(.nw-at.stale){flex-wrap:wrap}
+  .news.multi .nw-hd .nw-at.stale{order:3;flex-basis:100%;justify-content:start}
   .news .nw-ftabs.seg{gap:var(--space-4)}
+  .news.multi .nw-hd{column-gap:var(--space-2)}
+  .news .nw-ftabs.seg.compact{flex:1;gap:var(--space-1)}
+  .news .nw-ftabs.compact > button{justify-content:center;min-width:var(--h-row);flex:1 0 auto;gap:var(--space-1);padding:0;font-size:var(--fs-md)}
+  .news .nw-ftabs > button,.news .nw-tabs > button,.news .nw-rk,.news .nw-only{min-height:var(--h-row);min-width:var(--h-row)}
+  .news .nw-date:not([hidden]){margin-bottom:var(--space-3);font-size:var(--fs-sm);color:var(--fg2);font-weight:600}
   .news .nw-sub{flex-wrap:wrap;margin-bottom:var(--space-2)}
   .news .nw-tabs{order:5;width:100%}
   .news .nw-tabs > button{padding:0 var(--space-3);font-size:var(--fs-md)}

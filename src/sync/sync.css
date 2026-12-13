@@ -49,6 +49,10 @@
 @media (hover:hover) and (pointer:fine){
   .sy-btn:hover:not(:disabled),.sy-chip:hover,.sy-x:hover{filter:brightness(1.08)}
 }
+@media (max-width:760px){
+  .sy-dlg :is(button,input){min-height:var(--h-row)}
+  .sy-dlg button{min-width:var(--h-row)}
+}
 @media (pointer:coarse){
   .sy-x::before,.sy-chip::before,.sy-btn::before{content:"";position:absolute;left:50%;top:50%;width:max(100%,44px);height:44px;transform:translate(-50%,-50%)}
 }

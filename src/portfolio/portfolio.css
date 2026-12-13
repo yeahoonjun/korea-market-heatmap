@@ -73,6 +73,14 @@
 .pf-in{width:100%;min-width:0;height:var(--h-key);padding:0 var(--space-3);border:1px solid var(--line2);border-radius:var(--r-in);background:var(--page);color:var(--fg);font:inherit;font-size:var(--fs-sm);font-variant-numeric:tabular-nums}
 .pf-sugg{position:absolute;left:0;top:100%;z-index:20;width:100%;max-height:calc(var(--h-chip) * 7);overflow:auto;padding:var(--space-1);border-radius:var(--r-card);background:var(--pop-bg);box-shadow:inset 0 0 0 1px var(--tip-bd),var(--pop-sh);display:flex;flex-direction:column}
 .pf-sugg[hidden]{display:none}
+.pf-sugg{background:var(--pop-solid)}
+.pf-error{grid-column:1 / -1;margin:0;font-size:var(--fs-sm);line-height:var(--lh-text);color:var(--fg)}
+.pf-in[aria-invalid="true"]{border-color:var(--fg)}
+@media (max-width:760px){
+  .pf-form .pf-in,.pf-dlg .pf-act,.pf-dlg .pf-sm,.pf-dlg .pf-x,.pf-dlg .pf-rlink,.pf-mapbar .seg button,.pf-form .pf-sugg button{min-height:var(--h-row)}
+  .pf-dlg .pf-sm,.pf-dlg .pf-x{min-width:var(--h-row)}
+  .pf-form .pf-sugg{width:max(100%,min(74vw,20rem));max-height:calc(var(--h-row) * 4)}
+}
 .pf-sugg button{display:flex;justify-content:space-between;gap:var(--space-2);width:100%;min-height:var(--h-chip);padding:var(--space-1) var(--space-3);border:0;border-radius:var(--r-row);background:none;color:var(--fg);font:inherit;font-size:var(--fs-xs);text-align:left;cursor:pointer}
 @media (max-width:640px){.pf-form{grid-template-columns:1fr 1fr}.pf-f.wide{grid-column:1 / -1}}
 

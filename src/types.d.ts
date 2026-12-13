@@ -193,9 +193,10 @@ export interface KHApi {
   autoSteps(unit?: '%' | 'bp'): number[];
   market(): string;
   basis(): BasisId;
+  priceLive(): boolean;
   setBasis(v: 'krx' | 'nxt' | 'int'): boolean;
   basisOpts(): Array<'krx' | 'nxt' | 'int'>;
-  filterCodes(codes: Iterable<string> | null, label?: string): void;
+  filterCodes(codes: Iterable<string> | null, label?: string, results?: (opener: HTMLElement) => void): void;
   filteredCodes(): { codes: string[]; label: string } | null;
   sessionEnd(): string;
   exportViewModel(): ExportViewModel;

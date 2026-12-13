@@ -6,6 +6,7 @@
 'use strict';
 
 const STORAGE_KEY = 'khm.targets';
+const FIRED_KEY = 'khm.targetsFired';
 const MINUS = '−';
 
 /**
@@ -41,6 +42,13 @@ function evaluateLocalTargets(targets, stockMap, fired, today) {
   return { hits, nextFired };
 }
 
+function resolveTarget(input, picked, quotes) {
+  const text = String(input || '').trim();
+  if (!text) return null;
+  if (picked && text === `${picked.n} (${picked.c})`) return quotes.get(picked.c) || null;
+  return quotes.get(text.toUpperCase()) || [...quotes.values()].find(s => s.n === text) || null;
+}
+
 function normalizeTargets(list) {
   const out = [], seen = new Set();
   for (const x of Array.isArray(list) ? list : []) {
@@ -58,7 +66,7 @@ function normalizeTargets(list) {
   return out;
 }
 
-const API = { evaluateLocalTargets, normalizeTargets };
+const API = { evaluateLocalTargets, normalizeTargets, resolveTarget };
 if (typeof module === 'object' && module && module.exports) module.exports = API;
 if (!root || !root.KH || root.KHNotify) return;
 
@@ -92,26 +100,40 @@ function loadLocal() {
     const raw = localStorage.getItem(STORAGE_KEY);
     S.targets = raw ? normalizeTargets(JSON.parse(raw)) : [];
   } catch (e) { S.targets = []; }
+  try {
+    const last = JSON.parse(localStorage.getItem(FIRED_KEY) || '{}');
+    S.fired = Object.fromEntries(S.targets.filter(t => last[t.id] === kstDay()).map(t => [t.id, last[t.id]]));
+  } catch (e) { S.fired = {}; }
 }
 function saveLocal() {
-  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(S.targets)); } catch (e) {}
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(S.targets));
+    S.warning = '';
+  } catch (e) { S.warning = '기기에 저장하지 못했어요. 창을 닫으면 변경이 사라질 수 있어요.'; }
   document.dispatchEvent(new CustomEvent('kh:notify'));
 }
 
-function stockMap() {
+function stockMap(list = KH.stocks()) {
   const m = new Map();
-  for (const s of (typeof KH.stocks === 'function' ? KH.stocks() : []) || []) {
-    if (s && s.c) m.set(s.c, s);
+  for (const s of list) {
+    const q = s && s.c && KH.quote(s.c);
+    if (q) m.set(s.c, q);
   }
   return m;
 }
 
 function checkTargets() {
-  if (!S.targets.length) return;
+  if (!S.targets.length || !KH.priceLive()) return;
   const today = kstDay();
-  const { hits, nextFired } = evaluateLocalTargets(S.targets, stockMap(), S.fired, today);
+  const quotes = stockMap(S.targets.map(t => ({ c: t.code })));
+  // A fallback KRX close is not a live NXT trade.
+  for (const [code, q] of quotes) {
+    if (q.venue === 'KRX' && KH.marketStatus()[q.m === 'Q' ? 'KOSDAQ' : 'KOSPI'] !== 'OPEN') quotes.delete(code);
+  }
+  const { hits, nextFired } = evaluateLocalTargets(S.targets, quotes, S.fired, today);
   S.fired = nextFired;
   if (!hits.length) return;
+  try { localStorage.setItem(FIRED_KEY, JSON.stringify(S.fired)); } catch (e) { /* keep this tab's deduplication */ }
   for (const hit of hits) {
     const line = `${hit.name} ${fmtP(hit.price)} (${hit.dir === 'below' ? '이하' : '이상'} 목표가 ${fmtP(hit.targetPrice)} 도달)`;
     S.log.unshift({ at: new Date().toISOString(), text: line, code: hit.code });
@@ -123,7 +145,7 @@ function checkTargets() {
       : `목표가 ${hits.length}종목 도달 · ${hits[0].name} 외 ${hits.length - 1}건`;
     KH.ui.bubble(msg);
   }
-  if (S.dlg && S.dlg.open) renderDlg();
+  if (S.dlg?.open && !S.body.contains(document.activeElement)) renderDlg();
 }
 
 async function fetchRemote() {
@@ -220,6 +242,10 @@ async function clearRemote() {
 
 function renderLocalSection() {
   const m = stockMap();
+  if (S.prefillCode && !m.has(S.prefillCode)) {
+    const q = KH.quote(S.prefillCode);
+    if (q) m.set(q.c, q);
+  }
   const pre = S.prefillCode ? m.get(S.prefillCode) : null;
   let picked = pre ? { c: pre.c, n: pre.n, p: pre.p } : null;
   let dir = 'above';
@@ -231,6 +257,7 @@ function renderLocalSection() {
     'aria-label': '알림 종목 검색',
   });
   const sug = h('div', { class: 'nt-sug', hidden: true });
+  const message = h('p', { class: 'nt-desc', role: 'alert', hidden: !S.warning, text: S.warning || '' });
   const pIn = h('input', {
     type: 'number', class: 'nt-in num', placeholder: '목표가 (원)', inputmode: 'numeric', min: '1', step: '100',
     value: picked && picked.p > 0 ? String(Math.round(picked.p)) : '',
@@ -247,6 +274,9 @@ function renderLocalSection() {
       }, lb)));
 
   const updateSug = () => {
+    if (picked && pIn.value === String(Math.round(picked.p))) pIn.value = '';
+    picked = null;
+    if (!S.warning) message.hidden = true;
     if (composing) return;
     const kw = qIn.value.trim().toLowerCase();
     if (!kw) { sug.hidden = true; sug.replaceChildren(); return; }
@@ -266,32 +296,44 @@ function renderLocalSection() {
           qIn.value = `${s.n} (${s.c})`;
           if (s.p > 0) pIn.value = String(Math.round(s.p));
           sug.hidden = true;
+          pIn.focus();
+          pIn.select();
         },
       }, h('b', { text: s.n }), h('span', { class: 'num', text: `${s.c} · ${fmtP(s.p)}` }))));
     sug.hidden = false;
   };
-  qIn.addEventListener('compositionstart', () => { composing = true; });
+  qIn.addEventListener('compositionstart', () => { composing = true; sug.hidden = true; });
   qIn.addEventListener('compositionend', () => { composing = false; updateSug(); });
   qIn.addEventListener('input', updateSug);
+  const hideSug = e => { if (e.relatedTarget !== qIn && !sug.contains(e.relatedTarget)) sug.hidden = true; };
+  qIn.addEventListener('blur', hideSug);
+  sug.addEventListener('focusout', hideSug);
+  qIn.addEventListener('keydown', e => {
+    if (e.isComposing || composing || sug.hidden) return;
+    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); sug.hidden = true; }
+    if (e.key === 'ArrowDown') { e.preventDefault(); sug.querySelector('button')?.focus(); }
+  });
+  const warn = (input, text) => {
+    message.textContent = text;
+    message.hidden = false;
+    input.focus();
+  };
 
   const addBtn = h('button', {
     type: 'button', class: 'nt-btn', 'data-on': '1',
     onclick: () => {
-      if (!picked) {
-        const kw = qIn.value.trim().toUpperCase();
-        const found = m.get(kw) || [...m.values()].find(s => s.n === qIn.value.trim());
-        if (found) picked = found;
-      }
+      const stock = resolveTarget(qIn.value, picked, m);
       const price = Math.round(+pIn.value);
-      if (!picked || !(price > 0)) {
-        if (KH.ui && KH.ui.bubble) KH.ui.bubble('종목과 목표가(원)를 입력해 주세요.');
-        return;
-      }
-      S.targets = normalizeTargets(S.targets.concat([{ code: picked.c, name: picked.n, dir, price }]));
+      if (!stock) return warn(qIn, '목록에서 종목을 선택하거나 정확한 이름 또는 코드를 입력해 주세요.');
+      if (!(price > 0)) return warn(pIn, '목표가를 0보다 크게 입력해 주세요.');
+      const next = normalizeTargets(S.targets.concat([{ code: stock.c, name: stock.n, dir, price }]));
+      if (next.length === S.targets.length) return warn(pIn, S.targets.length >= 30 ? '목표가는 30개까지 저장할 수 있어요.' : '같은 목표가가 이미 있어요.');
+      S.targets = next;
       S.prefillCode = '';
       saveLocal();
       checkTargets();
       renderDlg();
+      S.body.querySelector('.nt-row:last-child')?.focus();
     },
   }, '목표가 추가');
 
@@ -300,7 +342,7 @@ function renderLocalSection() {
     ? h('div', { class: 'nt-list' }, S.targets.map(t => {
         const cur = m.get(t.code);
         const hit = S.fired[t.id] === today;
-        return h('div', { class: 'nt-row' },
+        return h('div', { class: 'nt-row', tabindex: '-1' },
           h('div', { class: 'nt-rl' },
             h('b', { class: 'nt-rnm', text: t.name }),
             h('span', { class: 'nt-rsub num', text: `${fmtP(t.price)} ${t.dir === 'below' ? '이하' : '이상'}${cur ? ` · 현재 ${fmtP(cur.p)}` : ''}${hit ? ' · 도달함' : ''}` })),
@@ -313,10 +355,11 @@ function renderLocalSection() {
 
   return h('section', { class: 'nt-sec' },
     h('h3', { class: 'nt-sttl', text: '목표가 알림 (이 기기)' }),
+    h('p', { class: 'nt-desc', text: `지도와 같은 ${{ krx: 'KRX', nxt: 'NXT', int: '통합' }[KH.basis()]} 기준이에요. 화면을 열어 둔 동안 장중에 알려 드려요.` }),
     h('div', { class: 'nt-form' },
       h('div', { class: 'nt-qwrap' }, qIn, sug),
       h('div', { class: 'nt-frow' }, pIn, dirBtns, addBtn)),
-    list);
+    message, list);
 }
 
 function renderRemoteSection() {

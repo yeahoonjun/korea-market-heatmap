@@ -73,11 +73,16 @@ const h2 = h('h2', { id: 'news-h', text: '시장 뉴스' });
 const ttl = h('div', { class: 'seg nw-ftabs', role: 'tablist', id: 'news-h', 'aria-label': '지도 아래 패널' });
 const at = h('span', { class: 'nw-at' });
 const hd = h('div', { class: 'nw-hd' });
+const shortTab = { news: '뉴스', disc: '공시', policy: '정책', watch: '관심' };
+const feedDate = h('div', { class: 'nw-date', hidden: true });
 let rk = null;                                           // the ↻ key at the head's right end (live only — made below)
 const newsPane = h('div', { class: 'nw-pane', id: 'news-p-news' });
 const newsSub = h('div', { class: 'nw-sub' });
 function renderTT(o) {
   if (FT.list.length < 2) return;
+  const compact = narrowMQ.matches && FT.list.length > 2;
+  ttl.classList.toggle('compact', compact);
+  let date = '';
   if (ttl.children.length !== FT.list.length || [...ttl.children].some((b, i) => b.dataset.k !== FT.list[i].key))
     put(ttl, FT.list.map(t => h('button', { type: 'button', role: 'tab', id: 'news-t-' + t.key, 'data-k': t.key, 'aria-controls': t.key === 'news' ? newsPane.id : t.pane.id },
       h('span', { class: 'nw-tl' }), h('span', { class: 'nw-tn' }))));
@@ -85,15 +90,22 @@ function renderTT(o) {
     const t = FT.list.find(x => x.key === b.dataset.k), on = t.key === FT.cur;
     b.setAttribute('aria-selected', String(on)); b.tabIndex = on ? 0 : -1;
     const lab = labelOf(t), n = typeof t.count === 'function' ? String(t.count() || '') : '';
-    if (b.firstChild.textContent !== lab) b.firstChild.textContent = lab;
+    const text = compact && shortTab[t.key] || lab;
+    b.setAttribute('aria-label', n ? lab + ' ' + n : lab);
+    b.title = lab;
+    if (b.firstChild.textContent !== text) b.firstChild.textContent = text;
+    if (compact && on && t.key === 'disc' && lab !== '오늘 공시') date = lab;
     // a count that moved with new data (o.swap) changes in place, the way it went (§6-4 · P9); the first draw, a map / tab change: at once
     if (b.lastChild.textContent !== n) swapNum(b.lastChild, n, !(o && o.swap) || !b.lastChild.textContent || !n);
   }
+  if (feedDate.textContent !== date) feedDate.textContent = date;
+  feedDate.hidden = !date;
 }
 // the card's parts in place: one tab → the news card as it always was (h2 · outlet tabs · chip · time in one row); two or more → the
 // title tablist and the time on top, each tab's own row (outlet tabs · chip / 공시 종류 · 지도 종목만) under it
 let arrangeNews = () => {};
 function arrange() {
+  const focusTab = ttl.contains(document.activeElement);
   const multi = FT.list.length > 1, hasNews = !!FT.list.length && FT.list[0].key === 'news';
   root.classList.toggle('multi', multi || !hasNews);          // a lone other tab (no 시장 뉴스 on this Worker) keeps its own row too
   root.setAttribute('aria-labelledby', 'news-h');
@@ -106,7 +118,8 @@ function arrange() {
     if (multi) { pane.setAttribute('role', 'tabpanel'); pane.setAttribute('aria-labelledby', 'news-t-' + t.key); }
     else { pane.removeAttribute('role'); pane.removeAttribute('aria-labelledby'); }
   }
-  put(root, hd, FT.list.map(t => (t.key === 'news' ? newsPane : t.pane)));
+  put(root, hd, multi ? feedDate : null, FT.list.map(t => (t.key === 'news' ? newsPane : t.pane)));
+  if (multi && focusTab) ttl.querySelector('[aria-selected=true]')?.focus({ preventScroll: true });
 }
 let onSelect = () => {};
 function select(key, user) {
@@ -529,7 +542,7 @@ if ('ResizeObserver' in window) {
   if (stage) ro.observe(stage);
   if (side) for (const c of side.children) ro.observe(c);
 }
-for (const mq of [narrowMQ, deskMQ]) mq.addEventListener('change', () => refit(true));
+for (const mq of [narrowMQ, deskMQ]) mq.addEventListener('change', () => { renderTT(); refit(true); });
 
 /* ───────── data ───────── */
 async function getJSON(url) {

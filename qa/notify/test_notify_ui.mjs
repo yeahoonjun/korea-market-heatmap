@@ -3,13 +3,24 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
-const { evaluateLocalTargets, normalizeTargets } = require('../../src/notify/notify.js');
+const { evaluateLocalTargets, normalizeTargets, resolveTarget } = require('../../src/notify/notify.js');
 
 let pass = 0, fail = 0;
 function t(name, fn) {
   try { fn(); pass++; console.log('PASS', name); }
   catch (e) { fail++; console.log('FAIL', name, '\n   ', e && e.stack ? e.stack.split('\n').slice(0, 3).join('\n    ') : e); }
 }
+
+t('종목을 바꾸거나 지우면 이전 선택을 사용하지 않아요', () => {
+  const a = { c: '005930', n: '삼성전자' }, b = { c: '000660', n: 'SK하이닉스' };
+  const quotes = new Map([[a.c, a], [b.c, b]]);
+  assert.equal(resolveTarget('삼성전자 (005930)', a, quotes), a);
+  assert.equal(resolveTarget(' 000660 ', a, quotes), b);
+  assert.equal(resolveTarget('SK하이닉스', a, quotes), b);
+  for (const input of ['', ' ', 'SK', '000000', '삼성전자 (000660)']) {
+    assert.equal(resolveTarget(input, a, quotes), null);
+  }
+});
 
 t('normalizeTargets: 중복 제거 · 비정상 입력 제외', () => {
   const list = normalizeTargets([

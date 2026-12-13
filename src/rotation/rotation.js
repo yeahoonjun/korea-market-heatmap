@@ -383,6 +383,13 @@ function renderDlg() {
     return;
   }
 
+  const old = document.activeElement;
+  const focus = S.body.contains(old) ? old.matches('select') ? 'select' : old.textContent : null;
+  const display = (...children) => {
+    S.body.replaceChildren(...children);
+    if (focus) [...S.body.querySelectorAll('select,button')].find(el =>
+      focus === 'select' ? el.matches('select') : el.textContent === focus)?.focus({ preventScroll: true });
+  };
   const dateSel = h('select', {
     class: 'rt-sel', 'aria-label': '날짜 선택',
     onchange: e => { S.date = e.target.value; loadDate(S.date); },
@@ -399,17 +406,17 @@ function renderDlg() {
   const ctrl = h('div', { class: 'rt-ctrl' }, dateSel, mktTabs, modeTabs);
 
   if (S.loading) {
-    S.body.replaceChildren(ctrl, h('p', { class: 'rt-empty', text: '5분 장중 기록을 불러오는 중…' }));
+    display(ctrl, h('p', { class: 'rt-empty', text: '5분 장중 기록을 불러오는 중…' }));
     return;
   }
   if (S.err) {
-    S.body.replaceChildren(ctrl, h('p', { class: 'rt-empty', text: S.err }));
+    display(ctrl, h('p', { class: 'rt-empty', text: S.err }));
     return;
   }
   const replay = S.cache.get(S.date);
   const rot = replay ? computeSectorRotation(replay, stockMap(), { market: S.market }) : null;
   if (!rot) {
-    S.body.replaceChildren(ctrl, h('p', { class: 'rt-empty', text: S.dates.length ? '표시할 섹터 회전 프레임이 부족해요.' : '기록된 장중 리플레이 날짜가 아직 없어요.' }));
+    display(ctrl, h('p', { class: 'rt-empty', text: S.dates.length ? '표시할 섹터 회전 프레임이 부족해요.' : '기록된 장중 리플레이 날짜가 아직 없어요.' }));
     return;
   }
 
@@ -444,7 +451,7 @@ function renderDlg() {
       h('span', { class: 'rt-tsh num', text: `${s.firstRank}→${s.lastRank}위` }),
       h('span', { class: 'rt-tr num ' + (s.lastR > 0 ? 'up' : s.lastR < 0 ? 'dn' : 'flat'), text: fmtPct(s.lastR) }))));
 
-  S.body.replaceChildren(
+  display(
     ctrl, kpis, svg, tip, legend, tbl,
     h('p', { class: 'rt-foot', text: `${rot.date} · ${rot.times[0]}~${rot.times[rot.times.length - 1]} (${rot.times.length}개 5분 프레임) · 시총가중 등락률` })
   );

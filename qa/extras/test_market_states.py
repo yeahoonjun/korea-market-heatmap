@@ -243,6 +243,9 @@ def check_customs(browser, server):
                 item.click()
                 pg.wait_for_selector('.kw-chart svg')
                 assert '2026년 11월' in pg.locator('.kw-dh').inner_text()
+                assert '월별 수출액' in pg.locator('.kw-cnote').inner_text()
+                assert '2026.11' in pg.locator('.kw-chart svg').get_attribute('aria-label')
+                assert '억$' in pg.locator('.kw-yl').first.text_content()
             elif mode in ('partial', 'stale'):
                 assert pg.locator('[data-g=customs] .kw-lr').is_visible()
                 assert ('저장' if mode == 'stale' else '일부') in note.inner_text()

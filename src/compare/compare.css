@@ -52,6 +52,9 @@
   .cmp-go:hover{text-decoration:underline;text-underline-offset:var(--space-1)}
   .cmp-rm:hover{color:var(--fg)}
 }
+@media (max-width:760px){
+  .cmp-segs .seg button,.cmp-in,.cmp-sugg button,.cmp-go{min-height:var(--h-row);min-width:var(--h-row)}
+}
 @media (pointer:coarse){
   .cmp-rm{position:relative}
   .cmp-rm::before{content:"";position:absolute;left:50%;top:50%;width:44px;height:44px;transform:translate(-50%,-50%)}

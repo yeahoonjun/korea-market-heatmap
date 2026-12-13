@@ -391,7 +391,7 @@ function renderWatch() {
   const { codes, items } = watchItems();
   W.bar.replaceChildren(
     h('span', { text: codes.length ? `관심종목 ${codes.length}개 중 ${Math.min(codes.length, W.limit)}개 확인` : '관심종목 소식' }),
-    W.loading ? h('span', { text: '불러오는 중…' }) : null);
+    ...(W.loading ? [h('span', { text: '불러오는 중…' })] : []));
   if (!codes.length) {
     W.list.replaceChildren(h('li', null, h('p', { class: 'wn-msg', text: '관심종목이 비어 있어요. 종목의 ☆를 눌러 담으면 여기에서 공시와 기사를 모아 볼 수 있어요.' })));
     W.foot.replaceChildren();
@@ -414,9 +414,10 @@ function renderWatch() {
         h('span', { class: 'wn-meta' }, h('span', { text: it.sub }), it.time ? h('span', { text: it.time }) : null));
     }));
   }
-  W.foot.replaceChildren(codes.length > W.limit
-    ? h('button', { type: 'button', class: 'wn-more', onclick: () => { W.limit += WATCH_BATCH; loadWatchNews(false); }, text: `관심종목 ${Math.min(WATCH_BATCH, codes.length - W.limit)}개 더 확인` })
-    : null);
+  W.foot.replaceChildren();
+  if (codes.length > W.limit) W.foot.append(h('button', { type: 'button', class: 'wn-more',
+    onclick: () => { W.limit += WATCH_BATCH; loadWatchNews(false); },
+    text: `관심종목 ${Math.min(WATCH_BATCH, codes.length - W.limit)}개 더 확인` }));
   if (window.KHNews && typeof window.KHNews.relayout === 'function') window.KHNews.relayout();
 }
 function mountWatchTab() {

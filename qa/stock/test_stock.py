@@ -206,7 +206,7 @@ def run_iv_ma(b):
         run('day', (a2, fr2, t2) => { out.l = { a: a2, t: t2, end: fr2[fr2.length - 1], gap: gap(a2, fr2, t2), w: [Math.min(...wd(fr2)), Math.max(...wd(fr2))], moved: new Set(fr2.map(x => x[0])).size }; res(out); }); }); })""")
     rest = lambda x: abs(x['end'][0] - x['t'][0]) < 1 and abs(x['end'][1] - x['t'][1]) < 1
     rigid = lambda x: x['gap'] < 0.01 and x['moved'] >= 5 and x['w'][1] - x['w'][0] <= abs((x['t'][1] - x['t'][0]) - (x['a'][1] - x['a'][0])) + 0.6
-    check('iv_segment_indicator_rigid_lead', rigid(seg['r']) and rigid(seg['l']) and rest(seg['r']) and rest(seg['l']) and seg['on'] and seg['before'] == 'none' and seg['h'] == 40 and seg['caret'], seg)
+    check('iv_segment_indicator_rigid_lead', rigid(seg['r']) and rigid(seg['l']) and rest(seg['r']) and rest(seg['l']) and seg['on'] and seg['before'] == 'none' and seg['h'] == 44 and seg['caret'], seg)
     wait_iv(P, 'day')
     st = P.ev(PICK_STATE)
     check('iv_min_tab_is_menu_button', st['expanded'] == 'false' and not st['open'] and st['hidden'] and st['pressed'] == 'false' and '분봉' in st['aria']
@@ -299,12 +299,18 @@ def run_iv_ma(b):
           {k: {x: r[x] for x in ('n', 'api', 'last', 'iv', 'req')} for k, r in res.items()})
     check('iv_minute_tab_label_follows', all(r['label'] == IV_NAME[tf] for tf, r in res.items()), {k: r['label'] for k, r in res.items()})
     check('iv_minute_bar_times_sane', all(r['grid'] and r['steps'] and r['session'] and r['ohlc'] for r in res.values()), {k: {x: r[x] for x in ('grid', 'steps', 'session', 'ohlc')} for k, r in res.items()})
-    check('iv_minute_ma_units', all(r['units'] == '5분,20분,60분,120분' for r in res.values()), {k: r['units'] for k, r in res.items()})
+    check('iv_minute_ma_units', all(r['units'] == ('5분,20분,60분,120분' if tf == '1m' else '5봉,20봉,60봉,120봉') for tf, r in res.items()), {k: r['units'] for k, r in res.items()})
     # 30분: the 이동평균 values = hand calculation over the grouped bars
     pick_tf(pg, '30m'); wait_iv(P, '30m'); pg.mouse.move(2, 2); pg.wait_for_timeout(250)
     j = mock('/api/stock/005930/chart?iv=30m&count=140&warm=119')
-    cl = [x['c'] for x in j.get('pre', []) + j['bars']]
-    want = [f'{jsround(sum(cl[-n:]) / n):,}' for n in (5, 20, 60, 120)]
+    # 정규장 15:30 마감인 표본. 시간외 봉도 차트에 남지만 이동평균에서는 제외해요.
+    reg = [x for x in j.get('pre', []) + j['bars'] if ((x['t'] + 32400) % 86400) // 60 <= 930]
+    cl = [x['c'] for x in reg]
+    want = [f'{jsround(sum(cl[-n:]) / n):,}' if len(cl) >= n else '–' for n in (5, 20, 60, 120)]
+    basis = kst_label(reg[-1]['t'])[-5:]
+    check('iv_afterhours_ma_time', reg[-1]['t'] < j['bars'][-1]['t'] and
+          pg.locator('.sp-ma-basis').text_content() == f'이동평균 {basis} 기준' and
+          basis in pg.locator('.sp-ma').get_attribute('aria-label'), basis)
     row = P.ev(MA_ROW)
     check('iv_30m_ma_values_hand_calc', [c[3] for c in row['chips']] == want and [c[1] for c in row['chips']] == ['true', 'true', 'true', 'false'], {'shown': row['chips'], 'want': want})
     # the 이동평균 legend at 390 (design.md §7 legend toggle): one line, nothing cut, 32 high / 44 to press, 11 px; on = filled swatch + --fg,
@@ -397,7 +403,7 @@ def run_iv_ma(b):
     allb = j.get('pre', []) + j['bars']
     o = P.ev("() => ({ n: +document.querySelector('.sp-chart').dataset.n, back: document.querySelector('.sp-chart').dataset.back, aria: document.querySelector('.sp-chart').getAttribute('aria-label') })")
     row = P.ev(MA_ROW)
-    cl = [x['c'] for x in allb]
+    cl = [x['c'] for x in allb if ((x['t'] + 32400) % 86400) // 60 <= 930]
     check('oldworker_30m_grouped_on_page', o['n'] == len(allb) and f'{kst_label(allb[-1]["t"])} {round(allb[-1]["c"]):,}원까지' in o['aria'] and P.count('chart?iv=5m&', since) >= 1
           and [c[3] for c in row['chips'][:2]] == [f'{jsround(sum(cl[-n:]) / n):,}' for n in (5, 20)], {'page': o, 'api': len(allb), 'chips': row['chips'][:2]})
     noise = [m for m in P.console if 'status of 400' not in m]
@@ -435,7 +441,7 @@ def run(b):
     pg.keyboard.press('Escape')
     pg.wait_for_timeout(400)
     st = P.ev("() => ({ hash: location.hash, open: KHStock.isOpen(), vis: !document.getElementById('kh-stock').hidden, focus: document.activeElement && document.activeElement.textContent, inert: document.querySelector('main.layout').inert, title: document.title })")
-    check('esc_closes_restores_hash_focus', st['hash'] == '#kosdaq' and not st['open'] and not st['vis'] and st['focus'] and not st['inert'] and st['title'] == '판세', st)   # the site is 판세 (AGENTS §3-26)
+    check('esc_closes_restores_hash_focus', st['hash'] == '#kosdaq' and not st['open'] and not st['vis'] and st['focus'] and not st['inert'] and st['title'] == '판세 — 한국 증시 히트맵', st)   # the site is 판세 (AGENTS §3-26)
     check('heatmap_market_kept_after_close', mk().startswith('코스닥'), mk())
     # browser back
     P.ev(opener); P.ev("() => KHStock.open('196170', { opener: document.activeElement })"); pg.wait_for_timeout(500)
@@ -644,7 +650,12 @@ def run(b):
     k1 = P.ev("() => ({ sel: document.querySelector('#kh-stock [role=tab][aria-selected=true]').id, focus: document.activeElement.id })")
     pg.keyboard.press('ArrowRight')
     k = P.ev("() => ({ sel: document.querySelector('#kh-stock [role=tab][aria-selected=true]').id, focus: document.activeElement.id })")
-    check('tabs_keyboard_arrows', k1 == {'sel': 'sp-t-news', 'focus': 'sp-t-news'} and k == {'sel': 'sp-t-ob', 'focus': 'sp-t-ob'}, [k1, k])
+    compare_taps = P.ev("""() => Array.from(document.querySelectorAll('.cmp-segs button,.sp-tabs button'),
+        b => [b.textContent.trim(), b.offsetWidth, b.offsetHeight])""")
+    check('compare_mobile_taps', len(compare_taps) == 12 and all(min(w, h) >= 44 for _, w, h in compare_taps), compare_taps)
+    pg.keyboard.press('ArrowRight')
+    wrap = P.ev("() => ({ sel: document.querySelector('#kh-stock [role=tab][aria-selected=true]').id, focus: document.activeElement.id })")
+    check('tabs_keyboard_arrows', k1 == {'sel': 'sp-t-news', 'focus': 'sp-t-news'} and k == {'sel': 'sp-t-cmp', 'focus': 'sp-t-cmp'} and wrap == {'sel': 'sp-t-ob', 'focus': 'sp-t-ob'}, [k1, k, wrap])
     taps = P.ev(TAP_JS)
     check('tap_targets_40px_mobile', not taps, taps)
     check('console_clean_tabs', not P.console, P.console)
@@ -831,7 +842,7 @@ LIM_JS = "() => { const l = document.querySelector('.sp-lim'); return l.hidden ?
 def run_extra(b):
     """뉴스·공시 tab, 관심종목 star, 상한가/하한가 badge (AGENTS.md §3-2)."""
     import re
-    # ── news: fetched only when the tab opens, both lists, cached 5 minutes per code ──
+    # ── today's story shares news, disclosures on demand, 5 minutes per code ──
     mock('/__reset')
     mock('/__config?dsrc=naver')   # Naver path first; DART rows are checked further down
     P = Page(b, 390, None)
@@ -842,21 +853,21 @@ def run_extra(b):
     P.ev("() => localStorage.setItem('khm.stockTab', JSON.stringify('ob'))")
     P.ev("() => KHStock.open('005930')")
     P.wait_chart(); pg.wait_for_timeout(500)
-    n_before = P.count('/005930/news') + P.count('/005930/disclosures')   # (not the heatmap's /api/news · /api/disclosures/today)
+    n_before = [P.count('/005930/news'), P.count('/005930/disclosures')]   # (not the heatmap's /api/news · /api/disclosures/today)
     t0 = time.time()
     pg.click('#sp-t-news')
     pg.wait_for_selector('#sp-p-news .sp-nw-list li')
     pg.wait_for_timeout(300)
     nw = P.ev(NEWS_JS)
     req = {'news': P.count('/005930/news', t0), 'disc': P.count('/005930/disclosures', t0)}
-    check('news_fetched_only_when_tab_opens', n_before == 0 and req == {'news': 1, 'disc': 1}, {'before': n_before, 'after_open': req})
+    check('news_reuses_story_and_defers_disclosures', n_before == [1, 0] and req == {'news': 0, 'disc': 1}, {'before': n_before, 'after_open': req})
     check('news_list', nw['rows'] == 20 and len(nw['press']) == 20 and all(nw['titles']) and nw['pressed'][0][:2] == ['news', 'true'] and '20' in nw['pressed'][1][2],
           {k: nw[k] for k in ('rows', 'pressed')} | {'first': nw['titles'][0], 'press0': nw['press'][0]})
     check('news_entities_decoded', not any('&quot;' in t or '&amp;' in t or '&lt;' in t for t in nw['titles']) and any('"' in t for t in nw['titles']),
           [t for t in nw['titles'] if '"' in t][:2])
     # clock pinned at 22:00 KST: 21:46 → 14분 전, 19:21 → 2시간 전
     check('news_relative_time', nw['times'][0] == '14분 전' and nw['times'][-1] == '2시간 전', [nw['times'][0], nw['times'][-1]])
-    check('news_links_new_tab', all(h.startswith('https://n.news.naver.com/') and t == '_blank' and r == 'noopener' for h, t, r in nw['links']) and len(nw['links']) == 20, nw['links'][:2])
+    check('news_links_new_tab', all(h.startswith('https://n.news.naver.com/') and t == '_blank' and {'noopener', 'noreferrer'}.issubset(r.split()) for h, t, r in nw['links']) and len(nw['links']) == 20, nw['links'][:2])
     pg.screenshot(path=str(SHOTS / 'live390_tab_news.png'))
     pg.click('.sp-nwseg button[data-kind="disc"]'); pg.wait_for_timeout(200)
     ds = P.ev(NEWS_JS)
@@ -864,7 +875,7 @@ def run_extra(b):
           and all(re.match(r'^https://m\.stock\.naver\.com/domestic/stock/005930/notice/\d+$', h) for h, _, _ in ds['links'])
           and ds['times'][0] == '3일 전' and ds['times'][-1] == '7월 31일' and ds['src'].startswith('출처: 네이버 증권') and not ds['filters'] and ds['sw'] is None,
           {'rows': ds['rows'], 'tags': ds['tags'], 'times': [ds['times'][0], ds['times'][-1]], 'link0': ds['links'][0][0], 'src': ds['src']})
-    check('news_no_extra_fetch_on_toggle', P.count('/news', t0) + P.count('/disclosures', t0) == 2)
+    check('news_no_extra_fetch_on_toggle', P.count('/news', t0) + P.count('/disclosures', t0) == 1)
     pg.screenshot(path=str(SHOTS / 'live390_tab_disc.png'))
     # cache: other tab and back, close and reopen, switch stock and back → no refetch for 005930 within 5 minutes
     pg.click('#sp-t-inv'); pg.wait_for_timeout(200); pg.click('#sp-t-news'); pg.wait_for_timeout(300)
@@ -881,7 +892,7 @@ def run_extra(b):
     t3 = time.time()
     pg.click('#sp-t-inv'); pg.wait_for_timeout(200); pg.click('#sp-t-news'); pg.wait_for_timeout(800)
     stale = P.count('/news', t3) + P.count('/disclosures', t3)
-    check('news_cache_5min_per_code', same == 2 and other == 2 and back == 0 and stale == 2, {'same_code_reopen_total': same, 'other_code': other, 'back_within_5min': back, 'after_6min': stale})
+    check('news_cache_5min_per_code', same == 1 and other == 2 and back == 0 and stale == 2, {'same_code_reopen_total': same, 'other_code': other, 'back_within_5min': back, 'after_6min': stale})
     check('console_clean_news', not P.console, P.console)
     P.close()
 
@@ -938,7 +949,7 @@ def run_extra(b):
     ok = (a['src'].startswith('출처: DART 전자공시') and a['filters'] == want and a['sw'] == 'false' and a['rows'] == len(non_eq) and fixes >= 1
           and len(a['kinds']) == a['rows'] and '지분' not in a['kinds'] and a['fixes'] == ['정정'] * fixes
           and all(re.match(r'^\d{4}-\d{2}-\d{2}$', d) for d in a['datetimes']) and not any(':' in t for t in a['times']) and a['times'][0] == '11월 3일'
-          and all(re.match(r'^https://dart\.fss\.or\.kr/dsaf001/main\.do\?rcpNo=\d{14}$', u) and t == '_blank' and rl == 'noopener' for u, t, rl in a['links'])
+          and all(re.match(r'^https://dart\.fss\.or\.kr/dsaf001/main\.do\?rcpNo=\d{14}$', u) and t == '_blank' and {'noopener', 'noreferrer'}.issubset(rl.split()) for u, t, rl in a['links'])
           and a['press'] == [r['filer'] for r in non_eq if r['filer'] and r['filer'] != '알테오젠'])   # only outside filers (금융감독원 …) are named
     check('dart_default_view', ok, {'src': a['src'], 'filters': a['filters'], 'switch': a['sw'], 'rows': a['rows'], 'fixes': a['fixes'], 'time0': a['times'][0], 'link0': a['links'][0]})
     pg.screenshot(path=str(SHOTS / 'live390_tab_dart.png'))
@@ -1107,7 +1118,7 @@ def fin_expect(fin):
     rows = {r['title']: r['values'] for r in fin['rows']}
     out = []
     for i, c in enumerate(fin['cols']):
-        v = [rows.get(t, [None] * len(fin['cols']))[i] for t in ('매출액', '영업이익', '당기순이익')]
+        v = [rows.get(t, [None] * len(fin['cols']))[i] for t in ('매출액', '영업이익', '지배주주순이익' if '지배주주순이익' in rows else '당기순이익')]
         if any(x is not None for x in v):
             out.append((c, v))
     return out
@@ -1237,7 +1248,7 @@ def run_info(b):
           and x['cons'][1][1].startswith(f"{rs5['consensus']['opinionMean']:.2f}점") and '매수' in x['cons'][1][1])
     check('info_analyst_distribution_consensus', ok, {'h': x['anaH'], 'op': x['op'], 'want': counts, 'note': x['opNote'], 'cons': x['cons'], 'gap': x['gap']})
     rows = rs5['rows']
-    ok = (len(x['reports']) == 5 and all(r[2] == w['url'] and r[3] == '_blank' and r[4] == 'noopener' and r[0] == w['title'] and w['broker'] in r[1] for r, w in zip(x['reports'], rows))
+    ok = (len(x['reports']) == 5 and all(r[2] == w['url'] and r[3] == '_blank' and {'noopener', 'noreferrer'}.issubset(r[4].split()) and r[0] == w['title'] and w['broker'] in r[1] for r, w in zip(x['reports'], rows))
           and ('목표가 370,000원' in x['reports'][0][1]) and '매수' in x['reports'][0][1] and x['more'] == f'리포트 {len(rows) - 5}건 더 보기'
           and x['src'] == '출처: 네이버 증권 · 컨센서스는 증권사 추정치예요' and all('preview' not in k.lower() for r in rows for k in r))
     check('info_report_list', ok, {'first': x['reports'][0], 'n': len(x['reports']), 'more': x['more'], 'src': x['src']})

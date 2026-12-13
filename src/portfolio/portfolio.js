@@ -106,7 +106,11 @@ function stripTreemap(nodes, W = 100, H = 100) {
   return out;
 }
 
-const API = { calcPortfolio, stripTreemap };
+function validHolding(qty, avg) {
+  return Number.isFinite(+qty) && +qty > 0 && Number.isFinite(+avg) && +avg > 0
+    && Number.isFinite(+qty * +avg);
+}
+const API = { calcPortfolio, stripTreemap, validHolding };
 if (typeof module === 'object' && module && module.exports) module.exports = API;
 if (!root || !root.KH || root.KHPortfolio) return;
 
@@ -145,10 +149,12 @@ function loadStore() {
   } catch (e) { S.notes = {}; }
 }
 function saveStore() {
+  let persisted = true;
   try {
     localStorage.setItem(PF_KEY, JSON.stringify({ v: 1, items: S.items }));
     localStorage.setItem(NOTE_KEY, JSON.stringify({ v: 1, items: S.notes }));
-  } catch (e) { /* storage blocked */ }
+  } catch (e) { persisted = false; }
+  S.storageWarning = persisted ? '' : '기기에 저장하지 못했어요. 창을 닫으면 변경이 사라질 수 있어요.';
   syncBtn();
   if (S.dlg && S.dlg.open) renderDlg();
   if (KH.cardExtra && typeof KH.cardExtra.refresh === 'function') KH.cardExtra.refresh();
@@ -160,8 +166,10 @@ function setHolding(code, qty, avg, noteText) {
   if (!/^[0-9A-Z]{6}$/.test(c)) return false;
   const now = Date.now();
   const q = +qty, a = +avg;
-  if (q > 0 && a > 0) S.items[c] = { qty: q, avg: a, at: now };
-  else if (qty === 0 || qty === '') delete S.items[c];
+  // Only the explicit delete action may remove an existing position.
+  const noteOnly = !S.items[c] && qty === '' && String(noteText || '').trim();
+  if (!validHolding(q, a) && !noteOnly) return false;
+  if (!noteOnly) S.items[c] = { qty: q, avg: a, at: now };
   if (noteText !== undefined) {
     const t = String(noteText || '').trim().slice(0, 120);
     if (t) S.notes[c] = { text: t, at: now };
@@ -203,6 +211,9 @@ function renderDlg() {
   const E = S.els;
   if (!E) return;
   const sum = summaryNow();
+  const unpriced = sum.rows.filter(r => !r.livePrice).length;
+  E.notice.textContent = [S.storageWarning, unpriced ? `시세가 없는 ${unpriced}종목은 매입가로 임시 계산했어요.` : ''].filter(Boolean).join(' ');
+  E.notice.hidden = !E.notice.textContent;
 
   // 1) KPI 4칸
   E.kpis.replaceChildren(
@@ -253,8 +264,8 @@ function renderDlg() {
         h('div', { class: 'main', text: fmtWon(r.evalAmt) }),
         h('div', { class: 'sub ' + clsOf(r.dayPnl), text: `오늘 ${fmtSignWon(r.dayPnl)}` })),
       h('div', { class: 'pf-rnum' },
-        h('div', { class: 'main ' + clsOf(r.pnl), text: fmtSignWon(r.pnl) }),
-        h('div', { class: 'sub ' + clsOf(r.pnlPct), text: fmtPct(r.pnlPct) })),
+        h('div', { class: 'main ' + clsOf(r.pnl), text: r.livePrice ? fmtSignWon(r.pnl) : '시세 없음' }),
+        h('div', { class: 'sub ' + clsOf(r.pnlPct), text: r.livePrice ? fmtPct(r.pnlPct) : '매입가 기준' })),
       h('div', { class: 'pf-racts' },
         h('button', { type: 'button', class: 'pf-sm', onclick: () => fillForm(r.c), text: '수정' }),
         h('button', { type: 'button', class: 'pf-sm', onclick: () => { removeHolding(r.c); renderDlg(); }, text: '삭제' })));
@@ -265,8 +276,10 @@ function fillForm(code) {
   const E = S.els;
   if (!E) return;
   const c = String(code || '').toUpperCase();
-  const st = KH.stock(c);
+  const st = KH.quote(c) || KH.stock(c);
   S.pickCode = c;
+  E.resetError();
+  E.sugg.hidden = true;
   E.qIn.value = st ? `${st.n} (${c})` : c;
   const cur = S.items[c];
   E.avgIn.value = cur ? String(cur.avg) : (st && st.p ? String(Math.round(st.p)) : '');
@@ -287,12 +300,14 @@ function buildDlg() {
   const secList = h('div', { class: 'pf-seclist' });
   const secBox = h('div', { class: 'pf-secbox' }, secBar, secList);
 
+  const notice = h('p', { class: 'pf-foot', role: 'status', hidden: true });
+  const error = h('p', { class: 'pf-error', id: 'pf-error', role: 'alert', hidden: true });
   const sugg = h('div', { class: 'pf-sugg', hidden: true });
   const qIn = h('input', {
     class: 'pf-in', id: 'pf-q', type: 'search', placeholder: '종목명 또는 6자리 코드', autocomplete: 'off',
     oninput: ev => {
-      if (ev.isComposing) return;
       S.pickCode = '';
+      if (ev.isComposing) { sugg.hidden = true; return; }
       const q = ev.target.value.trim().toLowerCase();
       if (!q) { sugg.hidden = true; return; }
       const hit = KH.stocks().filter(s => s.n.toLowerCase().includes(q) || s.c.toLowerCase().includes(q)).slice(0, 8);
@@ -303,27 +318,51 @@ function buildDlg() {
       }, h('span', { text: s.n }), h('small', { text: s.c }))));
       sugg.hidden = false;
     },
-    onblur: () => setTimeout(() => { sugg.hidden = true; }, 160),
+    onblur: ev => { if (!sugg.contains(ev.relatedTarget)) sugg.hidden = true; },
   });
   const avgIn = h('input', { class: 'pf-in', id: 'pf-avg', type: 'number', inputmode: 'decimal', min: '1', placeholder: '평균매수가(원)' });
   const qtyIn = h('input', { class: 'pf-in', id: 'pf-qty', type: 'number', inputmode: 'decimal', min: '0', placeholder: '수량(주)' });
   const noteIn = h('input', { class: 'pf-in', id: 'pf-note', type: 'text', maxlength: '120', placeholder: '개인 한 줄 메모 (예: 2Q 실적 체크)' });
+  const reject = (input, message) => {
+    error.textContent = message;
+    error.hidden = false;
+    input.setAttribute('aria-invalid', 'true');
+    input.setAttribute('aria-describedby', 'pf-error');
+    input.focus();
+  };
+  const resetError = () => {
+    error.hidden = true;
+    for (const field of [qIn, avgIn, qtyIn]) {
+      field.removeAttribute('aria-invalid');
+      field.removeAttribute('aria-describedby');
+    }
+  };
   const saveBtn = h('button', {
     type: 'button', class: 'pf-act pri',
-    onclick: () => {
+    onclick: async () => {
+      resetError();
+      const input = qIn.value.trim();
       let c = S.pickCode;
       if (!c) {
-        const m = /\(([0-9A-Z]{6})\)/.exec(qIn.value) || /^([0-9A-Z]{6})$/.exec(qIn.value.trim().toUpperCase());
+        const m = /^([0-9A-Z]{6})$/.exec(input.toUpperCase());
         if (m) c = m[1];
         else {
           const hit = KH.stocks().find(s => s.n === qIn.value.trim());
           if (hit) c = hit.c;
         }
       }
-      if (!c) { qIn.focus(); return; }
-      setHolding(c, qtyIn.value.trim(), avgIn.value.trim(), noteIn.value);
+      if (!c) return reject(qIn, '목록에서 종목을 선택하거나 정확한 이름 또는 코드를 입력해 주세요.');
+      if (!KH.stock(c) && !S.items[c]) {
+        const names = await KH.loadData('names');
+        if (!dlg.open || qIn.value.trim() !== input) return;
+        if (!names?.n?.[c]) return reject(qIn, '종목 코드를 확인할 수 없어요. 검색 목록에서 다시 선택해 주세요.');
+      }
+      const qty = qtyIn.value.trim(), avg = avgIn.value.trim();
+      const noteOnly = !S.items[c] && !qty && !qtyIn.validity.badInput && noteIn.value.trim();
+      if (!noteOnly && !(+qty > 0)) return reject(qtyIn, '보유 수량을 0보다 크게 입력해 주세요. 보유 내역은 삭제 버튼으로 지울 수 있어요.');
+      if (!setHolding(c, qty, avg, noteIn.value)) return reject(avgIn, '평균매수가를 0보다 크게 입력해 주세요.');
       S.pickCode = ''; qIn.value = ''; avgIn.value = ''; qtyIn.value = ''; noteIn.value = '';
-      renderDlg();
+      sugg.hidden = true;
     }, text: '저장',
   });
   const form = h('div', { class: 'pf-form' },
@@ -331,7 +370,9 @@ function buildDlg() {
     h('div', { class: 'pf-f' }, h('label', { for: 'pf-avg', text: '평균매수가(원)' }), avgIn),
     h('div', { class: 'pf-f' }, h('label', { for: 'pf-qty', text: '보유 수량(주)' }), qtyIn),
     saveBtn,
-    h('div', { class: 'pf-f wide' }, h('label', { for: 'pf-note', text: '종목 한 줄 메모 (선택)' }), noteIn));
+    h('div', { class: 'pf-f wide' }, h('label', { for: 'pf-note', text: '종목 한 줄 메모 (선택)' }), noteIn), error);
+  form.addEventListener('input', resetError);
+  sugg.addEventListener('focusout', e => { if (!sugg.contains(e.relatedTarget)) sugg.hidden = true; });
 
   const list = h('ul', { class: 'pf-list' });
   const syncBtn = h('button', {
@@ -346,7 +387,7 @@ function buildDlg() {
       syncBtn,
       h('button', { type: 'button', class: 'pf-x', 'aria-label': '보유 종목 닫기', onclick: () => closeDlg(), text: '×' })),
     h('div', { class: 'pf-body' },
-      kpis, mapBox, secBox, form, list,
+      notice, kpis, mapBox, secBox, form, list,
       h('p', { class: 'pf-foot', text: '보유 수량 · 평단 · 메모는 이 기기에만 저장돼요. 세금 · 수수료는 포함하지 않은 단순 평가손익이에요.' })));
 
   dlg.addEventListener('cancel', e => { e.preventDefault(); closeDlg(); });
@@ -361,7 +402,7 @@ function buildDlg() {
     KH.ui.sheetDrag(dlg, { zone: '.pf-grab, .pf-hd', on: () => dlg.open && matchMedia('(max-width:760px)').matches, close: () => closeDlg(), prop: 'transform' });
   }
   S.dlg = dlg;
-  S.els = { kpis, cSeg, map, mapBox, secBar, secList, secBox, qIn, avgIn, qtyIn, noteIn, list };
+  S.els = { kpis, cSeg, map, mapBox, secBar, secList, secBox, qIn, avgIn, qtyIn, noteIn, list, notice, sugg, resetError };
   return dlg;
 }
 

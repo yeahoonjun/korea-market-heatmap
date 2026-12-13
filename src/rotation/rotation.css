@@ -50,5 +50,5 @@
   .rt-dlg{position:fixed;inset:auto 0 0 0;width:100%;max-width:none;max-height:90vh;margin:0;border:0;border-top:1px solid var(--sheet-bd);border-radius:var(--sheet-r) var(--sheet-r) 0 0;background:var(--sheet-bg);box-shadow:var(--sheet-sh)}
   .rt-kpis{grid-template-columns:1fr}
   .rt-x{width:var(--h-row);height:var(--h-row)}
-  .rt-tab,.rt-sel,.rt-lchip{min-height:var(--h-row)}
+  .rt-tab,.rt-sel,.rt-lchip{min-height:var(--h-row);min-width:var(--h-row)}
 }

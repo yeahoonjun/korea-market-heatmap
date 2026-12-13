@@ -433,9 +433,9 @@ function buildDlg() {
     onclick: () => {
       if (!S.lastRes || !S.lastRes.rows.length || typeof KH.filterCodes !== 'function') return;
       const pObj = PRESETS.find(p => p.id === S.preset);
-      const label = pObj ? `조건: ${pObj.label} (${S.lastRes.rows.length})` : `조건 검색 ${S.lastRes.rows.length}종목`;
+      const label = pObj ? pObj.label : '조건 검색';
       S.activeOnMap = true;
-      KH.filterCodes(S.lastRes.rows.map(x => x.c), label);
+      KH.filterCodes(S.lastRes.rows.map(x => x.c), label, opener => openDlg(opener));
       syncBtn();
       closeDlg();
     }, text: '지도에 강조',

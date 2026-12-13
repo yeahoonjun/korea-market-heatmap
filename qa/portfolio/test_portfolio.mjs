@@ -4,7 +4,13 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
-const { calcPortfolio, stripTreemap } = require('../../src/portfolio/portfolio.js');
+const { calcPortfolio, stripTreemap, validHolding } = require('../../src/portfolio/portfolio.js');
+
+assert.ok(validHolding('1.5', '1205.5'));
+for (const bad of ['', ' ', 0, '0', -10, NaN, Infinity, '1e999', '잘못된 값']) {
+  assert.equal(validHolding(bad, 10000), false);
+  assert.equal(validHolding(1, bad), false);
+}
 
 // 1) 보유 손익 · 오늘 변동 · 비중 · 섹터 쏠림 계산
 {

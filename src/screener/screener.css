@@ -91,6 +91,9 @@
   .sc-btn:hover,.sc-chip:hover,.sc-act:hover:not(:disabled),.sc-x:hover{filter:brightness(1.08)}
   .sc-item:hover{background:var(--fill-1)}
 }
+@media (max-width:760px){
+  .sc-dlg :is(button,input,select){min-height:var(--h-row)}
+}
 @media (pointer:coarse){
   .sc-btn::before,.sc-chip::before,.sc-act::before,.sc-x::before{content:"";position:absolute;left:50%;top:50%;width:max(100%,44px);height:44px;transform:translate(-50%,-50%)}
 }

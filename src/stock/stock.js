@@ -1201,6 +1201,8 @@ function computeMa() {
       return m <= (late.has(day) ? 990 : 930);
     });
   })() : null;
+  C.regular = regOnly;
+  C.maLast = regOnly ? regOnly.lastIndexOf(true) : bars.length - 1;
   for (const n of MA_N) {
     const vals = new Array(bars.length).fill(null), data = [];
     const win = [];
@@ -1371,7 +1373,12 @@ function toggleMa(n) {
 function renderMa(i) {
   if (!R.mac) return;
   const bars = C.bars;
-  const idx = bars && bars.length && C.code === S.code ? (i != null && bars[i] ? i : bars.length - 1) : -1;
+  // 지목한 시간외 봉에 다른 시각의 값을 붙이지 않아요. 기본 범례만 마지막 정규장 봉을 써요.
+  const idx = bars && bars.length && C.code === S.code ? (i != null && bars[i] ? i : C.maLast) : -1;
+  const basis = C.intraday && idx >= 0 && C.regular && !C.regular[idx] ? '시간외 봉은 제외해요'
+    : C.intraday && i == null && idx >= 0 && idx < bars.length - 1 ? timeLabel(bars[idx].time) + ' 정규장 봉 기준' : '';
+  const label = '이동평균, ' + IV_BARS[S.tf] + ' 기준' + (basis ? ', ' + basis : '');
+  if (R.ma.getAttribute('aria-label') !== label) R.ma.setAttribute('aria-label', label);
   for (const n of MA_N) {   // a line that is off keeps its value (muted): the row never changes width when one is toggled
     const v = idx >= 0 && C.ma ? C.ma[n].vals[idx] : null;
     const t = idx < 0 ? '' : v == null ? '–' : F.int(Math.round(v));
@@ -1383,13 +1390,18 @@ function renderLegend(i) {
   const bars = C.bars;
   if (!R.legend) return;
   if (!bars || !bars.length) { R.legend.replaceChildren(); return; }
-  if (i == null || !bars[i]) i = bars.length - 1;
+  const latest = i == null || !bars[i];
+  if (latest) i = bars.length - 1;
+  const off = C.intraday && C.regular && !C.regular[i];
+  const maNote = off && latest && C.maLast >= 0 ? '이동평균 ' + timeLabel(bars[C.maLast].time).slice(-5) + ' 기준'
+    : off ? '시간외 봉은 이동평균 제외' : '';
   const b = bars[i];
   const ref = C.refs && C.refs[i] != null ? C.refs[i] : null;
   const r = ref ? (b.c / ref - 1) * 100 : null;
   const kv = (k, v, c) => h('span', { class: 'kv' }, h('em', { text: k }), h('b', { class: c || '', text: v }));
   R.legend.replaceChildren(
     h('span', { class: 'sp-lg-t', text: timeLabel(b.time) }),
+    maNote ? h('span', { class: 'sp-lg-t sp-ma-basis', text: maNote }) : null,
     ...(C.tf === 'year' && i === bars.length - 1 && String(b.time).slice(0, 4) === String(kst(new Date()).y) ? [h('span', { class: 'sp-lg-live', text: '진행 중' })] : []),
     r != null ? h('b', { class: 'sp-lg-r ' + cls(r), title: C.intraday ? '전일 종가 대비' : '직전 봉 종가 대비', text: pct(r) }) : null,
     h('span', { class: 'sp-lg-ohlc' }, kv('시', int(b.o)), kv('고', int(b.h)), kv('저', int(b.l)), kv('종', int(b.c), cls(b.c - (ref || b.o)))),
@@ -2145,14 +2157,19 @@ async function loadNews(kind, quiet) {
   if (S.news[kind] && S.news[kind].loading) return null;
   const prev = S.news[kind];
   S.news[kind] = quiet && prev ? { loading: true, err: prev.err } : { loading: true, err: null };
+  // 오늘의 재료와 뉴스 탭은 같은 요청을 써요. 요청이 진행 중일 때도 합치고 최초 수신 시각을 보존해요.
+  const shared = kind === 'news' && typeof KH.sharedFetch === 'function';
+  const url = 'api/stock/' + encodeURIComponent(code) + '/news';
   try {
-    const j = await api(NEWS_KIND[kind].path, 'nw-' + kind);
+    const j = shared ? await KH.sharedFetch(url, { ttl: NEWS_TTL, timeout: 10000, force: !!quiet })
+      : await api(NEWS_KIND[kind].path, 'nw-' + kind);
     if (g !== S.gen) return null;
-    newsCache.set(key, { at: Date.now(), rows: Array.isArray(j.rows) ? j.rows.filter(r => r && r.title) : [],
+    const memo = shared && KH.sharedFetch.peek && KH.sharedFetch.peek(url);
+    newsCache.set(key, { at: memo && memo.data === j ? memo.at : Date.now(), rows: Array.isArray(j.rows) ? j.rows.filter(r => r && r.title) : [],
       source: j.source === 'dart' ? 'dart' : kind === 'disc' ? 'naver' : null });
     S.news[kind] = null; failed.delete('news:' + kind);
   } catch (e) {
-    if (aborted(e) || g !== S.gen) return null;
+    if (g !== S.gen || (!shared && aborted(e))) return null;
     S.news[kind] = { loading: false, err: e };
   }
   if (!quiet && S.tab === 'news') renderNews();

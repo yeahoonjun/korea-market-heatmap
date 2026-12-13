@@ -286,6 +286,9 @@ html[data-theme="paper"] .sp-ivm { background: var(--sheet-bg, var(--pop-solid))
 /* tabs */
 .sp-tabwrap { position: sticky; top: var(--sp-hh); z-index: 5; padding: var(--space-3) 0; margin-top: calc(var(--space-3) * -1); background: var(--page); }
 .sp .sp-tabs > button { flex: 1 1 auto; padding: 0 var(--space-3); }
+@media (max-width: 760px) {
+  .sp .sp-tabs > button { min-width: var(--h-row); padding-inline: var(--space-1); }
+}
 .sp-panel { container-type: inline-size; padding-top: var(--space-4); outline: none; }
 .sp-panel:focus-visible { border-radius: var(--r-row); }
 .sp-panel[hidden] { display: none; }
