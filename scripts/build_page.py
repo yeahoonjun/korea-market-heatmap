@@ -149,11 +149,12 @@ def stock_module() -> str:
             + module("portfolio", "portfolio") # 보유 종목 손익 · 메모 · 내 보유 히트맵 (Phase 3)
             + module("consensus", "consensus") # 컨센서스 변화 추이 — 초대 전용 (Phase 3)
             + module("groups", "groups")       # 핵심 기업집단(그룹) 보기 (Phase 4, §3-36)
-            + module("rotation", "rotation")   # 장중 섹터 회전 타임라인 · 요약 1장 이미지 저장 (Phase 4)
+            + module("rotation", "rotation")   # 장중 섹터 회전 타임라인 (Phase 4)
             + module("notify", "notify")       # 가격 알림 · 장전/마감 브리핑 (Phase 4)
             + module("flows", "flows")         # 투자자별 순매수 카드 (AGENTS §3-40): before summary, which shares its /api/flows/market (KHFlows.market)
             # 오늘의 시장 요약 카드 (docs/standards/market-summary.md, AGENTS §3-34): last — it reads what the others already hold (KH.disclosures …)
             + module("summary", "summary")
+            + module("summary", "image")       # 공유용 시장 요약 한 장
             + module("nxt", "nxt"))            # 프리·애프터마켓 NXT 장외 흐름 카드 (Phase 2, #summary 바로 뒤)
 
 

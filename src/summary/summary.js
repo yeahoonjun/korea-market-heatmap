@@ -300,13 +300,20 @@ function marksView(R, ph) {
 }
 function model() {
   const ph = phase(), M = { ph, pill: PILL[ph], when: whenText(ph), live: ph === 'open' };
+  // 저장한 날과 실제 시세 날짜를 구분해요. 종목은 장 밖이면 KRX 종가, 장중엔 지도 가격 기준이에요.
+  M.date = dataDay();
+  M.basis = LIVE && M.live && KH.basis ? KH.basis() : 'krx';
+  M.priceTime = M.live && M.date ? kstOf(asOfMs()).hhmm : null;
+  M.itemDay = LIVE && !M.live && D.close?.c && (ph !== 'after' || closeFresh(D.close, ph)) ? D.close.date : M.date;
   if (ph === 'closed' && LIVE && !DEV_PHASE && window.KHCal?.dayState?.(kstOf(nowMs()).day) !== 'closed') M.pill = '마지막 거래일';
   // 장중 + the 3-second stream running → "실시간" in --live, the header's word (사용자 2026-11-16 11:45 "장중이 아니라 실시간으로 바꾸고 색깔")
   if (ph === 'open' && streaming()) M.pill = '실시간';
   if (!LIVE) M.pill = '스냅샷';
   const ix = KH.index() || {};
   const K = ix.KOSPI, Q = ix.KOSDAQ;
-  M.idx = [K && { key: 'KOSPI', name: '코스피', v: +K.value, r: +K.ratio }, Q && { key: 'KOSDAQ', name: '코스닥', v: +Q.value, r: +Q.ratio }].filter(x => x && isFinite(x.v) && isFinite(x.r));
+  M.idx = [[K, 'KOSPI', '코스피'], [Q, 'KOSDAQ', '코스닥']]
+    .filter(([x]) => x && +x.value > 0 && isFinite(+x.value) && x.ratio != null && isFinite(+x.ratio))
+    .map(([x, key, name]) => ({ key, name, v: +x.value, r: +x.ratio }));
   M.headline = M.idx.length === 2 ? idxSentence(M.idx[0].r, M.idx[1].r, M.live) : '';
   const R = rows(ph);
   // 시가총액 가중: 두 지수 등락률을 시장별 시총(지도 600종목 합)으로 가중 — 탭 '전체'의 숫자와 같은 방식
@@ -381,13 +388,15 @@ function model() {
   // 줄은 이 값 + "HH:MM 기준". 경로가 없는 옛 Worker(404) · 실패면 확정 파일 그대로
   const mf = mflow();
   if (mf && mf.j && mf.j.date && (!F || !F.asOf || mf.j.date > F.asOf)) {
-    const j = mf.j, ms = ['K', 'Q'].filter(m => j[m] && typeof j[m] === 'object');
+    const j = mf.j, ms = ['K', 'Q'].filter(m => j[m] && ['personal', 'foreign', 'institutional']
+      .every(k => j[m][k] != null && isFinite(+j[m][k])));
     // 장 시작 전엔 그날 date에 0 · 0 · 0이 와요 — 아직 집계 전이라 확정 파일 그대로
     const zero = ms.every(m => ['personal', 'foreign', 'institutional'].every(k => !(+j[m][k])));
     if (ms.length && !zero) {
       const v = k => ms.reduce((a, m) => a + (isFinite(+j[m][k]) ? +j[m][k] : 0), 0);
       const a = Date.parse(j.asOf || ''), k = isFinite(a) ? kstOf(a) : null;
-      M.mflows = { all: [v('foreign'), v('institutional'), v('personal')], date: j.date, today: j.date === kstOf(nowMs()).day, at: k ? k.hhmm : null,
+      const sum = Object.fromEntries(ms.map(m => [m, [j[m].foreign, j[m].institutional, j[m].personal]]));
+      M.mflows = { sum, all: [v('foreign'), v('institutional'), v('personal')], date: j.date, today: j.date === kstOf(nowMs()).day, at: k ? k.hhmm : null,
         stale: !!(j.stale || mf.fail), only: ms.length === 1 ? ms[0] : null };
     }
   }
@@ -860,13 +869,22 @@ function mount() {
   const imgBtn = h('button', {
     type: 'button', class: 'sm-copy', 'data-st': 'idle', 'aria-label': '요약 1장 이미지 저장',
     onclick: async e => {
-      if (!e.isTrusted) return;
-      if (window.KHRotation && typeof window.KHRotation.saveSummaryImage === 'function') {
-        await window.KHRotation.saveSummaryImage();
+      if (!e.isTrusted || imgBtn.hasAttribute('aria-busy')) return;
+      imgBtn.setAttribute('aria-busy', 'true');
+      try {
+        if (await window.KHSummary?.saveSummaryImage?.()) {
+          UI.bubble?.(imgBtn, '시장 요약 이미지를 저장했어요.', 'done');
+          return;
+        }
+      } catch (err) {
+        // Canvas가 제한되거나 이미지 변환에 실패한 경우에도 글 복사는 가능해요.
+      } finally {
+        imgBtn.removeAttribute('aria-busy');
       }
+      UI.bubble?.(imgBtn, '저장하지 못했어요. 다시 시도해 주세요.', 'fail');
     },
   }, '1장 저장');
-  const foot = h('div', { class: 'sm-df' }, copyKey(), imgBtn, h('span', { class: 'sm-sub', text: '카톡 등에 붙여 넣을 수 있는 글이에요' }), fold);
+  const foot = h('div', { class: 'sm-df' }, copyKey(), imgBtn, h('span', { class: 'sm-sub', text: '글로 복사하거나 거래일 기준 이미지로 저장해요.' }), fold);
   const full = h('div', { class: 'sm-full', id: 'sm-more', hidden: true }, fbody, foot);
   const grow = h('div', { class: 'sm-grow' }, bd, full);
   const skin = h('div', { class: 'sm-skin', 'aria-hidden': 'true' });

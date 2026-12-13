@@ -312,6 +312,7 @@ const S = {
   view: store.get(VIEW_KEY) === 'map' ? 'map' : 'list',          // 목록 is the default (AGENTS §3-4), shared by both tabs
   sort: store.get(SORT_KEY) === 'pct' ? 'pct' : 'group',
   listFocus: null,
+  geoCash: false, geoRegion: null, geoChange: false,
 };
 let root = null, els = null;
 // effect level (AGENTS §3-5): KH.motion() when the heatmap has it, else the OS setting decides between reduced and standard
@@ -392,7 +393,7 @@ function normalise(j, kind) {
     groups.push({ key: String(g.key || g.name), name: String(g.name || ''), items: ordered, list: items });
   }
   const all = groups.flatMap(g => g.items);
-  return { asOf: j.asOf || null, kind, groups, all, byKey: new Map(all.map(it => [it.key, it])), charts: j.charts !== false };
+  return { asOf: j.asOf || null, stale: !!j.stale, kind, groups, all, byKey: new Map(all.map(it => [it.key, it])), charts: j.charts !== false };
 }
 
 /* 증시 자금: /api/funds → items shaped like the others (gkey 'funds'), or null when there is nothing to show */
@@ -884,7 +885,11 @@ function scaffold() {
     opts.map(([v, t]) => h('button', { type: 'button', 'data-v': v, 'aria-pressed': 'false' }, t))));
   const sortSeg = seg('sort', '정렬', [['group', '지역순'], ['pct', '등락률순']]);
   const viewSeg = seg('view', '보기', [['list', '목록'], ['map', '지도']]);
-  const tools = h('div', { class: 'kw-tools' }, sortSeg, viewSeg);
+  const scopeSeg = seg('scope', '해외 지도 범위', [['all', '전체'], ['cash', '장중만']]);
+  const regions = seg('region', '확대할 지역', GEO_REGIONS);
+  const geoLabel = h('span', { class: 'kw-zoom-status', role: 'status' });
+  const geoTools = h('div', { class: 'kw-zoom-tools', hidden: true }, regions, geoLabel);
+  const tools = h('div', { class: 'kw-tools' }, sortSeg, scopeSeg, viewSeg);
   const bar = h('div', { class: 'kw-bar' }, h('h2', { class: 'kw-title' }), h('span', { class: 'kw-sum' }), h('span', { class: 'kw-time' }), tools);
   const legend = h('div', { class: 'legend kw-legend' });
   const rank = h('div', { class: 'kw-rank' });
@@ -892,14 +897,14 @@ function scaffold() {
   const src = h('p', { class: 'kw-src' });
   const live = h('div', { class: 'sr', role: 'status', 'aria-live': 'polite' });
   root.append(
-    h('section', { class: 'kw-stage' }, bar, note, list, customsStatus, map, geo, legend),
+    h('section', { class: 'kw-stage' }, bar, note, list, customsStatus, map, geoTools, geo, legend),
     h('aside', { class: 'kw-side' },
       h('section', { class: 'card kw-card' }, h('h2', {}, h('span', { text: '많이 오른·내린' }), h('small', { class: 'kw-rank-sub' })), rank),
       h('section', { class: 'card kw-card' }, h('h2', {}, h('span', { text: '지금 열린 시장' }), h('small', { text: '현지 시각' })), open),
       src),
     live);
   els = { map, list, geo, note, customsStatus, bar, tools, sortSeg, viewSeg, legend, rank, open, src, live, tiles: new Map(), heads: new Map(), boxes: null, mapW: 0,
-    rows: new Map(), listW: 0, listSig: '', g: null };
+    rows: new Map(), listW: 0, listSig: '', g: null, scopeSeg, regions, geoTools, geoLabel };
   root.__kw = true;
   map.addEventListener('click', e => { const t = e.target.closest('.kw-tile'); if (t) openDetail(t.dataset.k, t); });
   map.addEventListener('keydown', onMapKey);
@@ -913,6 +918,19 @@ function scaffold() {
     if (!b) return;
     const k = b.parentElement.dataset.kw, v = b.dataset.v;
     if (k === 'view') setView(v); else if (k === 'sort') setSort(v);
+    else if (k === 'scope' && (S.geoCash !== (v === 'cash') || (S.geoCash && !els.g?.region))) {
+      S.geoCash = v === 'cash';
+      S.geoRegion = null;
+      S.geoChange = true;
+      render();
+    }
+  });
+  regions.addEventListener('click', e => {
+    const button = e.target.closest('button[data-v]');
+    if (!button || button.hidden || button.dataset.v === S.geoRegion) return;
+    S.geoRegion = button.dataset.v;
+    S.geoChange = true;
+    render();
   });
   new ResizeObserver(() => { if (S.shown && S.view === 'map' && els.map.clientWidth !== els.mapW) schedRender(); }).observe(map);
   new ResizeObserver(() => { if (S.shown && S.view === 'list' && els.list.clientWidth !== els.listW) schedRender(); }).observe(list);
@@ -945,6 +963,9 @@ function syncTools(hasData, mode) {
   for (const b of els.sortSeg.children) b.setAttribute('aria-pressed', String(b.dataset.v === S.sort));
   els.sortSeg.children[0].textContent = S.kind === 'commodity' ? '종류순' : '지역순';
   els.sortSeg.hidden = mode !== 'list' || !hasData;
+  els.scopeSeg.hidden = mode !== 'geo';
+  els.geoTools.hidden = mode !== 'geo' || !S.geoCash;
+  for (const b of els.scopeSeg.children) b.setAttribute('aria-pressed', String((b.dataset.v === 'cash') === S.geoCash));
   els.viewSeg.hidden = S.kind === 'commodity';
 }
 
@@ -1053,7 +1074,10 @@ function render() {
     const zs = S.kind === 'commodity' && Z && Z.auto ? zoneList().map(z => ({ key: z.key, name: z.name, value: z.value, unit: z.unit })) : null;
     try { KH.feedRange(S.kind, d.all.filter(it => !isRef(it) && !isFund(it)).map(it => it.ratio), zs); } catch (e) { /* fixed range */ }
   }
-  renderBar(d, err);
+  const world = mode === 'geo' ? geoGroups(d) : null;
+  const geo = world && S.geoCash ? cashMap(d, world) : world;
+  const shown = geo?.view || d;
+  renderBar(shown, err);
   if (mode === 'geoload') {
     els.tiles.clear(); els.heads.clear(); els.boxes = null;
     els.map.style.height = '';
@@ -1061,11 +1085,11 @@ function render() {
     els.map.replaceChildren(msgBox('세계지도를 불러오는 중이에요…', '나라 경계 자료(Natural Earth)를 처음 한 번 받아 와요.', false, true));
   } else if (els.map.classList.contains('kw-msgmode')) { els.map.classList.remove('kw-msgmode'); els.map.replaceChildren(); }
   if (mode === 'list') renderList(d);
-  else if (mode === 'geo') renderGeo(d);
+  else if (mode === 'geo') renderGeo(d, geo);
   else if (mode === 'tiles') renderMap(d);
-  renderLegend(d);
-  renderRank(d);
-  renderOpen(d);
+  renderLegend(shown);
+  renderRank(shown);
+  renderOpen(shown);
   renderSource(d);
   if (S.detail) fillDetail(false);
 }
@@ -1104,7 +1128,8 @@ function renderBar(d, err) {
   swapTo(n('up'), String(up), up);
   swapTo(n('dn'), String(dn), dn);
   if (fl) swapTo(n('fl'), String(fl), fl);
-  swapTo(n('open'), open ? `장중 ${open}` : '모두 마감', open);
+  const openLabel = d.uncertain ? '상태 미확인' : d.region ? '지수 ' + open + '개' : open ? '장중 ' + open : '모두 마감';
+  swapTo(n('open'), openLabel, open);
   const t = $('.kw-time', els.bar);
   const at = d.asOf ? new Date(d.asOf) : new Date(S.at[S.kind]);
   // a refresh that failed: ! + words (design.md §2 --fail-dot), the last good time
@@ -1413,6 +1438,18 @@ function renderLegend(d) {
   if (own) kids.push(zrow(own));
   if (d.all.some(isRef)) kids.push(h('span', { class: 'lg' }, h('i', { class: 'sw kw-refsw' }), h('span', { text: 'VIX는 참고 지표라 색칠하지 않아요' })));
   if (S.mode === 'geo') {
+    if (els.g?.stale) {
+      kids.push(h('span', { class: 'lg', text: '마지막 등락률 · 장 상태 미확인' }));
+      els.legend.replaceChildren(...kids);
+      return;
+    }
+    if (els.g?.region) {
+      kids.push(h('span', { class: 'lg' }, h('i', { class: 'kw-sd open', 'aria-hidden': 'true' }), '장중인 현물 시장'),
+        h('span', { class: 'lg' }, h('i', { class: 'sw kw-nonesw' }), '마감 또는 자료 없음'),
+        h('span', { class: 'lg right', text: '나라를 누르면 장중인 지수를 볼 수 있어요.' }));
+      els.legend.replaceChildren(...kids);
+      return;
+    }
     kids.push(h('span', { class: 'lg' }, h('i', { class: 'sw kw-nonesw' }), h('span', { text: '지수 없는 나라' })));
     kids.push(h('span', { class: 'lg' }, h('i', { class: 'kw-sd open', 'aria-hidden': 'true' }), h('span', { text: '장중' }),
       h('i', { class: 'kw-sd close', 'aria-hidden': 'true' }), h('span', { text: '마감' })));
@@ -1919,6 +1956,120 @@ function geoGroups(d) {
   // listed in the US sheet. 유로스톡스 50 sits with Europe (the 유로존 chip). Anything else unplaced is still on the list.
   return { cs, off: d.all.filter(it => isFut(it) || (isRef(it) && /VIX/i.test(it.key + it.name))) };
 }
+// ‘장중만’은 지수의 장 상태를 따르고, 선물·VIX는 현물 시장을 열지 않아요.
+// API는 30초마다 갱신돼요. 응답 자체가 늦거나 거래소 고지 지연분을 크게 넘긴 시세는 확대하지 않아요.
+const GEO_REGIONS = [['asia', '아시아·태평양'], ['eu', '유럽'], ['am', '미주']];
+const geoRegionOf = it => ({ kr: 'asia', asia: 'asia', eu: 'eu', us: 'am', am: 'am' })[it.gkey];
+function cashMap(d, all) {
+  const asOf = Date.parse(d.asOf);
+  const now = KH.now ? KH.now() : Date.now();
+  const stale = !!(S.err.index || d.stale || !isFinite(asOf) || Math.abs(now - asOf) > 180e3);
+  const groups = new Map(GEO_REGIONS.map(([k]) => [k, []]));
+  let late = false;
+  const fresh = it => {
+    if (!geoRegionOf(it) || isRef(it) || isFut(it) || it.status !== 'OPEN') return false;
+    const t = Date.parse(it.tradedAt);
+    if (it.tradedAt && (!isFinite(t) || asOf - t > (it.delayed + 5) * 60000 || t > asOf + 120e3)) {
+      late = true;
+      return false;
+    }
+    return true;
+  };
+  if (!stale) for (const x of all.cs) {
+    const items = x.items.filter(fresh);
+    if (items.length) groups.get(geoRegionOf(items[0])).push({ c: x.c, items, rep: items[0] });
+  }
+  const active = GEO_REGIONS.filter(([k]) => groups.get(k).length);
+  // 처음 누른 순간에만 가장 많이 열린 지역으로 이동해요. 새로 고침은 선택한 대륙을 바꾸지 않아요.
+  if (S.geoRegion == null) {
+    const first = active.slice().sort(([a], [b]) => groups.get(b).length - groups.get(a).length)[0];
+    S.geoRegion = first ? first[0] : '';
+  }
+  const cs = groups.get(S.geoRegion) || [];
+  const single = active.length === 1 && cs.length;
+  const focused = els.regions.contains(document.activeElement);
+  els.regions.hidden = !active.length || !!single;
+  for (const b of els.regions.children) {
+    const k = b.dataset.v;
+    b.hidden = !groups.get(k).length;
+    b.setAttribute('aria-pressed', String(k === S.geoRegion));
+  }
+  if (focused && (els.regions.hidden || !els.regions.contains(document.activeElement) || document.activeElement.hidden)) {
+    els.scopeSeg.querySelector('[data-v="cash"]').focus({ preventScroll: true });
+  }
+  const last = isFinite(asOf) ? fmtKstDay.format(asOf) + ' 기준' : '기준 시각 미확인';
+  let status;
+  if (cs.length) {
+    const delay = Math.max(...cs.flatMap(x => x.items.map(it => it.delayed)));
+    status = [single ? active[0][1] : '', '현물 ' + cs.length + '곳 장중',
+      delay ? '최대 ' + delay + '분 지연' : '', late ? '갱신이 늦은 지수 제외' : ''].filter(Boolean).join(' · ');
+  } else if (stale || (late && !active.length)) {
+    status = '장 상태를 확인할 수 없어 전체 지도를 보여 드려요. ' + last;
+  } else if (active.length) {
+    status = '확대할 장중 지역을 선택해 주세요.';
+  } else {
+    status = '장중인 현물 시장이 없어 전체 지도를 보여 드려요. ' + last;
+  }
+  if (els.geoLabel.textContent !== status) els.geoLabel.textContent = status;
+  // 요약·순위·열린 시장도 같은 현물 지수를 사용해요. 원래 목록과 상세 데이터는 그대로 둬요.
+  const selected = new Set(cs.flatMap(x => x.items));
+  const uncertain = stale || (late && !active.length);
+  const accepts = it => cs.length ? selected.has(it) : !!geoRegionOf(it) && !isFut(it) && !isRef(it);
+  const view = { ...d, region: cs.length ? S.geoRegion : null, uncertain, all: d.all.filter(accepts),
+    groups: d.groups.map(g => ({ ...g, items: g.items.filter(accepts) })) };
+  return cs.length ? { cs, off: [], region: S.geoRegion, view } : { ...all, view, stale: uncertain };
+}
+
+// 선택한 지역의 열린 시장을 맞추되, 한 나라만 열려도 국경이 보이도록 최소 경도를 둬요.
+function cashProjection(W, narrow, G) {
+  const points = G.cs.map(x => x.c.at);
+  const [west, east] = d3.extent(points, p => p[0]), [south, north] = d3.extent(points, p => p[1]);
+  const H = Math.max(narrow ? 272 : 396, Math.min(620, Math.round(W * .54)), Math.ceil(points.length / 2) * 50 + 16);
+  const cx = (west + east) / 2, cy = (south + north) / 2;
+  const dx = Math.max(G.region === 'am' ? 22 : G.region === 'asia' ? 10 : 6, (east - west) * .6);
+  const dy = Math.max(G.region === 'am' ? 10 : 4, (north - south) * .64);
+  const inset = narrow ? Math.min(90, W * .25) : 156;
+  const P = d3.geoMercator().rotate([-cx, 0])
+    .fitExtent([[inset, 24], [W - inset, H - 24]],
+      { type: 'MultiPoint', coordinates: [[cx - dx, cy - dy], [cx + dx, cy + dy]] })
+    .clipExtent([[0, 0], [W, H]]);
+  return { P, H };
+}
+
+// 좌우 두 열에 배치해 한쪽에 시장이 몰려도 터치 영역과 연결선이 겹치지 않게 해요.
+function cashLabels(G, W, H, narrow, P, labs, lines, btns, addDot) {
+  const points = G.cs.map(({ c }) => {
+    const [x, y] = P(c.at);
+    return { c, x, y };
+  }).sort((a, b) => a.x - b.x);
+  const half = Math.ceil(points.length / 2);
+  const width = narrow ? Math.min(82, Math.floor(W * .205)) : 132, edge = narrow ? 6 : 12;
+  for (const [side, group] of [points.slice(0, half), points.slice(half)].entries()) {
+    group.sort((a, b) => a.y - b.y);
+    // 위도가 같은 두 시장(한국·일본 등)은 안쪽 점의 선이 바깥쪽 점을 가로지르지 않게 정렬해요.
+    for (let i = 1; i < group.length; i++) {
+      const a = group[i - 1], b = group[i];
+      if (Math.abs(a.y - b.y) > .5) continue;
+      if ((side ? a.x < b.x : a.x > b.x) === (a.y < H / 2)) [group[i - 1], group[i]] = [b, a];
+    }
+    const x0 = side ? W - edge - width : edge, to = side ? x0 : x0 + width;
+    const mid = (H - (group.length - 1) * 50) / 2;
+    let prev = -24;
+    group.forEach(({ c, x, y }, i) => {
+      const ideal = (mid + 50 * i) * .7 + y * .3;
+      const top = Math.max(prev + 50, Math.min(H - 28 - 50 * (group.length - 1 - i), ideal));
+      prev = top;
+      const elbow = to + (side ? -1 : 1) * (narrow ? 5 : 12);
+      lines.append(svgEl('path', { class: 'kw-gld', d: 'M' + fx1(x) + ',' + fx1(y) + 'L' + elbow + ',' + fx1(top) + 'H' + to }));
+      addDot({ c }, x, y, false);
+      const b = h('button', { type: 'button', class: 'kw-gb kw-gl kw-zoom-chip', 'data-c': c.id, 'data-f': 'c' + c.id, tabindex: '-1',
+        style: 'left:' + x0 + 'px;top:' + fx1(top) + 'px;width:' + width + 'px' }, h('span', { class: 't' }), h('span', { class: 'p' }));
+      labs.append(b);
+      btns.set(c.id, b);
+    });
+  }
+}
+
 // one column of callouts: keep them in anchor order, at least CHIP_H + 3 apart, centred on their anchors, inside the map
 function dodge(list, top, bottom) {
   const gap = GCHIP_H + 3;
@@ -1994,7 +2145,7 @@ function schedNight() {
 function buildGeo(d, W, narrow, G, sig) {
   const ae = document.activeElement;
   const fk = ae && ae.classList && ae.classList.contains('kw-gb') && els.geo.contains(ae) ? ae.dataset.f : null;
-  const { P, H } = geoProjection(W, narrow);
+  const { P, H } = G.region ? cashProjection(W, narrow, G) : geoProjection(W, narrow);
   const mid = !narrow && W < 880;
   const path = d3.geoPath(P);
   const byId = new Map(G.cs.map(x => [x.c.id, x]));
@@ -2031,7 +2182,8 @@ function buildGeo(d, W, narrow, G, sig) {
     marks.append(dot);
     dots.set(x.c.id, { dot });
   };
-  for (const x of G.cs) {
+  if (G.region) cashLabels(G, W, H, narrow, P, labs, lines, btns, addDot);
+  else for (const x of G.cs) {
     const [ax, ay] = P(x.c.at) || [NaN, NaN];
     if (!isFinite(ax) || ax < 0 || ax > W) continue;
     if (x.c.marker) addDot(x, ax, ay, true);                    // 홍콩: too small for the 110m map, a dot in its colour
@@ -2072,36 +2224,39 @@ function buildGeo(d, W, narrow, G, sig) {
       h('i', { class: 'kw-sd' }), h('span', { class: 't' }, it.name), h('span', { class: 'kw-pchip sm' }, h('span', { class: 'kw-pt' })))));
   const mapBox = h('div', { class: 'kw-gmap', style: `height:${H}px;--gs:${Math.max(1, Math.min(1.22, W / 1150)).toFixed(3)}` }, s, labs, offBelow || !G.off.length ? null : off);
   // phones: every country as a tap target under the map
-  const grid = narrow ? h('div', { class: 'kw-ggrid', role: 'group', 'aria-label': '나라별 대표 지수' }, G.cs.map(x =>
+  const grid = narrow && !G.region ? h('div', { class: 'kw-ggrid', role: 'group', 'aria-label': '나라별 대표 지수' }, G.cs.map(x =>
     h('button', { type: 'button', class: 'kw-gb kw-gc', 'data-c': x.c.id, 'data-f': 'c' + x.c.id, tabindex: '-1' },
       h('i', { class: 'sw' }), h('span', { class: 't' }, h('b', { text: x.c.name }), h('small')), h('span', { class: 'p' })))) : null;
   put(els.geo, mapBox, grid, offBelow && G.off.length ? off : null);
   els.geo.classList.toggle('narrow', narrow);
+  els.geo.classList.toggle('zoomed', !!G.region);
   const first = !els.g;
-  els.g = { sig, W, H, P, narrow, paths, dOf, btns, dots, night, openG, selG, lines, inLabs, cols: colList, cs: G.cs, off: G.off, openSig: null, was: new Map(), just: new Set(), nightMin: -1 };
+  els.g = { sig, W, H, P, narrow, region: G.region, paths, dOf, btns, dots, night, openG, selG, lines, inLabs, cols: colList, cs: G.cs, off: G.off, openSig: null, was: new Map(), just: new Set(), nightMin: -1 };
   // 화려하게: the first time the map opens, countries → night → markers fade in, 40 → 30 ms apart (design.md §6-2, a rare first appearance)
+  if (S.geoChange && !calm()) mapBox.classList.add('kw-zoom-in');
   if (first && motion() === 'fancy') {
     mapBox.classList.add('kw-gin');
     setTimeout(() => mapBox.classList.remove('kw-gin'), 1200);
   }
-  if (fk) { const b = els.geo.querySelector(`.kw-gb[data-f="${CSS.escape(fk)}"]`); if (b) b.focus({ preventScroll: true }); }
+  if (fk) { const b = els.geo.querySelector(`.kw-gb[data-f="${CSS.escape(fk)}"]`); (b || els.geo.querySelector(".kw-gb") || els.viewSeg.querySelector("[data-v=map]")).focus({ preventScroll: true }); }
 }
-function renderGeo(d) {
+function renderGeo(d, G) {
   const W = els.geo.clientWidth;
   if (!W || GEO.state !== 'ready') return;
   const narrow = W < 560;
-  const G = geoGroups(d);
-  const sig = [W, narrow, G.cs.map(x => x.c.id + ':' + x.items.map(i => i.key).join(',')).join(';'), G.off.map(i => i.key).join(',')].join('|');
+  const sig = [W, narrow, G.region, G.cs.map(x => x.c.id + ':' + x.items.map(i => i.key).join(',')).join(';'), G.off.map(i => i.key).join(',')].join('|');
   if (!els.g || els.g.sig !== sig || !els.geo.contains(els.g.night)) buildGeo(d, W, narrow, G, sig);
   const g = els.g;
-  g.cs = G.cs; g.off = G.off;
+  S.geoChange = false;
+  g.cs = G.cs; g.off = G.off; g.stale = G.stale;
   const selKey = S.detail && S.detail.key;
   const openIds = [];
   for (const x of G.cs) {
-    const it = x.rep, col = colorOf(it), open = cashOf(x.items).some(i => i.status === 'OPEN');   // futures trade all but round the clock: they do not make 미국 "open"
+    const it = x.rep, col = colorOf(it), open = !G.stale && cashOf(x.items).some(i => i.status === 'OPEN');   // futures trade all but round the clock: they do not make 미국 "open"
     if (open) openIds.push(x.c.id);
     const sel = !!selKey && x.items.some(i => i.key === selKey);
-    const tip = `${x.c.name} · ${it.name} ${pct(it.ratio)}${x.items.length > 1 ? ` 외 ${x.items.length - 1}개` : ''} · ${open ? '장중' : '마감'}`;
+    const stateLabel = G.stale ? '장 상태 미확인' : open ? '장중' : '마감';
+    const tip = `${x.c.name} · ${it.name} ${pct(it.ratio)}${x.items.length > 1 ? ` 외 ${x.items.length - 1}개` : ''} · ${stateLabel}`;
     const p = g.paths.get(x.c.id);
     if (p) { p.style.fill = col; p.classList.toggle('open', open); p.classList.toggle('sel', sel); p.firstChild.textContent = tip; }
     const m = g.dots.get(x.c.id);
@@ -2111,15 +2266,15 @@ function renderGeo(d) {
     }
     if (open && g.was.get(x.c.id) === false) g.just.add(x.c.id);   // it opened since the last answer (화려하게: its outline fades in once)
     g.was.set(x.c.id, open);
-    const aria = `${x.c.name} ${it.name} ${valText(it)}, ${pct(it.ratio)}, ${open ? '장중' : '마감'}${x.items.length > 1 ? `, 항목 ${x.items.length}개` : ''}`;
+    const aria = `${x.c.name} ${it.name} ${valText(it)}, ${pct(it.ratio)}, ${stateLabel}${x.items.length > 1 ? `, 항목 ${x.items.length}개` : ''}`;
     const b = g.btns.get(x.c.id);
     if (b) {
       if (b.classList.contains('in')) labInk(b, col);
       const t = b.querySelector('.t'), pp = b.querySelector('.p'), dot = b.querySelector('.kw-sd');
       if (t) t.textContent = x.c.name;
-      if (b.classList.contains('chip')) { pp.className = 'p ' + (it.ratio == null ? 'flat' : cls(it.ratio)); b.style.setProperty('--c', col); }
+      if (b.classList.contains('chip') || G.region) { pp.className = 'p ' + (it.ratio == null ? 'flat' : cls(it.ratio)); b.style.setProperty('--c', col); }
       swapTo(pp, pct(it.ratio), it.ratio);                 // a refresh that moved the % swaps it in place (§6-4)
-      if (dot) dot.className = 'kw-sd ' + (open ? 'open' : 'close');
+      if (dot) dot.className = 'kw-sd ' + (G.stale ? 'unknown' : open ? 'open' : 'close');
       b.classList.toggle('sel', sel);
       if (b.tagName === 'BUTTON') { b.setAttribute('aria-label', aria); b.title = tip; }
     }
@@ -2149,7 +2304,7 @@ function renderGeo(d) {
     chip.className = 'kw-pchip sm' + (ref ? ' ref' : '');
     chip.style.backgroundColor = col || '';
     chip.style.color = col ? inkOn(col) : '';
-    b.querySelector('.kw-sd').className = 'kw-sd ' + (it.status === 'OPEN' ? 'open' : 'close');
+    b.querySelector('.kw-sd').className = 'kw-sd ' + (G.stale ? 'unknown' : it.status === 'OPEN' ? 'open' : 'close');
     b.classList.toggle('sel', selKey === it.key);
     b.setAttribute('aria-label', ariaOf(it));
   }
@@ -2175,6 +2330,7 @@ function syncGeoSel() {
 // labels stay inside the map; a callout column moves in as a block so its widest chip fits; labels that would sit on
 // each other (or on a chip, or on the side box) are nudged apart along the shorter overlap; then the leader lines
 function placeLabels() {
+  if (els.g.region) return;
   const g = els.g, W = g.W, H = g.H, GAP = 3;
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   // reads first (sizes), then the arithmetic, then the writes
@@ -2297,6 +2453,10 @@ function renderRank(d) {
     dns.length ? dns.map(rowBtn) : h('p', { class: 'kw-none', text: '내린 곳이 없어요' }));
 }
 function renderOpen(d) {
+  if (d.uncertain) {
+    els.open.replaceChildren(h('p', { class: 'kw-none', text: '최신 시세를 기다리고 있어요. 장 상태를 확인할 수 없어요.' }));
+    return;
+  }
   const now = new Date();
   const byCity = new Map();
   let closed = 0;

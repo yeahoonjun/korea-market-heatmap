@@ -3210,7 +3210,14 @@ addEventListener('popstate', onHash);
 // capture phase: the page owns Esc and '/' while it is open (the heatmap would otherwise zoom out / focus its search)
 addEventListener('keydown', e => {
   if (!S.open) return;
-  if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); if (IVM.st === 'open') ivClose(true); else if (pickOpen()) pickClose(true); else close(); }
+  if (e.key === 'Escape') {
+    if (e.isComposing || e.keyCode === 229) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    if (IVM.st === 'open') ivClose(true);
+    else if (pickOpen()) pickClose(true);
+    else if (!(S.tab === 'cmp' && window.KHCompare?.cancelEdit())) close();
+  }
   else if (e.key === '/') e.stopImmediatePropagation();
 }, true);
 document.addEventListener('visibilitychange', () => {

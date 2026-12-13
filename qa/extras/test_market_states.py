@@ -4,6 +4,7 @@ Build the page first. Serves only the local web/ build and offline mock data.
 Run with python3 qa/extras/test_market_states.py (Playwright + Chrome).
 """
 import datetime as dt
+import json
 import pathlib
 import sys
 import threading
@@ -33,7 +34,7 @@ class Handler(mock.H):
 
 @contextmanager
 def screen(browser, server, size, today='2026-12-13', now='17:30', date='2026-12-11', trade='20:00',
-           session='after', opened=False, stale=False, no_calendar=False, special=False):
+           session='after', opened=False, stale=False, no_calendar=False, special=False, motion='reduced'):
     clock = dt.datetime.fromisoformat(f'{today}T{now}:05+09:00').timestamp()
     t = f'{date}T{trade}:00+09:00'
     quotes = dict(mock.QUOTES, asOf=t, marketStatus={'KOSPI': 'CLOSE', 'KOSDAQ': 'CLOSE'},
@@ -53,8 +54,9 @@ def screen(browser, server, size, today='2026-12-13', now='17:30', date='2026-12
     ctx = browser.new_context(**SCREENS[size], service_workers='block', timezone_id='Asia/Seoul', locale='ko-KR')
     try:
         ctx.add_init_script("""sessionStorage.setItem('khm.intro','1');
-          for (let [k,v] of Object.entries({market:'K', theme:'glass-light', motion:'reduced', tickerPaused:true}))
-            localStorage.setItem('khm.'+k, JSON.stringify(v));""")
+          localStorage.setItem('khm.tickerPaused','1');
+          for (let [k,v] of Object.entries({market:'K', theme:'glass-light', motion:%s}))
+            localStorage.setItem('khm.'+k, JSON.stringify(v));""" % json.dumps(motion))
         pg = ctx.new_page()
         errors = []
         pg.on('pageerror', lambda e: errors.append(str(e)))

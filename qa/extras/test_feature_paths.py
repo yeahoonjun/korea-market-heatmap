@@ -109,11 +109,18 @@ def check_watch(browser, srv, size):
         assert stars.count() == 2
         stars.first.focus()
         pg.keyboard.press('Enter')
-        assert stars.count() == 1 and stars.first.evaluate("e=>e===document.activeElement")
+        # The quote refresh may replace the whole table between two Playwright calls.
+        # Read both the current row and the focused button in one DOM snapshot.
+        state = pg.evaluate("""() => {
+          const buttons = document.querySelectorAll('#tablewrap .wbtn');
+          return [buttons.length, buttons[0] === document.activeElement,
+                  document.activeElement.dataset.w, KH.watch.list()];
+        }""")
+        assert state[:2] == [1, True] and [state[2]] == state[3], state
         pg.keyboard.press('Enter')
         empty = pg.locator('#tablewrap .map-empty')
         assert '관심종목이 아직 없어요' in empty.inner_text() and '표로 가기' in empty.inner_text()
-        assert empty.locator('button').evaluate("e=>e===document.activeElement")
+        assert pg.evaluate("document.activeElement.matches('#tablewrap .map-empty button')")
         pg.keyboard.press('Enter')
         assert pg.evaluate("KH.market()==='K' && document.activeElement.matches('#tablewrap .wbtn')")
         print('PASS', size, '관심 표 마지막 별표 해제와 다음 동작')
@@ -125,6 +132,19 @@ def check_watch(browser, srv, size):
             assert pg.locator('#news-h button').evaluate_all("""tabs=>tabs.length>=3 && tabs.every(e=>
                 e.offsetWidth>=44 && e.offsetHeight>=44 && e.firstChild.clientWidth>=e.firstChild.scrollWidth)""")
         print('PASS', size, '뉴스 탭 이동·버튼 크기와 빈 관심 소식')
+
+
+def check_touch_strip(browser, srv, size):
+    with screen(browser, srv, size, motion='standard') as pg:
+        pg.locator('#strip .xs-item').first.wait_for()
+        pg.locator('#strip .xs-pp').wait_for()
+        pg.locator('#news-t-disc').click()
+        pg.locator('.dc-ktabs > button').first.wait_for()
+        for selector in ('#strip .xs-item', '#strip .xs-pp', '.dc-ktabs > button'):
+            sizes = pg.locator(selector).evaluate_all("""els=>els.filter(e=>e.offsetWidth)
+                .map(e=>[e.offsetWidth,e.offsetHeight])""")
+            assert sizes and min(min(pair) for pair in sizes) >= 44, (selector, sizes[:5])
+        print('PASS', size, '시세 띠·일시 정지·공시 종류의 터치 영역')
 
 
 def check_alerts(browser, srv):
@@ -191,6 +211,8 @@ if __name__ == '__main__':
                 check_personal(chrome, server, key)
                 check_filter(chrome, server, key)
                 check_watch(chrome, server, key)
+            for key in ('m360', 'm390', 'touch768'):
+                check_touch_strip(chrome, server, key)
             check_storage(chrome, server)
             check_alerts(chrome, server)
         finally:

@@ -102,7 +102,15 @@ function pickPeers(code, mode, stocks, themesData, watchList, maxN = 5) {
   return { codes: out.slice(0, maxN), themeName };
 }
 
-const API = { normalizeSeries, pickPeers };
+// 기준 종목은 항상 0번이에요. 검색이 끝날 때까지 기존 순서와 선 색상을 유지해요.
+function editCodes(codes, incoming, replacing = '') {
+  if (!codes.length || !incoming || codes.includes(incoming)) return codes;
+  if (!replacing) return codes.length < 5 ? [...codes, incoming] : codes;
+  const i = codes.indexOf(replacing);
+  return i > 0 ? codes.map((code, j) => j === i ? incoming : code) : codes;
+}
+
+const API = { normalizeSeries, pickPeers, editCodes };
 if (typeof module === 'object' && module && module.exports) module.exports = API;
 if (!root || !root.KH || root.KHCompare) return;
 
@@ -116,10 +124,13 @@ const S = {
   mode: 'ind',         // 'ind' | 'theme' | 'watch' | 'custom'
   range: '3m',         // '1m' | '3m' | '1y'
   codes: [],
+  replacing: '',
+  active: -1,
   themeName: '',
   panel: null,
   gen: 0,
-  aux: { themes: null, periods: null, flows: null, marks: null, loaded: false },
+  aux: {},
+  auxReady: null,
   bars: new Map(),     // `${code}|${count}` → Array<{t, c}>
   norm: null,
   hoverIdx: -1,
@@ -137,16 +148,16 @@ const pctCls = v => (v == null || !isFinite(v) ? 'flat' : v > 0 ? 'up' : v < 0 ?
 const nameOf = c => { const st = KH.stock(c); return (st && st.n) || c; };
 const rangeCount = () => (RANGES.find(x => x[0] === S.range) || RANGES[1])[2];
 
-async function ensureAux() {
-  if (S.aux.loaded) return;
-  S.aux.loaded = true;
-  const [themes, periods, flows, marks] = await Promise.all([
+function ensureAux() {
+  if (!S.auxReady) S.auxReady = Promise.all([
     KH.loadData('themes').catch(() => null),
     KH.loadData('periods').catch(() => null),
     KH.loadData('flows').catch(() => null),
     KH.loadData('marks').catch(() => null),
-  ]);
-  S.aux = { themes, periods, flows, marks, loaded: true };
+  ]).then(([themes, periods, flows, marks]) => {
+    S.aux = { themes, periods, flows, marks };
+  });
+  return S.auxReady;
 }
 
 async function fetchDayBars(code, count) {
@@ -159,7 +170,7 @@ async function fetchDayBars(code, count) {
       ? await KH.sharedFetch(url, { ttl: 300e3, timeout: 12e3 })
       : await fetch(url).then(r => (r.ok ? r.json() : null));
     const rows = Array.isArray(j && j.bars) ? j.bars.filter(b => b && b.t && isFinite(+b.c)).map(b => ({ t: String(b.t), c: +b.c })) : [];
-    S.bars.set(key, rows);
+    if (rows.length) S.bars.set(key, rows);
     return rows;
   } catch (e) {
     return [];
@@ -167,6 +178,7 @@ async function fetchDayBars(code, count) {
 }
 
 function selectGroup(mode) {
+  clearEdit();
   S.mode = mode;
   const watch = KH.watch && typeof KH.watch.list === 'function' ? KH.watch.list() : [];
   const picked = pickPeers(S.code, mode, KH.stocks(), S.aux.themes, watch, 5);
@@ -178,8 +190,11 @@ function selectGroup(mode) {
 }
 
 async function loadCharts() {
-  if (!LIVE || !S.codes.length || !S.els) return;
+  if (!S.codes.length || !S.els) return;
   const g = ++S.gen, cnt = rangeCount(), codes = S.codes.slice();
+  S.norm = null;
+  S.els.read.replaceChildren();
+  if (!LIVE) return renderChart();
   S.els.chartHost.replaceChildren(h('p', { class: 'cmp-msg', text: '비교 차트를 불러오는 중이에요…' }));
   const map = {};
   await Promise.all(codes.map(async c => { map[c] = await fetchDayBars(c, cnt); }));
@@ -198,11 +213,11 @@ function renderReadout(idx) {
   for (let si = 0; si < N.series.length; si++) {
     const sr = N.series[si];
     const pt = sr.pts.find(p => p.i === i) || sr.pts.filter(p => p.i <= i).pop();
-    const val = pt ? pt.v : sr.last;
+    const val = pt ? pt.v : null;
     const ci = Math.max(0, S.codes.indexOf(sr.code)) % COLORS.length;
     items.push({ code: sr.code, name: nameOf(sr.code), val, color: COLORS[ci] });
   }
-  items.sort((a, b) => b.val - a.val);
+  items.sort((a, b) => (b.val ?? -Infinity) - (a.val ?? -Infinity));
   E.read.replaceChildren(
     h('span', { class: 'cmp-dt', text: dt }),
     ...items.map(it => h('span', { class: 'cmp-ri' },
@@ -223,7 +238,10 @@ function renderChart() {
     E.chartHost.replaceChildren(h('p', { class: 'cmp-msg', text: '비교할 일봉 기록이 부족해요.' }));
     return;
   }
-  const W = 600, H = 220, padL = 8, padR = 54, padT = 14, padB = 22;
+  // Match the SVG's coordinates to CSS pixels so axis text stays readable on phones.
+  const W = E.chartHost.clientWidth;
+  if (!W) return;
+  const H = Math.max(168, Math.min(284, Math.round(W * 0.38))), padL = 8, padR = 60, padT = 14, padB = 22;
   const pw = W - padL - padR, ph = H - padT - padB;
   const span = Math.max(2, N.max - N.min), padV = span * 0.08;
   const lo = N.min - padV, hi = N.max + padV;
@@ -231,7 +249,7 @@ function renderChart() {
   const yOf = v => padT + ((hi - v) / (hi - lo)) * ph;
 
   const yZero = yOf(0);
-  const ticks = [hi, 0, lo];
+  const ticks = [0, ...[hi, lo].filter(v => Math.abs(yOf(v) - yZero) >= 16)];
   const xhair = svgEl('line', { class: 'cmp-xhair', x1: -10, x2: -10, y1: padT, y2: padT + ph, visibility: 'hidden' });
 
   const paths = N.series.map(sr => {
@@ -241,9 +259,11 @@ function renderChart() {
     return svgEl('path', { class: 'cmp-ln', d, stroke: COLORS[ci], 'stroke-width': isBase ? 2.4 : 1.5, opacity: isBase ? 1 : 0.85 });
   });
 
-  const dateLabels = [0, Math.floor((N.dates.length - 1) / 2), N.dates.length - 1].map((idx, k) => {
+  const last = N.dates.length - 1;
+  const indices = last === 1 ? [0, last] : [0, Math.floor(last / 2), last];
+  const dateLabels = indices.map(idx => {
     const dt = N.dates[idx].slice(5).replace('-', '/');
-    return svgEl('text', { class: 'cmp-ax', x: xOf(idx).toFixed(1), y: H - 5, 'text-anchor': k === 0 ? 'start' : k === 2 ? 'end' : 'middle' }, dt);
+    return svgEl('text', { class: 'cmp-ax', x: xOf(idx).toFixed(1), y: H - 5, 'text-anchor': !idx ? 'start' : idx === last ? 'end' : 'middle' }, dt);
   });
 
   const chartSvg = svgEl('svg', { class: 'cmp-svg', viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': '종목별 누적 수익률 비교 차트' },
@@ -277,18 +297,125 @@ function renderChart() {
   renderReadout(-1);
 }
 
+function hideSuggestions() {
+  const E = S.els;
+  S.active = -1;
+  E.sugg.hidden = true;
+  E.sugg.replaceChildren();
+  E.addIn.setAttribute('aria-expanded', 'false');
+  E.addIn.removeAttribute('aria-activedescendant');
+}
+
+function clearEdit() {
+  S.replacing = '';
+  if (!S.els) return;
+  S.els.addIn.value = '';
+  hideSuggestions();
+}
+
+function focusChip(code) {
+  const chip = Array.from(S.els.chips.querySelectorAll('.cmp-change')).find(b => b.dataset.code === code);
+  (chip || S.els.addIn).focus();
+}
+
+function cancelEdit() {
+  const E = S.els;
+  if (!E || (!S.replacing && !E.addIn.value && E.sugg.hidden)) return false;
+  const previous = S.replacing;
+  clearEdit();
+  renderChips();
+  focusChip(previous);
+  return true;
+}
+
+function applyCodes(codes, focusCode) {
+  if (codes === S.codes) return;
+  clearEdit();
+  S.codes = codes;
+  S.mode = 'custom';
+  renderAll();
+  loadCharts();
+  focusChip(focusCode);
+}
+
+function updateHint(note) {
+  const left = 5 - S.codes.length;
+  S.els.hint.textContent = note || (S.replacing
+    ? `${nameOf(S.replacing)} 대신 넣을 종목을 선택하세요.`
+    : left ? `${left}종목 더 추가할 수 있어요.` : '5종목을 비교 중이에요. 이름을 눌러 바꿀 수 있어요.');
+}
+
+function suggest() {
+  const E = S.els;
+  hideSuggestions();
+  const q = E.addIn.value.trim().toLowerCase();
+  if (!q) return updateHint();
+  const matches = KH.stocks().filter(s => s.n.toLowerCase().includes(q) || s.c.toLowerCase().includes(q));
+  const hits = matches.filter(s => !S.codes.includes(s.c)).slice(0, 8);
+  if (!hits.length) return updateHint(matches.length ? '이미 비교 중인 종목이에요.' : '일치하는 종목이 없어요.');
+  updateHint();
+  E.sugg.replaceChildren(...hits.map((s, i) => h('button', {
+    type: 'button', role: 'option', id: 'cmp-opt-' + i, tabindex: '-1', 'aria-selected': 'false',
+    onmousedown: ev => ev.preventDefault(),
+    onclick: () => applyCodes(editCodes(S.codes, s.c, S.replacing), s.c),
+  }, h('span', { text: s.n }), h('small', { text: s.c }))));
+  E.sugg.hidden = false;
+  E.sugg.scrollTop = 0;
+  E.addIn.setAttribute('aria-expanded', 'true');
+}
+
+function searchKey(ev) {
+  if (ev.isComposing || ev.keyCode === 229) return;
+  const E = S.els, options = E.sugg.children;
+  if (E.sugg.hidden || !options.length) return;
+  if (ev.key === 'Enter') {
+    ev.preventDefault();
+    options[Math.max(0, S.active)].click();
+    return;
+  }
+  if (ev.key !== 'ArrowDown' && ev.key !== 'ArrowUp') return;
+  ev.preventDefault();
+  const dir = ev.key === 'ArrowDown' ? 1 : -1;
+  const i = S.active < 0 ? (dir > 0 ? 0 : options.length - 1) : (S.active + dir + options.length) % options.length;
+  if (S.active >= 0) options[S.active].setAttribute('aria-selected', 'false');
+  S.active = i;
+  options[i].setAttribute('aria-selected', 'true');
+  E.addIn.setAttribute('aria-activedescendant', options[i].id);
+  options[i].scrollIntoView({ block: 'nearest' });
+}
+
 function renderChips() {
   const E = S.els;
   if (!E) return;
-  const chips = S.codes.map((c, idx) => h('span', { class: 'cmp-chip' + (c === S.code ? ' base' : '') },
-    h('i', { class: 'cmp-dot', style: `--c:${COLORS[idx % COLORS.length]}`, 'aria-hidden': 'true' }),
-    nameOf(c),
-    c !== S.code ? h('button', {
-      type: 'button', class: 'cmp-rm', 'aria-label': `${nameOf(c)} 비교에서 빼기`,
-      onclick: () => { S.mode = 'custom'; S.codes = S.codes.filter(x => x !== c); renderAll(); loadCharts(); }, text: '×',
-    }) : null));
-  if (S.codes.length < 5) chips.push(E.addBox);
+  const chips = S.codes.map((c, idx) => {
+    const dot = h('i', { class: 'cmp-dot', style: `--c:${COLORS[idx % COLORS.length]}`, 'aria-hidden': 'true' });
+    const name = h('span', { class: 'cmp-name', text: nameOf(c) });
+    if (c === S.code) return h('span', { class: 'cmp-chip base' }, dot, name, h('small', { text: '기준' }));
+    return h('span', { class: 'cmp-chip' },
+      h('button', {
+        type: 'button', class: 'cmp-change', 'data-code': c, 'aria-pressed': String(S.replacing === c),
+        'aria-label': `${nameOf(c)} 다른 종목으로 교체`,
+        onclick: () => {
+          if (S.replacing === c) return cancelEdit();
+          clearEdit();
+          S.replacing = c;
+          renderChips();
+          E.addIn.focus();
+        },
+      }, dot, name),
+      h('button', {
+        type: 'button', class: 'cmp-rm', 'aria-label': `${nameOf(c)} 비교에서 빼기`,
+        onclick: () => applyCodes(S.codes.filter(x => x !== c)), text: '×',
+      }));
+  });
   E.chips.replaceChildren(...chips);
+  updateHint();
+  E.cancel.hidden = !S.replacing;
+  E.addIn.placeholder = S.replacing ? '새 종목명 또는 코드' : '추가할 종목명 또는 코드';
+  E.addIn.setAttribute('aria-label', S.replacing ? nameOf(S.replacing) + ' 대신 넣을 종목' : '비교할 종목 추가');
+  if (S.codes.length < 5 || S.replacing) {
+    if (!E.addBox.isConnected) E.hint.after(E.addBox);
+  } else E.addBox.remove();
 }
 
 function renderTable() {
@@ -350,7 +477,7 @@ function renderAll() {
   for (const b of E.rangeSeg.querySelectorAll('button[data-r]')) b.setAttribute('aria-pressed', String(b.dataset.r === S.range));
   E.note.textContent = S.mode === 'theme' && S.themeName
     ? `테마 '${S.themeName}' 시총 상위 종목과 비교해요 · 시작일 종가를 0%로 맞춘 누적 수익률이에요.`
-    : '시작일 종가를 0%로 맞춘 상대 강도(%) 비교예요 · 종목 이름을 누르면 그 종목 페이지로 옮겨 가요.';
+    : '시작일 종가를 0%로 맞춘 상대 강도(%) 비교예요 · 표의 종목 이름을 누르면 상세 화면으로 이동해요.';
   renderChips();
   renderTable();
 }
@@ -362,30 +489,21 @@ function build(panel) {
       h('button', { type: 'button', 'data-m': m, 'aria-pressed': 'false', onclick: () => selectGroup(m), text: l })));
   const rangeSeg = h('div', { class: 'seg', role: 'group', 'aria-label': '비교 기간' },
     RANGES.map(([k, l]) =>
-      h('button', { type: 'button', 'data-r': k, 'aria-pressed': 'false', onclick: () => { S.range = k; renderAll(); loadCharts(); }, text: l })));
+      h('button', { type: 'button', 'data-r': k, 'aria-pressed': 'false', onclick: () => { S.range = k; clearEdit(); renderAll(); loadCharts(); }, text: l })));
 
-  const sugg = h('div', { class: 'cmp-sugg', hidden: true });
+  const hint = h('p', { class: 'cmp-hint', id: 'cmp-hint', role: 'status' });
+  const sugg = h('div', { class: 'cmp-sugg', id: 'cmp-sugg', role: 'listbox', 'aria-label': '비교할 종목', hidden: true });
   const addIn = h('input', {
-    class: 'cmp-in', type: 'search', placeholder: '+ 종목 추가', 'aria-label': '비교할 종목 추가', autocomplete: 'off',
-    oninput: ev => {
-      if (ev.isComposing) return;
-      const q = ev.target.value.trim().toLowerCase();
-      if (!q) { sugg.hidden = true; return; }
-      const hit = KH.stocks().filter(s => !S.codes.includes(s.c) && (s.n.toLowerCase().includes(q) || s.c.toLowerCase().includes(q))).slice(0, 8);
-      if (!hit.length) { sugg.hidden = true; return; }
-      sugg.replaceChildren(...hit.map(s => h('button', {
-        type: 'button',
-        onclick: () => {
-          if (S.codes.length < 5 && !S.codes.includes(s.c)) { S.mode = 'custom'; S.codes.push(s.c); }
-          addIn.value = ''; sugg.hidden = true;
-          renderAll(); loadCharts();
-        },
-      }, h('span', { text: s.n }), h('small', { text: s.c }))));
-      sugg.hidden = false;
-    },
-    onblur: () => setTimeout(() => { sugg.hidden = true; }, 160),
+    class: 'cmp-in', type: 'search', role: 'combobox', autocomplete: 'off', 'aria-autocomplete': 'list',
+    'aria-controls': 'cmp-sugg', 'aria-expanded': 'false', 'aria-describedby': 'cmp-hint',
+    onfocus: suggest, oncompositionstart: hideSuggestions, oncompositionend: suggest,
+    oninput: ev => { if (!ev.isComposing) suggest(); },
+    onkeydown: searchKey,
   });
-  const addBox = h('div', { class: 'cmp-addbox' }, addIn, sugg);
+  const cancel = h('button', { type: 'button', class: 'cmp-cancel', text: '취소', onclick: cancelEdit });
+  const addBox = h('div', { class: 'cmp-addbox', onfocusout: ev => {
+    if (!addBox.contains(ev.relatedTarget)) { hideSuggestions(); updateHint(); }
+  } }, addIn, cancel, sugg);
   const chips = h('div', { class: 'cmp-chips' });
   const read = h('div', { class: 'cmp-read' });
   const chartHost = h('div', null);
@@ -394,31 +512,43 @@ function build(panel) {
 
   const wrap = h('div', { class: 'cmp-wrap' },
     h('div', { class: 'cmp-top' }, h('div', { class: 'cmp-segs' }, modeSeg), h('div', { class: 'cmp-segs' }, rangeSeg)),
-    chips,
+    h('div', { class: 'cmp-editor' }, chips, hint),
     h('div', { class: 'cmp-card' }, read, chartHost),
     tbox,
     note);
   panel.replaceChildren(wrap);
   if (KH.ui && typeof KH.ui.seg === 'function') { KH.ui.seg(modeSeg); KH.ui.seg(rangeSeg); }
-  S.els = { modeSeg, rangeSeg, chips, addBox, addIn, sugg, read, chartHost, tbox, note };
+  S.els?.resize?.disconnect();
+  const resize = typeof ResizeObserver === 'function' ? new ResizeObserver(() => {
+    const svg = chartHost.querySelector('.cmp-svg');
+    if (S.norm && chartHost.clientWidth && svg?.viewBox.baseVal.width !== chartHost.clientWidth) {
+      S.hoverIdx = -1;
+      renderChart();
+    }
+  }) : null;
+  resize?.observe(chartHost);
+  S.els = { modeSeg, rangeSeg, chips, hint, addBox, addIn, cancel, sugg, read, chartHost, tbox, note, resize };
 }
 
 async function show(code, panel) {
   if (!S.els && panel) build(panel);
   const c = String(code || '');
   const changed = c !== S.code || !S.codes.length;
-  S.code = c;
+  const gen = ++S.gen;
   await ensureAux();
+  if (gen !== S.gen) return;
+  S.code = c;
   if (changed) {
     selectGroup(S.mode === 'custom' ? 'ind' : S.mode);
   } else {
-    renderAll();
+    if (!S.els.addBox.contains(document.activeElement)) renderAll();
+    else renderTable();
     if (!S.norm) loadCharts();
   }
 }
 
-function hide() { S.gen++; }
-function reset() { S.gen++; S.code = ''; S.codes = []; S.norm = null; S.hoverIdx = -1; }
+function hide() { S.gen++; clearEdit(); }
+function reset() { hide(); S.code = ''; S.codes = []; S.norm = null; S.hoverIdx = -1; }
 
-root.KHCompare = Object.assign({ build, show, hide, reset }, API);
+root.KHCompare = Object.assign({ build, show, hide, reset, cancelEdit }, API);
 })(typeof window !== 'undefined' ? window : null);

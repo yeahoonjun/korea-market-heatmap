@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
-const { normalizeSeries, pickPeers } = require('../../src/compare/compare.js');
+const { normalizeSeries, pickPeers, editCodes } = require('../../src/compare/compare.js');
 
 // 1) normalizeSeries: 공통 시작일 기준 0% 정렬 + 상대 강도 계산
 {
@@ -52,4 +52,16 @@ const { normalizeSeries, pickPeers } = require('../../src/compare/compare.js');
   assert.deepEqual(wl.codes, ['005930', '035420', '000660']);
 }
 
-console.log('PASS test_compare (2 groups)');
+// 3) 기준 종목 고정, 최대 5개, 제자리 교체, 오래된 검색 결과·중복 무시
+{
+  const full = ['005930', '000660', '005380', '035420', '035720'];
+  const next = editCodes(full, '042700', '005380');
+  assert.deepEqual(next, ['005930', '000660', '042700', '035420', '035720']);
+  assert.equal(full[2], '005380');
+  assert.deepEqual(editCodes(full.slice(0, 4), '035720'), full);
+  for (const [incoming, previous] of [['042700'], ['042700', '005930'], ['042700', '999999'], ['000660', '005380'], ['', '005380']]) {
+    assert.equal(editCodes(full, incoming, previous), full);
+  }
+}
+
+console.log('PASS test_compare (3 groups)');

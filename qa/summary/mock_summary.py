@@ -80,7 +80,12 @@ def marks_body(mode):
         k = mult.get(x['c'], 1.0)
         tv20 = x['tv'] / (2.0 if mode == 'none' else k) if x.get('tv') else None
         c[x['c']] = [tv20, 100000, 50000, '2026-01-02', '2026-01-03']
-    codes = [x['c'] for x in SNAP['stocks']]
+    codes = [x['c'] for x in SNAP['stocks'] if x['c'].endswith('0')]
+    # The 52-week count covers common shares. Give a preferred share its own high
+    # to make sure it is still excluded as the order of the daily file changes.
+    preferred = next((cd for cd in c if not cd.endswith('0')), None)
+    if preferred:
+        c[preferred][3] = day
     for i, cd in enumerate(codes[:MARK_PLAN['hi']]):
         c[cd][3] = day
     for cd in codes[100:100 + MARK_PLAN['lo']]:
@@ -93,6 +98,8 @@ class H(base.H):
         u = urllib.parse.urlparse(self.path)
         q = dict(urllib.parse.parse_qsl(u.query))
         path = u.path
+        if path == '/api/calendar':
+            return self.send_json({'days': {}, 'events': [], 'sources': {}})
         if path == '/__marks':
             MARKS_MODE['m'] = q.get('mode', 'ok')
             return self.send_json({'mode': MARKS_MODE['m']})
@@ -124,8 +131,13 @@ class H(base.H):
         return super().do_GET()
 
 
+class LocalServer(ThreadingHTTPServer):
+    # Chrome requests the fonts, quote files and card data together on a cold load.
+    request_queue_size = 64
+
+
 if __name__ == '__main__':
     port = int(sys.argv[1]) if len(sys.argv) > 1 else 8980
-    srv = ThreadingHTTPServer(('127.0.0.1', port), H)
-    print(f'summary mock on http://127.0.0.1:{port}/', file=sys.stderr)
+    srv = LocalServer(('127.0.0.1', port), H)
+    print(f'summary mock on http://127.0.0.1:{port}/', flush=True)
     srv.serve_forever()

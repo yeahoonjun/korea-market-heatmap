@@ -279,7 +279,7 @@ declare global {
     KHSummary?: Record<string, any>;
     KHScreener?: { open(opener?: HTMLElement | null, initCond?: Record<string, any>): void; close(noFocus?: boolean): void; evaluateScreener: Function; encodeCond: Function; decodeCond: Function; PRESETS: any[] };
     KHNxt?: { render(): void; summary(): Record<string, any> | null; summarizeNxt: Function };
-    KHCompare?: { build(panel: HTMLElement): void; show(code: string, panel?: HTMLElement): Promise<void>; hide(): void; reset(): void; normalizeSeries: Function; pickPeers: Function };
+    KHCompare?: { build(panel: HTMLElement): void; show(code: string, panel?: HTMLElement): Promise<void>; hide(): void; reset(): void; cancelEdit(): boolean; normalizeSeries: Function; pickPeers: Function; editCodes(codes: string[], incoming: string, replacing?: string): string[] };
     KHSync?: { open(opener?: HTMLElement | null): void; close(): void; encryptPayload: Function; decryptPayload: Function; mergePayloads: Function; makePassphrase: () => string };
     KHPortfolio?: { open(opener?: HTMLElement | null, editCode?: string): void; close(noFocus?: boolean): void; reload(): void; holding(code: string): any; note(code: string): string; setHolding: Function; removeHolding: Function; summary(): Record<string, any>; stockBanner(code: string): HTMLElement | null; calcPortfolio: Function; stripTreemap: Function };
     KHConsensus?: { open(opener?: HTMLElement | null): void; close(noFocus?: boolean): void; stockBlock(code: string, curPrice?: number): HTMLElement | null; ensureLoaded(): Promise<boolean>; sampleDates: Function; computeStockTrend: Function; rankConsensus: Function };

@@ -67,5 +67,46 @@ t('buildSummaryCardData: 지수 · 분포 · 3주체 · 투자 유의 문구 마
   assert.equal(card.disclaimer, '투자 판단의 근거로 쓰지 마세요.');
 });
 
+t('요약 이미지가 실제 보합 필드와 시장별 합계를 보존하고 거래일로 저장돼요', () => {
+  const d = buildSummaryCardData({
+    date: '2026-12-11', ph: 'pre', when: '12월 11일 마감 기준',
+    idx: [{ key: 'KOSPI', name: '코스피', v: 3000, r: -2 }, { key: 'KOSDAQ', name: '코스닥', v: 700, r: -1 }],
+    br: { up: 430, fl: 190, dn: 2084, med: -1.74, K: { up: 117, fl: 51, dn: 766 }, Q: { up: 313, fl: 139, dn: 1318 } },
+    flows: { date: '2026-12-10', all: [16, -18, 2], sum: { K: [10, -11, 1], Q: [6, -7, 1] } },
+    tvTop: [{ n: '에이', tv: 12000, r: 2.34 }], thDn: [{ name: '테마', r: -0.45 }],
+  });
+  assert.equal(d.filename, 'panse-summary-20261211.png');
+  assert.equal(d.br.flat, 190);
+  assert.equal(d.indices.reduce((n, x) => n + x.br.total, 0), d.br.total);
+  assert.match(d.insight, /2,704종목 중 77.1% 하락/);
+  assert.equal(d.byMarket[1].cells[1].text, '−7억');
+  assert.match(d.flowNote, /12\/10 · 종가 기준 추정/);
+  assert.equal(d.movers[0].metric, '1.2조');
+  assert.equal(d.thDn[0].pct, '−0.45%');
+});
+
+t('장중 수급의 시각·한 시장·지난 자료와 등락 분포의 범위를 구분해요', () => {
+  const d = buildSummaryCardData({
+    date: '2026-12-11', priceTime: '10:24', live: true, basis: 'int',
+    br: { up: 6, fl: 0, dn: 4, src: 'stream' },
+    mflows: { date: '2026-12-11', only: 'Q', stale: true, at: '10:20', all: [15, null, 0] },
+    flows: { date: '2026-12-10', all: [30, -50, 20] },
+  });
+  assert.match(d.flowNote, /10:20 · 누적 · 코스닥만 · 이전 자료/);
+  assert.equal(d.flows[1].text, '—');
+  assert.equal(d.flows[2].text, '0억');
+  assert.equal(d.basis, 'KRX·NXT 통합');
+  assert.match(d.asOf, /10:24/);
+  assert.match(d.insight, /시총 상위 10종목/);
+});
+
+t('거래일·지수·보합 미확인을 오늘·0·전 종목으로 간주하지 않아요', () => {
+  const d = buildSummaryCardData({ date: '2026-02-31', br: { up: 3, dn: 1 }, idx: [{ v: null, r: null }] });
+  assert.equal(d.filename, 'panse-summary.png');
+  assert.equal(d.br, null);
+  assert.equal(d.indices.length, 0);
+  assert.equal(buildSummaryCardData(null).flows.length, 0);
+});
+
 console.log(`\n${pass} passed, ${fail} failed`);
 if (fail) process.exit(1);

@@ -129,6 +129,11 @@ html[data-theme="glass-dark"]{--kw-lb-bg:#06070a; --kw-lb-edge:inset 0 1px 3px r
    edge on --sp-lead, the shape kept; press = the theme's filter, the cells do not sink; --h-row on phones) */
 .kw-tools{display:flex;align-items:center;gap:var(--space-4)}
 .kw-seg[hidden]{display:none}
+.kw-zoom-tools{display:flex;align-items:center;flex-wrap:wrap;gap:var(--space-2) var(--space-5);margin-bottom:var(--space-4)}
+.kw-zoom-tools[hidden]{display:none}
+.kw-zoom-status{font-size:var(--fs-sm);color:var(--fg2);line-height:var(--lh-text);font-variant-numeric:tabular-nums;word-break:keep-all}
+.kw-zoom-in{animation:kwFade var(--sp-fade-dur) var(--sp-fade)}
+.kw-zoom-tools [data-kw="region"] button{min-height:var(--h-row);min-width:var(--h-row)}
 
 /* list view */
 .kw-list{display:grid;grid-template-columns:repeat(var(--kw-n,1),minmax(0,1fr));gap:var(--space-5);align-items:start}
@@ -346,9 +351,17 @@ html[data-motion="reduced"] .kw-lbp{display:none}
 .kw-gl.chip.end{transform:translate(-100%,-50%)}
 .kw-gl.chip .t{font-weight:600}
 .kw-gl.chip .p{font-weight:650}
+.kw-gl.kw-zoom-chip{transform:translateY(-50%);display:flex;align-items:center;justify-content:space-between;gap:var(--space-2);
+  min-height:max(44px,var(--h-row));padding:0 var(--space-4);border:1px solid var(--kw-gchip-bd);border-radius:var(--r-card);
+  background:var(--kw-gchip-bg);font-size:var(--fs-md);color:var(--fg);line-height:var(--lh-ui);font-weight:650}
+.kw-gl.kw-zoom-chip .t{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.kw-geo.narrow .kw-zoom-chip{flex-direction:column;justify-content:center;gap:var(--space-1);padding:0 var(--space-1);font-size:var(--fs-sm)}
+.kw-geo.narrow .kw-zoom-chip .t{max-width:100%}
+.kw-geo.zoomed .kw-gdot{r:4px;stroke-width:1.5}
+.kw-geo.zoomed .kw-gld{stroke-width:1.25}
 @media (hover:hover) and (pointer:fine){
   .kw-gl:hover{z-index:2}
-  .kw-gl.chip:hover{border-color:var(--kw-gchip-bdh)}
+  .kw-gl.chip:hover,.kw-gl.kw-zoom-chip:hover{border-color:var(--kw-gchip-bdh)}
   .kw-gl.in:hover{background:var(--kw-in-hov)}
 }
 /* country labels and the boxes beside the map: press = the theme's filter (no sink), focus = the 3px ring (selection keeps its 2px) */

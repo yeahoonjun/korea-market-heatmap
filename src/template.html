@@ -355,6 +355,12 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
   padding:var(--space-2) var(--space-4);border-radius:min(var(--r-key),var(--r-card));background:var(--fill-1);box-shadow:inset 0 0 0 1px var(--line);
   font-size:var(--fs-lg);font-weight:550;line-height:var(--lh-row);word-break:keep-all;overflow-wrap:anywhere}
 .header-picker-list button:last-child:nth-child(odd){grid-column:1 / -1}
+.header-picker[data-kind="explore"] .header-picker-list:has(> :nth-child(6)){grid-template-columns:repeat(3,minmax(0,1fr))}
+.header-picker[data-kind="explore"] .header-picker-list button{padding-inline:var(--space-2)}
+.explore-return{display:inline-flex;align-items:center;align-self:flex-start;gap:var(--space-2);min-height:var(--h-row);padding:0 var(--space-5);
+  margin-bottom:var(--space-4);border-radius:var(--r-key);background:var(--key-bg);box-shadow:var(--key-sh);font-size:var(--fs-md);font-weight:600;color:var(--fg)}
+body > .explore-return{margin-left:var(--edge)}
+.explore-return:active{box-shadow:var(--key-dn);filter:var(--press-f)}
 .header-picker-list button[aria-pressed="true"]{background:var(--acc-soft);box-shadow:inset 0 0 0 1px var(--acc-bd);font-weight:var(--w-head)}
 .header-picker-list button[aria-pressed="true"]::before{content:"";flex:none;width:1em;height:1em;background:var(--acc);-webkit-mask:var(--ck-mask) center/contain no-repeat;mask:var(--ck-mask) center/contain no-repeat}
 @media (hover:hover) and (pointer:fine){.header-picker button:enabled:not([aria-pressed="true"]):hover{background:var(--fill-2)}}
@@ -586,6 +592,14 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 .map-context{position:relative;display:flex;align-items:baseline;flex-wrap:wrap;gap:0 var(--space-4);padding:0 var(--space-3) var(--space-2);color:var(--muted);font-size:var(--fs-xs);line-height:var(--lh-ui);font-variant-numeric:tabular-nums}
 .map-context > :empty{display:none}
 .map-context b{color:var(--fg2);font-weight:600}
+.view-link{display:flex;align-items:center;justify-content:space-between;width:100%;min-height:var(--h-row);padding:0 var(--space-4);
+  border-bottom:1px solid var(--line);font-size:var(--fs-sm);color:var(--fg2);font-variant-numeric:tabular-nums}
+.view-link[hidden]{display:none}
+.view-link b{font-size:var(--fs-md);color:var(--fg);font-weight:600}
+.view-link b::after{content:' ›';color:var(--fg2)}
+.view-link:active{background:var(--fill-1)}
+@media (hover:hover) and (pointer:fine){.view-link:hover{background:var(--row-hov)}}
+.tablewrap .map-empty button{min-height:var(--h-row)}
 .crumbs .c[aria-haspopup="dialog"]{color:var(--fg);font-weight:600}
 .crumbs .c[aria-haspopup="dialog"]::after{content:"▾";margin-left:var(--space-2);color:var(--muted)}
 /* §3-20 today's index line in the map header row: B (≥1024) a small readable chart in the row (or its own row when the row is
@@ -930,7 +944,7 @@ table.list{width:100%;border-collapse:collapse;font-size:var(--fs-md)}
 .wbtn[aria-pressed="true"]{color:var(--acc)}
 /* Touch tablets use the same hit areas as phones, including the star within its own row. */
 @media (min-width:761px) and (pointer:coarse){
-  .list,.sugg,.ssheet,.kw-tools{--h-row:44px}
+  .list,.sugg,.ssheet,.kw-tools,.kw-zoom-tools{--h-row:44px}
 }
 @media (max-width:760px),(pointer:coarse){
   .list td.k-n{padding-block:0}
@@ -979,7 +993,14 @@ table.list{width:100%;border-collapse:collapse;font-size:var(--fs-md)}
 .breadth{display:flex;height:8px;border-radius:var(--r-badge);overflow:hidden;gap:var(--space-1);background:transparent}
 .breadth i{display:block;height:100%}
 .breadth-lab{display:flex;justify-content:space-between;font-size:var(--fs-sm);margin-top:var(--space-3);font-variant-numeric:tabular-nums;gap:var(--space-3)}
-.hist{display:grid;grid-template-columns:repeat(9,1fr);gap:var(--space-2);align-items:end;height:86px;margin-top:var(--space-6)}
+.hist{display:grid;grid-template-columns:repeat(9,minmax(0,1fr));gap:var(--space-2);align-items:end;height:86px;margin-top:var(--space-6)}
+.hist.paired{height:calc(86px + var(--h-chip))}
+.hist-key,.hist .h-range,.hist button .local{display:none}
+.hist.paired button .local{display:grid;place-items:center;background:var(--fill-1);border-radius:var(--r-in);color:var(--fg);
+  font-variant-numeric:tabular-nums;font-weight:600;font-size:var(--fs-xs);margin-top:var(--space-3);min-height:var(--h-badge)}
+.hist button[aria-pressed="true"] .local{background:var(--acc-soft);color:var(--acc)}
+.hist button[aria-disabled="true"]{cursor:default}
+.hist button[aria-disabled="true"] .local{color:var(--muted)}
 .hist button{position:relative;height:100%;display:flex;flex-direction:column;justify-content:flex-end;align-items:stretch;border-radius:var(--r-mark)}
 .hist button .bar{display:block;border-radius:var(--r-mark) var(--r-mark) var(--r-mark) var(--r-mark);min-height:2px;transition:opacity var(--c-fast) var(--c-out)}
 .hist button .cnt{font-size:var(--fs-xs);color:var(--fg2);text-align:center;margin-bottom:var(--space-2);font-variant-numeric:tabular-nums}
@@ -989,6 +1010,22 @@ table.list{width:100%;border-collapse:collapse;font-size:var(--fs-md)}
 .hist-axis{display:grid;grid-template-columns:repeat(9,1fr);gap:var(--space-2);font-size:var(--fs-xs);color:var(--muted);margin-top:var(--space-2);text-align:center;font-variant-numeric:tabular-nums}
 .hist-axis span{white-space:nowrap;overflow:visible}
 .hist-note{font-size:var(--fs-sm);color:var(--faint);margin-top:var(--space-4)}
+/* 좁은 화면에서는 9열을 억지로 줄이지 않고 구간마다 한 줄을 터치할 수 있게 해요. */
+@media (max-width:760px),(pointer:coarse){
+  .hist,.hist.paired{height:auto;gap:0;grid-template-columns:minmax(0,1fr);margin-top:0}
+  .hist-key,.hist button{display:grid;grid-template-columns:8.5em minmax(0,1fr) 3.6em;align-items:center;gap:var(--space-3);
+    font-size:var(--fs-sm);font-variant-numeric:tabular-nums;text-align:right;min-width:0}
+  .hist-key.paired,.hist.paired button{grid-template-columns:8.5em minmax(0,1fr) 3.6em 3.6em}
+  .hist-key{margin-top:var(--space-5);padding:var(--space-2) 0;color:var(--fg2)}
+  .hist-key span:first-child,.hist .h-range{display:block;grid-column:1;text-align:left;color:var(--fg2);white-space:nowrap}
+  .hist-key span:nth-child(2),.hist button .cnt{grid-column:3;grid-row:1;margin:0;text-align:right;font-size:inherit}
+  .hist-key:not(.paired) b,.hist-axis{display:none}
+  .hist-key b{grid-column:4;grid-row:1;text-align:center;font-weight:600}
+  .hist button{height:auto;min-height:max(44px,var(--h-row));border-top:1px solid var(--line)}
+  .hist button .bar{grid-column:2;grid-row:1;align-self:center;height:var(--space-4) !important;width:max(2px,var(--share))}
+  .hist.paired button .local{margin:0;grid-column:4;grid-row:1;min-height:var(--h-chip);font-size:inherit}
+  .hist button[aria-pressed="true"] .h-range{color:var(--acc);font-weight:600}
+}
 .secs{display:flex;flex-direction:column;gap:1px}
 .secs button{display:grid;grid-template-columns:minmax(0,1fr) 92px 58px;align-items:center;gap:var(--space-4);padding:var(--space-3) var(--space-3);margin:0 -6px;border-radius:var(--r-row);font-size:var(--fs-md);text-align:left}
 .secs.wide button{grid-template-columns:minmax(0,1fr) 70px 70px}
@@ -1869,6 +1906,7 @@ html[data-theme="glass-light"]{--sheet-skirt:#f6f7f9}
     <div class="wgbar" id="wgbar" hidden><div class="wgchips" id="wgchips" role="group" aria-label="관심종목 그룹"></div></div>
     <div class="mapbox"><div class="map" id="map" role="group" aria-label="종목별 등락률 트리맵"></div></div>
     <div class="tablewrap" id="tablewrap" hidden></div>
+    <button id="viewLink" type="button" class="view-link" hidden><span></span><b></b></button>
     <div class="legend" id="legend"></div>
     <div class="lgm" id="bgl" role="group" aria-label="표식 — 누르면 그 종목만 지도에서 밝게" hidden></div>
   </section>
@@ -1878,6 +1916,7 @@ html[data-theme="glass-light"]{--sheet-skirt:#f6f7f9}
       <div class="wavg"><b id="wavg">—</b><span id="wavgLab">시가총액 가중</span><span class="dlim" id="distLim" hidden></span></div>
       <div class="breadth" id="breadth"></div>
       <div class="breadth-lab" id="breadthLab"></div>
+      <div class="hist-key" id="histKey" aria-hidden="true"><span>구간</span><span>종목 수</span><b>지도</b></div>
       <div class="hist" id="hist"></div>
       <div class="hist-axis" id="histAxis"></div>
       <div class="hist-note" id="histNote">막대를 누르면 그 구간 종목만 지도에서 강조돼요.</div>
@@ -5220,13 +5259,44 @@ function matchQuery(st, q) {
   if (st.c.startsWith(qc)) return true;
   return matchText(st.n, forms, CHO_RE.test(forms[0])) > 0;
 }
+// 표·지도·분포가 동일한 필터를 써요. 구간별 미리보기에서는 다른 구간까지 고를 수 있게 등락 구간만 제외해요.
+function stockRows(bucket = state.bucket) {
+  const marks = MARK_ONLY ? (MARKS.get(MARK_ONLY) || NO_MARKS) : null, q = state.query.trim();
+  return universe().filter(s => inFocus(s) && (!CODE_FILTER || CODE_FILTER.set.has(s.c))
+    && (bucket == null || (!s.nonx && bucketOf(cval(s)) === bucket))
+    && (!marks || marks.has(s.c)) && bgLitHas(s.c) && matchQuery(s, q));
+}
 function visibleCodes() {
   if (!CODE_FILTER || !DATA || isWorld() || (state.market === 'THEME' && state.theme == null)) return new Set();
-  const marks = MARK_ONLY ? (MARKS.get(MARK_ONLY) || NO_MARKS) : null;
-  return new Set(universe().filter(s => CODE_FILTER.set.has(s.c) && inFocus(s) && matchQuery(s, state.query.trim())
-    && (state.bucket == null || (!s.nonx && bucketOf(cval(s)) === state.bucket))
-    && (!marks || marks.has(s.c)) && bgLitHas(s.c)).map(s => s.c));
+  return new Set(stockRows().map(s => s.c));
 }
+const viewLink = $('#viewLink');
+let viewAnchor = null;
+function rememberStock(e) {
+  const cell = e.target.closest('.tile[data-c],tr[data-c]');
+  if (cell) viewAnchor = cell.dataset.c;
+}
+for (const ev of ['focusin', 'click']) $('.stage').addEventListener(ev, rememberStock, true);
+function syncViewLink(rows) {
+  if (state.market === 'THEME' && state.theme == null) { viewLink.hidden = true; return; }
+  const table = state.view === 'table';
+  const list = rows || stockRows();
+  const unnamed = table ? 0 : list.reduce((n, s) => n + (!nodes.get('T|' + s.c)?.firstChild?.hidden ? 0 : 1), 0);
+  const show = table || (unnamed >= 3 && unnamed >= list.length * .15);
+  if (viewLink.hidden === show) { viewLink.hidden = !show; refitMap(); }
+  if (!show) return;
+  const detail = table ? '현재 표 ' + fmtInt(list.length) + '종목' : '이름 생략 ' + fmtInt(unnamed) + '종목';
+  const action = table ? '지도로 돌아가기' : fmtInt(list.length) + '종목 표로 보기';
+  if (viewLink.firstChild.textContent !== detail) viewLink.firstChild.textContent = detail;
+  if (viewLink.lastChild.textContent !== action) viewLink.lastChild.textContent = action;
+}
+viewLink.addEventListener('click', () => {
+  setView(state.view === 'table' ? 'map' : 'table');
+  const btn = $('.viewseg button[aria-pressed="true"]');
+  if (document.activeElement === viewLink || document.activeElement === document.body) btn?.focus({ preventScroll: true });
+  dkScrollTo($('.stagebar'), 4);
+});
+
 function renderFilterBar(shown) {
   const bar = $('#fltBar');
   if (!bar) return;
@@ -5297,8 +5367,12 @@ function applyHighlights() {
     el.classList.toggle('sel', st.c === state.selected);
   }
   newsHighlight(dimOn);
-  renderFilterBar(shown);
   if (state.view === 'table') renderTable();
+  else {
+    renderFilterBar(shown);
+    if (!hs && !isWorld()) syncViewLink();
+  }
+  if (!hs) syncDistScope();
 }
 // 시장 뉴스 (news.md §9, KH.hover): the stocks of the news row under the pointer / focus stay lit, the rest dim a little. Only on the
 // map, only when one of them is drawn, and never over the search / 등락 분포 / sector highlight. Classes only — no redraw.
@@ -5888,7 +5962,10 @@ function renderAll({ animate = false } = {}) {
 // 사용자 2026-11-13 23:47 "해외탭을 누르면 아래로 자동으로 스크롤". 기록(뒤로 가기)은 그대로 남기고 스크롤만 막아요.
 function setHash(h) {
   if (location.hash.slice(1) === h) return;
-  try { history.pushState(history.state, '', location.pathname + location.search + '#' + h); }
+  leaveJump();
+  const next = { ...history.state };
+  delete next.khJump;
+  try { history.pushState(next, '', location.pathname + location.search + '#' + h); }
   catch (e) { const y = scrollY; location.hash = h; if (scrollY !== y) scrollTo(scrollX, y); }
 }
 function zoomTo(f) {
@@ -6332,16 +6409,63 @@ function bucketTitle(b) {
   const R = curRange(), t = R / 3;
   const ranges = { 1: [-R, -2 * t], 2: [-2 * t, -t], 3: [-t, 0], 5: [0, t], 6: [t, 2 * t], 7: [2 * t, R] };
   const [a, c] = ranges[b];
-  return `${a < 0 ? MINUS + fmtR(-a) : '+' + fmtR(a)}% ~ ${c < 0 ? MINUS + fmtR(-c) : c === 0 ? '0' : '+' + fmtR(c)}%`;
+  return `${a < 0 ? MINUS + fmtR(-a) : a === 0 ? '0' : '+' + fmtR(a)}% ~ ${c < 0 ? MINUS + fmtR(-c) : c === 0 ? '0' : '+' + fmtR(c)}%`;
 }
-// the 등락 분포 card for a list of values (stocks or themes). note: a status line; mapVals: the map's own values when the card
-// counts more stocks than the map shows (full market), so a selected bucket can say how many of its stocks are on the map
-// the card's counts, kept for the phone dock's 등락 분포 cell (the same numbers, scope and wording as the card)
+function bucketCounts(vals) {
+  const counts = new Array(9).fill(0);
+  for (const v of vals) { const b = bucketOf(v); if (b >= 0) counts[b]++; }
+  return counts;
+}
+function syncDistScope() {
+  if (!DIST?.counts || isWorld()) return;
+  const { counts, labels, unit, extra, note, compare } = DIST;
+  const themes = unit === '개', q = state.query.trim();
+  const paired = compare || !!q || (!themes && !!(CODE_FILTER || MARK_ONLY || BLIT.size));
+  const local = !paired ? counts : bucketCounts(themes ?
+    themeRows().filter(t => matchesTheme(t, q)).map(t => t.v) :
+    stockRows(null).filter(s => !s.nonx).map(cval));
+  const hist = $('#hist'), key = $('#histKey');
+  hist.classList.toggle('paired', paired);
+  key.classList.toggle('paired', paired);
+  key.children[1].textContent = paired ? '전체' : themes ? '테마 수' : '종목 수';
+  key.lastChild.textContent = state.view === 'table' ? '표' : '지도';
+  const where = key.lastChild.textContent;
+  for (const [b, btn] of Array.from(hist.children).entries()) {
+    const count = local[b], label = labels[b] + ' · ' + (paired ? '전체 ' : '') + fmtInt(counts[b]) + unit
+      + (paired ? ' · ' + where + ' ' + fmtInt(count) + unit : '');
+    if (btn.title !== label) {
+      btn.title = label;
+      btn.setAttribute('aria-label', label);
+      btn.querySelector('.local').textContent = String(count);
+    }
+    btn.setAttribute('aria-disabled', String(!count && state.bucket !== b));
+  }
+  const b = state.bucket;
+  const tip = b == null ? (paired ? '막대는 전체, 칸 안의 숫자는 현재 ' + where + '에 해당하는 수예요.' : '막대를 누르면 해당 구간만 ' + (where === '표' ? '남겨요.' : '강조해요.'))
+    : labels[b] + ' · ' + (paired ? '전체 ' + fmtInt(counts[b]) + unit + ' 중 ' : '') + where + '에 ' + fmtInt(local[b]) + unit + ' 표시';
+  $('#histNote').textContent = (note ? note + ' ' : '') + tip + extra;
+}
+function matchesTheme(t, q) {
+  if (!q) return true;
+  const forms = queryForms(q);
+  return matchText(t.name, forms, CHO_RE.test(forms[0])) > 0;
+}
+function selectBucket(b, btn) {
+  if (btn.getAttribute('aria-disabled') === 'true') {
+    uiBubble(btn, '현재 조건에 해당하는 항목이 없어요.');
+    return;
+  }
+  state.bucket = state.bucket === b ? null : b;
+  applyHighlights();
+  renderSide();
+  if (state.bucket != null) showStage();
+}
+
 let DIST = null;
 function distCount(vals) { let up = 0, dn = 0, fl = 0, nd = 0; for (const v of vals) v == null ? nd++ : v > 0 ? up++ : v < 0 ? dn++ : fl++; return { up, dn, fl, nd }; }
 const distTitle = k => k === 'day' ? '등락 분포' : k === 'period' ? `${COLOR_METRICS[state.colorBy].label} 수익률 분포` : '순매수 분포';
 const distWords = k => k === 'flow' ? ['순매수', '중립', '순매도'] : ['상승', '보합', '하락'];
-function renderDist(vals, { scope, big, bigCls, bigLab, unit, note = '', mapVals = null, lim = null }) {
+function renderDist(vals, { scope, big, bigCls, bigLab, unit, note = '', compare = false, lim = null }) {
   const k = kind();
   const { up, dn, fl, nd } = distCount(vals);
   const n = (up + dn + fl) || 1;
@@ -6362,28 +6486,25 @@ function renderDist(vals, { scope, big, bigCls, bigLab, unit, note = '', mapVals
   const w = distWords(k);
   $('#breadthLab').replaceChildren(
     h('span', { class: 'up', text: `${w[0]} ${fmtInt(up)}` }), h('span', { class: 'flat', text: `${w[1]} ${fmtInt(fl)}` }), h('span', { class: 'dn', text: `${w[2]} ${fmtInt(dn)}` }));
-  // histogram
-  const counts = new Array(9).fill(0);
-  for (const v of vals) { const b = bucketOf(v); if (b >= 0) counts[b]++; }
-  const max = Math.max(1, ...counts);
-  const hist = $('#hist');
+  const counts = bucketCounts(vals), R = curRange(), max = Math.max(1, ...counts);
+  const hist = $('#hist'), active = Array.from(hist.children).indexOf(document.activeElement);
   hist.classList.toggle('has-sel', state.bucket != null);
-  const R = curRange();
+  const labels = counts.map((_, b) => b === 4 ? (k === 'flow' ? '0' : '보합') :
+    b === 0 ? MINUS + fmtR(R) + '% 이하' : b === 8 ? '+' + fmtR(R) + '% 이상' : bucketTitle(b));
+  const extra = (nd ? ' 데이터 없음 ' + fmtInt(nd) + unit + '.' : '') + (k === 'flow' ? ' 구간은 시가총액 대비 순매수예요.' : '');
+  Object.assign(DIST, { counts, labels, note, extra, compare });
   hist.replaceChildren(...counts.map((c, b) => {
-    const label = b === 4 ? (k === 'flow' ? '0' : '보합') : b === 0 ? `${MINUS}${fmtR(R)}% 이하` : b === 8 ? `+${fmtR(R)}% 이상` : '';
-    return h('button', { 'aria-pressed': String(state.bucket === b), title: label || bucketTitle(b), 'aria-label': `${label || bucketTitle(b)} ${c}${unit}`,
-      onclick: () => { state.bucket = state.bucket === b ? null : b; applyHighlights(); renderSide(); if (state.bucket != null) showStage(); } },
+    const size = c / max;
+    return h('button', { type: 'button', 'aria-pressed': String(state.bucket === b),
+      onclick: e => selectBucket(b, e.currentTarget) },
+      h('span', { class: 'h-range', text: labels[b] }),
       h('span', { class: 'cnt', text: c }),
-      h('span', { class: 'bar', style: `height:${Math.max(2, c / max * 62)}px;background:${b === 4 ? P[3] : colorOf(bucketMid(b))}` }));
+      h('span', { class: 'bar', style: 'height:' + Math.max(2, size * 62) + 'px;--share:' + 100 * size + '%;background:' + (b === 4 ? P[3] : colorOf(bucketMid(b))) }),
+      h('span', { class: 'local' }));
   }));
   $('#histAxis').replaceChildren(...rangeLabels().map(x => h('span', { text: x })));
-  let txt;
-  if (state.bucket != null && mapVals) {
-    const inMap = mapVals.filter(v => bucketOf(v) === state.bucket).length;
-    txt = `이 구간 ${fmtInt(counts[state.bucket])}종목 중 지도에 ${fmtInt(inMap)}종목이 있어요.` + (inMap < counts[state.bucket] ? ' 지도에 없는 종목은 강조되지 않아요.' : '');
-  } else txt = (unit === '개' ? '막대를 누르면 그 구간 테마만 지도에서 강조돼요.' : '막대를 누르면 그 구간 종목만 지도에서 강조돼요.') + (nd ? ` 데이터 없음 ${fmtInt(nd)}${unit}.` : '');
-  if (k === 'flow') txt += ' 가로축은 시가총액 대비 순매수예요.';
-  $('#histNote').textContent = (note ? note + ' ' : '') + txt;
+  syncDistScope();
+  if (active >= 0) hist.children[active]?.focus({ preventScroll: true });
 }
 
 /* ───────────────── 등락 분포 over the whole market (AGENTS §3-3) ─────────────────
@@ -6605,7 +6726,7 @@ function distSummary() {
     const F = isFlow() ? FLO() : null;
     if (F && F.stale && !liveOn()) { let st = 0; for (const x of list) if (F.stale[x.c] && amt(x) != null) st++; if (st) note = (note + ` ${fmtInt(st)}종목은 전일 기준이에요.`).trim(); }
     if (liveOn() && liveSlot()) note = (note + ` 잠정 · ${liveSlot()} 입력분이에요.`).trim();
-    return { vals, opts: { scope, big: grpText(list, 2), bigCls: grpCls(list), note, lim: limCount(pool), mapVals: pool.scope !== 'map' ? universe().filter(inFocus).filter(s => !s.nonx).map(cval) : null,
+    return { vals, opts: { scope, big: grpText(list, 2), bigCls: grpCls(list), note, lim: limCount(pool), compare: pool.scope !== 'map',
       bigLab: (k === 'flow' ? `${flowShort()} 순매수 합계` : k === 'day' ? '시가총액 가중' :   /* 사용자 2026-11-13 23:50: "시가총액 가중이라고만" */ `시가총액 가중 ${COLOR_METRICS[state.colorBy].long}`) + capNote, unit: '종목' } };
   }
 }
@@ -6768,9 +6889,8 @@ function tableMQ() {
   return tableMQ.m;
 }
 function renderTable() {
-  if (state.market === 'THEME' && state.theme == null) { renderThemeTable(); return; }
+  if (state.market === 'THEME' && state.theme == null) { renderFilterBar(); renderThemeTable(); return; }
   const wrap = $('#tablewrap');
-  const q = state.query.trim();
   const k = kind();
   const cols = [['n', '종목']];
   const wgCol = state.market === 'WATCH';
@@ -6785,9 +6905,9 @@ function renderTable() {
   const tvv = tvLabel().slice(0, -4).trim(), venue = lab => tvv ? [h('small', { class: 'thv', text: tvv + ' ' }), lab] : lab;
   cols.push(['vol', venue('거래량')], ['tv', venue('거래대금')], ['cap', '시가총액']);
   if (!cols.some(c => c[0] === state.sort.key)) state.sort = { key: 'cap', dir: -1 };
-  // KH.marks.only (공시 칩): the table keeps the marked rows only (rows are not dimmed — disclosure.md §3-5)
-  const mo = MARK_ONLY ? (MARKS.get(MARK_ONLY) || NO_MARKS) : null;
-  let list = universe().filter(inFocus).filter(s => matchQuery(s, q) && (state.bucket == null || (!s.nonx && bucketOf(cval(s)) === state.bucket)) && (!mo || mo.has(s.c)) && bgLitHas(s.c) && (!CODE_FILTER || CODE_FILTER.set.has(s.c)));
+  const list = stockRows();
+  renderFilterBar(CODE_FILTER ? new Set(list.map(s => s.c)) : null);
+  syncViewLink(list);
   const { key, dir } = state.sort;
   const val = key === 'v' ? cval : key === 'a' ? amt : key === 'r' ? (s => s.r) : key === 'vol' ? (s => s.v) : key === 'g' ? gKey : (s => s[key]);
   sortRows(list, key, dir, val);
@@ -6826,6 +6946,11 @@ function renderTable() {
   const fw = hadFocus && document.activeElement.matches('button[data-w]');
   wrap.replaceChildren(h('table', { class: 'list' + (k !== 'day' ? ' x7' : '') }, thead, tbody));     // x7: a metric column (기간 / 순매수) besides 등락률
   if (!list.length && wgCol && !watchView().length) renderEmpty({ list }, wrap);
+  else if (!list.length && (state.query || state.bucket != null || MARK_ONLY || CODE_FILTER || BLIT.size)) {
+    wrap.append(h('div', { class: 'map-empty' }, h('div', { class: 'we' },
+      h('span', { text: '현재 조건에 맞는 종목이 없어요.' }),
+      h('button', { type: 'button', text: '필터 해제', onclick: clearAllFilters }))));
+  }
   wrap.scrollTop = prevTop;
   if (fc || wasEmptyBtn) {
     const tr = (fc && $(`#tablewrap tr[data-c="${fc}"]`)) || tbody.rows[Math.max(0, Math.min(pos, tbody.rows.length - 1))];
@@ -6834,12 +6959,13 @@ function renderTable() {
   }
 }
 function renderThemeTable() {
+  viewLink.hidden = true;
   const wrap = $('#tablewrap');
   const q = state.query.trim().toLowerCase();
   const cols = [['name', '테마'], ['v', isFlow() ? `${flowShort()} 순매수` : metricShort() === '등락' ? '등락률' : COLOR_METRICS[state.colorBy].label], ['cap', '시가총액'], ['n', '종목 수'], ['ud', isFlow() ? '순매수·순매도' : '상승·하락']];
   if (!cols.some(c => c[0] === state.tsort.key)) state.tsort = { key: 'v', dir: -1 };
   const { key, dir } = state.tsort;
-  let list = themeRows().filter(t => (!q || t.name.toLowerCase().includes(q)) && (state.bucket == null || bucketOf(t.v) === state.bucket));
+  let list = themeRows().filter(t => matchesTheme(t, q) && (state.bucket == null || bucketOf(t.v) === state.bucket));
   const val = key === 'v' ? (t => isFlow() ? t.a : t.v) : key === 'cap' ? (t => t.cap) : key === 'n' ? (t => t.codes.length) : (t => t.up - t.down);
   sortRows(list, key === 'name' ? 'name' : key, dir, val);
   const prevTop = wrap.scrollTop;
@@ -7308,6 +7434,7 @@ function openHeaderPicker(kind, opener, title, items) {
   if (!items.length) return;
   if (headerPicker.open) closeHeaderPicker();
   headerPickerKind = kind;
+  headerPicker.dataset.kind = kind;
   headerPickerOpener = opener;
   $('#headerPickerTitle').textContent = title;
   const list = headerPicker.querySelector('.header-picker-list');
@@ -7338,11 +7465,88 @@ function openSectorPicker(e) {
     ...sectors.map(s => ({ label: s, selected: s === current, run: () => go(s) })),
   ]);
 }
+// 탐색의 바로 가기는 주소에 종목·필터를 넣지 않고 이 페이지 안에서만 위치를 기억해요.
+// 종목 상세가 같은 history.state를 물려받아도 상세를 한 번 닫으면 카드로, 다시 뒤로 가면 출발점으로 와요.
+let exploreJump = null;
+const jumpEntries = new Map();
+const jumpBack = h('button', { type: 'button', class: 'explore-return', onclick: () => {
+  if (!exploreJump) return;
+  if (exploreJump.pushed && history.state?.khJump === exploreJump.id) history.back();
+  else restoreJump(exploreJump);
+} });
+function leaveJump() {
+  jumpBack.remove();
+  exploreJump = null;
+}
+function showJump(j, scroll = true) {
+  const card = document.getElementById(j.target);
+  if (!card) return;
+  exploreJump = j;
+  if (j.market !== state.market) setMarket(j.market, false);
+  if (j.target === 'news') window.KHNews?.select('news');
+  const dest = j.target === 'calendar' ? jumpBack : card;
+  jumpBack.textContent = '← 돌아가기 · ' + j.label;
+  if (dest === jumpBack) card.before(jumpBack); else card.prepend(jumpBack);
+  if (scroll) requestAnimationFrame(() => {
+    if (exploreJump !== j) return;
+    jumpBack.focus({ preventScroll: true });
+    dkScrollTo(dest, 8);
+    uiLive(j.title + ' 화면으로 이동했어요.');
+  });
+}
+function restoreJump(j) {
+  leaveJump();
+  const prev = j.from;
+  if (prev.market === 'THEME' && (state.market !== 'THEME' || state.theme !== prev.theme)) openTheme(prev.theme, { writeHash: false });
+  else if (state.market !== prev.market) setMarket(prev.market, false);
+  if (prev.market !== j.market && !isWorld()) {
+    state.focus = prev.focus;
+    state.bucket = prev.bucket;
+    state.forced = new Set(prev.forced);
+    renderAll();
+  }
+  if (j.target === 'news' && prev.feed) window.KHNews?.select(prev.feed);
+  if (prev.jump) showJump(prev.jump, false);
+  requestAnimationFrame(() => {
+    if (exploreJump !== prev.jump || stockOpen()) return;
+    const ctrl = exploreBtn.offsetWidth ? exploreBtn : $('.tabs button[data-mkt="' + state.market + '"]');
+    ctrl?.focus({ preventScroll: true });
+    scrollTo({ top: prev.y, behavior: 'instant' });
+  });
+}
+function jumpToCard(target, title) {
+  if (exploreJump?.target === target) { showJump(exploreJump); return; }
+  const market = target === 'calendar' ? 'CAL' : isWorld() ? dkDom() : state.market;
+  const from = { jump: exploreJump, hash: location.hash, market: state.market, theme: state.theme,
+    focus: state.focus, bucket: state.bucket, forced: [...state.forced], y: scrollY, feed: window.KHNews?.tab() };
+  const j = { id: jumpEntries.size + 1, target, title, market, from, pushed: false,
+    hash: market === state.market ? location.hash : '#' + TO_HASH[market], label: exploreJump?.title || MKT_NAME[state.market] };
+  try {
+    history.pushState({ ...history.state, khJump: j.id }, '', location.pathname + location.search + j.hash);
+    j.pushed = true;
+  } catch (e) { /* 기록이 제한된 미리보기에서는 카드의 돌아가기 키만 써요. */ }
+  jumpEntries.set(j.id, j);
+  showJump(j);
+}
+addEventListener('popstate', e => {
+  if (location.hash.startsWith('#s-')) return;
+  const j = jumpEntries.get(e.state?.khJump);
+  if (exploreJump && location.hash === exploreJump.from.hash && (j || null) === exploreJump.from.jump) {
+    restoreJump(exploreJump);
+  } else if (j && location.hash === j.hash) {
+    if (exploreJump !== j) showJump(j);
+  } else leaveJump();
+});
 exploreBtn.addEventListener('click', () => {
-  openHeaderPicker('explore', exploreBtn, '탐색', EXPLORE_MARKETS.map(m => ({
+  const items = EXPLORE_MARKETS.map(m => ({
     label: { WORLD: '해외 지수', CAL: '증시 일정' }[m] || MKT_NAME[m], selected: state.market === m,
-    run: () => m === 'THEME' ? openTheme(null) : setMarket(m, true),
-  })));
+    run: () => m === 'THEME' ? openTheme(null) : m === 'CAL' ? jumpToCard('calendar', '증시 일정') : setMarket(m, true),
+  }));
+  for (const [target, label] of [['flowsCard', '수급'], ['news', '뉴스']]) {
+    const card = document.getElementById(target);
+    if (card && !card.hidden) items.push({ label, selected: exploreJump?.target === target, run: () => jumpToCard(target, label) });
+  }
+  openHeaderPicker('explore', exploreBtn, '탐색', items);
 });
 {
   const tools = $('#extras-tools'), button = $('#toolsBtn');
@@ -7917,6 +8121,17 @@ function setView(v) {
   syncControls();
   render(); renderCrumbs(); renderSide(); renderFooter(); renderLegend();
   fitMapHeight();
+  if (viewAnchor) {
+    const target = v === 'table' ? $('#tablewrap tr[data-c="' + viewAnchor + '"]') : nodes.get('T|' + viewAnchor);
+    if (target && target.getClientRects().length && !target.matches('.dim,.mdim')) {
+      if (v === 'map') rovTo(target);
+      target.focus({ preventScroll: true });
+      if (v === 'table') {
+        const wrap = $('#tablewrap');
+        wrap.scrollTop += target.getBoundingClientRect().top - wrap.getBoundingClientRect().top - (wrap.clientHeight - target.offsetHeight) / 2;
+      }
+    }
+  }
 }
 
 /* ───────────────── ★관심 group chips + the group popover (§3-11) ─────────────────
@@ -8317,7 +8532,7 @@ function playerH() {
 function fitMapHeight() {
   if (isWorld()) return;
   const tw = $('#tablewrap'), lg = $('#legend'), bgl = BGL_EL ? BGL_EL.box : null;
-  const rp = playerH(), lgH = (lg ? lg.offsetHeight : 0) + (bgl && !bgl.hidden ? bgl.offsetHeight : 0);
+  const rp = playerH(), lgH = viewLink.offsetHeight + (lg ? lg.offsetHeight : 0) + (bgl && !bgl.hidden ? bgl.offsetHeight : 0);
   const set = v => {
     for (const el of [mapEl, tw]) { if (el.style.height !== v) el.style.height = v; const mh = v && rp ? '0px' : ''; if (el.style.minHeight !== mh) el.style.minHeight = mh; }
   };

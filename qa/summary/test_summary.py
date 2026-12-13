@@ -4,8 +4,8 @@
   python3 scripts/build_page.py && python3 qa/summary/test_summary.py [--shots]
 
 Starts qa/summary/mock_summary.py on SUMMARY_QA_PORT (default 8981; ports 8980–8988, or 9010–9068 for the ux/std-* runs) and, for "the map does not move", a second
-one on SUMMARY_QA_PORT + 1 serving the web/ of git rev SUMMARY_QA_BASE (default main) — the page without the card. Both are stopped with
-fuser -k <port>/tcp at the end. The mock data is the built data (data/snapshot.json · web/close.json · web/flows.json — refreshed every day,
+one on SUMMARY_QA_PORT + 1 serving the web/ of git rev SUMMARY_QA_BASE (default main). Stops only its own processes.
+The mock data is the built data (data/snapshot.json · web/close.json · web/flows.json — refreshed every day,
 so the 상한가 · 하한가 counts, the dates and the index direction are read from those files: DATA below; they were the 11/13 close once).
 Static: summary.css uses only design tokens for type, corners, colour, spacing and motion (design.md §2–§6); close.json carries lim.
 Browser (live, 360 · 390 · 768 · 1440, 기본 테마; 390 · 1440 also 신문): the card's place (phone: right after the map, before #news;
@@ -21,6 +21,7 @@ copy icon → ✓ and back after --c-dwell, a script click (not isTrusted) does 
 after the first 자세히. The four phases' words (?summary_phase=pre|open|after|closed). 움직임 줄이기: at once. Snapshot (dist/, file://).
 --shots writes qa/shots/market_summary/impl_*.png. Exit 1 on a fail.
 """
+from contextlib import ExitStack, contextmanager
 import json
 import os
 import pathlib
@@ -31,9 +32,10 @@ import tempfile
 import time
 import urllib.request
 
-from playwright.sync_api import sync_playwright
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / 'qa'))
+from common import launch, sync_playwright
 PORT = int(os.environ.get('SUMMARY_QA_PORT', 8981))
 assert 8980 <= PORT <= 8988 or 9010 <= PORT <= 9068 or 9080 <= PORT <= 9088   # 9010–9069: the ux/std-* runs (PORT + 1 serves the base build)
 URL = f'http://127.0.0.1:{PORT}/'
@@ -110,26 +112,37 @@ def lint_css():
           f'{len(got)} rows with lim, snapshot {len(want)}')
 
 
+@contextmanager
 def start_mock(port, web=None):
-    subprocess.run(['fuser', '-k', f'{port}/tcp'], capture_output=True)
-    time.sleep(0.3)
     env = dict(os.environ)
     if web:
         env['MOCK_WEB'] = str(web)
-    subprocess.Popen([sys.executable, str(ROOT / 'qa/summary/mock_summary.py'), str(port)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=env)
-    for _ in range(60):
-        try:
-            NOPROXY.open(f'http://127.0.0.1:{port}/api/time', timeout=1).read(); return
-        except Exception:
-            time.sleep(0.1)
-    raise SystemExit('mock did not start')
+    proc = subprocess.Popen([sys.executable, str(ROOT / 'qa/summary/mock_summary.py'), str(port)],
+                            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, env=env, text=True)
+    try:
+        # A port that was already occupied must never be killed or used for the tests.
+        while True:
+            line = proc.stdout.readline()
+            if not line:
+                raise RuntimeError(f'Could not start the summary fixture on {port}. Set SUMMARY_QA_PORT to a free pair.')
+            if line.startswith('summary mock on '):
+                break
+        yield
+    finally:
+        if proc.poll() is None:
+            proc.terminate()
+        proc.wait()
+        proc.stdout.close()
 
 
 def open_page(br, w, h, theme='base', url=URL, query='', motion='standard', perms=False):
     mobile = w <= 760
     ctx = br.new_context(viewport={'width': w, 'height': h}, is_mobile=mobile, has_touch=mobile, device_scale_factor=2 if mobile else 1)
     if perms:
-        ctx.grant_permissions(['clipboard-read', 'clipboard-write'], origin=url.rstrip('/'))
+        ctx.add_init_script("""let summaryClipboard = '';
+            Object.defineProperty(navigator, 'clipboard', {value:{
+              readText:async()=>summaryClipboard, writeText:async s=>{summaryClipboard=s}
+            }});""")
     st = {'theme': theme, 'motion': motion, 'tickerPaused': True, 'market': 'K'}
     ctx.add_init_script('try{' + ''.join(f"localStorage.setItem('khm.{k}', {json.dumps(json.dumps(v))});" for k, v in st.items()) + '}catch(e){}')
     pg = ctx.new_page()
@@ -141,12 +154,19 @@ def open_page(br, w, h, theme='base', url=URL, query='', motion='standard', perm
     return ctx, pg, errs
 
 
-MAPBOX = "(() => { const b = document.getElementById('map').getBoundingClientRect(); return [Math.round(b.left), Math.round(b.top + scrollY), Math.round(b.width), Math.round(b.height)]; })()"
+# Compare the same space on builds with different ticker heights and table shortcuts.
+MAPBOX = """(() => {
+  const b = document.getElementById('map').getBoundingClientRect();
+  const ticker = document.getElementById('strip')?.offsetHeight || 0;
+  const link = innerWidth > 760 ? document.getElementById('viewLink')?.offsetHeight || 0 : 0;
+  return [Math.round(b.left), Math.round(b.top + scrollY - ticker), Math.round(b.width), Math.round(b.height + link)];
+})()"""
 STATE = """() => { const c = document.getElementById('summary'); if (!c) return null;
   const t = c.querySelector('.sm-tog'), band = c.querySelector('.sm-band'), full = document.getElementById('sm-more'), lay = document.querySelector('main.layout'), side = lay.querySelector('.side');
   const b = c.getBoundingClientRect();
   return { open: t.getAttribute('aria-expanded'), band: !band.hidden && band.offsetHeight > 0, full: !full.hidden && full.offsetHeight > 0,
-    phonePlace: c.parentNode === lay && c.nextElementSibling === document.getElementById('news'), sidePlace: side.firstElementChild === c,
+    phonePlace: c.parentNode === lay && (c.nextElementSibling?.id === 'nxt-flow'
+      ? c.nextElementSibling.nextElementSibling : c.nextElementSibling) === document.getElementById('news'), sidePlace: side.firstElementChild === c,
     span: getComputedStyle(c).gridColumnStart + '/' + getComputedStyle(c).gridColumnEnd, top: Math.round(b.top + scrollY), h: Math.round(b.height),
     pill: c.querySelector('.sm-pill').textContent, hl: c.querySelector('.sm-hl').textContent, text: c.innerText }; }"""
 MEASURE = """() => {
@@ -179,7 +199,7 @@ MEASURE = """() => {
 # sees grow), whether the table text is in (.sm-go), and right after the click the stagger delays (--d) of the table's blocks (P3)
 SAMPLE = """async (sel) => {
   const c = document.getElementById('summary'), skin = c.querySelector('.sm-skin'), full = document.getElementById('sm-more'), band = c.querySelector('.sm-band');
-  const nx = c.nextElementSibling, top = el => el ? Math.round(el.getBoundingClientRect().top + scrollY) : -1;
+  const nx = c.nextElementSibling?.hidden ? c.nextElementSibling.nextElementSibling : c.nextElementSibling, top = el => el ? Math.round(el.getBoundingClientRect().top + scrollY) : -1;
   const H0 = c.offsetHeight, N0 = top(nx), out = [], t0 = performance.now();
   c.querySelector(sel).click();
   const kids = [...full.querySelectorAll(':scope > .sm-fbody > *, :scope > .sm-df')].map(e => e.style.getPropertyValue('--d'));
@@ -210,7 +230,7 @@ def tog_ok(k, open_):
 
 
 HOLD = """async () => {
-  const c = document.getElementById('summary'), nx = c.nextElementSibling, top = el => Math.round(el.getBoundingClientRect().top + scrollY), out = [], t0 = performance.now();
+  const c = document.getElementById('summary'), nx = c.nextElementSibling?.hidden ? c.nextElementSibling.nextElementSibling : c.nextElementSibling, top = el => Math.round(el.getBoundingClientRect().top + scrollY), out = [], t0 = performance.now();
   c.querySelector('.sm-tog').click();
   const aria = c.querySelector('.sm-tog').getAttribute('aria-expanded');
   await new Promise(res => { const f = () => { const t = performance.now() - t0; out.push([Math.round(t), c.offsetHeight, top(nx), 0, c.classList.contains('sm-anim')]);
@@ -256,16 +276,17 @@ def per(tag, pg, errs, w):
 
 def main():
     lint_css()
-    start_mock(PORT)
-    tmp = pathlib.Path(tempfile.mkdtemp(prefix='msum_base_'))
-    subprocess.run(f'git -C {ROOT} archive {BASE_REV} web | tar -x -C {tmp}', shell=True, check=True)
-    bport = PORT + 1
-    start_mock(bport, tmp / 'web')
     if SHOTS:
         OUT.mkdir(parents=True, exist_ok=True)
-    try:
+    with ExitStack() as stack:
+        tmp = pathlib.Path(stack.enter_context(tempfile.TemporaryDirectory(prefix='msum_base_')))
+        archive = subprocess.run(['git', '-C', ROOT, 'archive', '--', BASE_REV, 'web'], stdout=subprocess.PIPE, check=True)
+        subprocess.run(['tar', '-x', '-C', tmp], input=archive.stdout, check=True)
+        bport = PORT + 1
+        stack.enter_context(start_mock(PORT))
+        stack.enter_context(start_mock(bport, tmp / 'web'))
         with sync_playwright() as p:
-            br = p.chromium.launch(executable_path=os.environ.get('CHROME_PATH') or next((p for p in ('/usr/bin/google-chrome','/Applications/Google Chrome.app/Contents/MacOS/Google Chrome') if os.path.exists(p)), None), args=['--no-sandbox'])
+            br = launch(p)
             sizes = [(360, 780), (390, 844), (768, 1024), (1440, 900)]
             for (w, h) in sizes:
                 themes = ['base', 'paper'] if w in (390, 1440) else ['base']
@@ -282,7 +303,7 @@ def main():
                         mine = pg.evaluate(MAPBOX)
                         bctx, bpg, berrs = open_page(br, w, h, theme, url=f'http://127.0.0.1:{bport}/')
                         base = bpg.evaluate(MAPBOX); bctx.close()
-                        check(f'{tag}: the map box = {BASE_REV} build (left · top · width · height)', mine == base, f'{mine} vs {base}')
+                        check(f'{tag}: map space = {BASE_REV} after accounting for the ticker and table key', mine == base, f'{mine} vs {base}')
                     pg.evaluate("document.getElementById('summary').scrollIntoView({block:'center'})"); pg.wait_for_timeout(300)
                     k = pg.evaluate(TOG)
                     check(f'{tag}: 자세히 key = the site key (key bg · shadow · square --h-key · --r-key · 16 px chevron 1.75, touch 44 × 44)', tog_ok(k, False), k)
@@ -484,11 +505,9 @@ def main():
                     pg.screenshot(path=str(OUT / f'impl_snapshot_{w}.png'))
                 ctx.close()
             br.close()
-    finally:
-        for prt in (PORT, bport):
-            subprocess.run(['fuser', '-k', f'{prt}/tcp'], capture_output=True)
     print(f"\n{counts['pass']} passed, {len(fails)} failed" + (': ' + ', '.join(fails) if fails else ''))
     sys.exit(1 if fails else 0)
 
 
-main()
+if __name__ == '__main__':
+    main()

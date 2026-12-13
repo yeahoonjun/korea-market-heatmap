@@ -255,8 +255,8 @@ def run(b):
                         count: buttons.length, rows: new Set(buttons.map(b => b.offsetTop)).size,
                         fits: buttons.every(b => b.offsetHeight >= 44 && b.scrollWidth <= b.clientWidth)
                     })""")
-                    check(f'explore [{theme}]: two rows of two buttons with 44px targets',
-                          grid == {'count': 4, 'rows': 2, 'fits': True}, grid)
+                    check(f'explore [{theme}]: two rows of three buttons with 44px targets',
+                          grid == {'count': 6, 'rows': 2, 'fits': True}, grid)
                 if theme.startswith('glass'):
                     surfaces = picker.evaluate("""e => {
                         const root = document.documentElement, original = root.dataset.blur;

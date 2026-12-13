@@ -221,8 +221,14 @@ section.rp-player[hidden]{display:none;opacity:0;translate:0 12px;pointer-events
   .rp-player .rp-x{right:var(--space-2);top:var(--space-2)}
 }
 
+/* 가로로 흐르는 띠는 바깥 터치 영역이 잘리므로 항목 자체를 44px로 잡아요. */
+@media (min-width:761px) and (pointer:coarse){
+  #strip.xs{--xs-h:calc(var(--h-row) + var(--space-4))}
+}
+@media (max-width:760px), (pointer:coarse){
+  .xs-pp{width:var(--xs-h);height:var(--xs-h)}
+}
 @media (max-width:760px){
-  #strip.xs{--xs-h:var(--h-key)}
   .xs-pp .xs-ppi svg{width:14px;height:14px}
   #extras-tools.xt{flex:none;gap:var(--space-3)}
   .xt-btn{width:var(--h-key);padding:0}

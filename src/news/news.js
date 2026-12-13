@@ -118,7 +118,7 @@ function arrange() {
     if (multi) { pane.setAttribute('role', 'tabpanel'); pane.setAttribute('aria-labelledby', 'news-t-' + t.key); }
     else { pane.removeAttribute('role'); pane.removeAttribute('aria-labelledby'); }
   }
-  put(root, hd, multi ? feedDate : null, FT.list.map(t => (t.key === 'news' ? newsPane : t.pane)));
+  put(root, root.querySelector(':scope > .explore-return'), hd, multi ? feedDate : null, FT.list.map(t => (t.key === 'news' ? newsPane : t.pane)));
   if (multi && focusTab) ttl.querySelector('[aria-selected=true]')?.focus({ preventScroll: true });
 }
 let onSelect = () => {};
