@@ -107,7 +107,9 @@ A.check('↻ key: --h-key square, --r-key, the key surface (--key-bg · --key-sh
 rkh = [s for s, k, v in D if '.nw-rk' in s and ':hover' in s]
 A.check('↻ key: hover only inside (hover:hover) and (pointer:fine)', rkh and all('(hover:hover) and (pointer:fine)' in s for s in rkh), rkh)
 rka = [(s, v) for s, k, v in D if '.nw-rk' in s and k == 'animation']
-A.check('↻ key: turns (kspn) only in data-st="work"; 줄이기 → still, .45', rka and all('[data-st="work"]' in s and 'kspn' in v for s, v in rka)
+A.check('↻ key: turns (kspn) only in data-st="work"; 줄이기 → still, .45', any('kspn' in v for s, v in rka)
+        and all('[data-st="work"]' in s and ('kspn' in v or ('data-motion="reduced"' in s and v == 'none')) for s, v in rka)
+        and any('data-motion="reduced"' in s and v == 'none' for s, v in rka)
         and any('data-motion="reduced"' in s and '.nw-rk' in s and k == 'opacity' and v == '.45' for s, k, v in D), rka)
 A.check('↻ key (news.js): 1.75px non-scaling ↻, the template async states (KH.ui.state, .klb/.kl), the 10 s guard, KH.ui.bubble',
         'stroke-width="1.75"' in JS and 'non-scaling-stroke' in JS and "UI.state(rk" in JS and 'RK_GAP = 10e3' in JS and 'UI.bubble(rk' in JS and "'방금 받았어요'" in JS)

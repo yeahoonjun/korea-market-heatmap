@@ -4,7 +4,7 @@
   python3 scripts/build_page.py && python3 qa/news/test_news.py [--shots] [--only=design]
 
 Starts qa/news/mock_api.py on NEWS_QA_PORT (default 9050 — the ux/std-news range 9050–9059; serves web/ + /api/news from the sanitized
-fixtures) and stops it at the end (fuser -k). Section 13 checks the design standard in the browser (design.md, ux/std-news): sizes from the
+fixtures) and stops only that child at the end. Section 13 checks the design standard in the browser (design.md, ux/std-news): sizes from the
 tokens, the title underline on KH.ui.seg, the 더보기 fold (the list box grows, what is below moves once), a chip's % swapping in place,
 ! = --fail-dot, and the glass card material kept. Section 14 checks the ↻ 새로 받기 key of the card head (size, states, 10 s guard).
 --shots also writes /tmp/news_*.png (1280 · 1920 base + glass, 390 card + expanded). Exit 1 if any check fails.
@@ -18,10 +18,10 @@ import sys
 import time
 import urllib.request
 
-from playwright.sync_api import sync_playwright
-
 HERE = pathlib.Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
+sys.path.insert(0, str(ROOT / 'qa'))
+from common import launch, sync_playwright
 PORT = int(os.environ.get('NEWS_QA_PORT', 9050))
 LIVE = f'http://127.0.0.1:{PORT}/'
 SNAP = (ROOT / 'dist/index.html').as_uri()
@@ -29,7 +29,7 @@ SIZES = [(360, 740), (390, 844), (768, 1024), (1280, 800), (1920, 1080)]
 THEMES = ['base', 'paper', 'glass-dark', 'glass-light']
 NOPROXY = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 SHOTS = '--shots' in sys.argv
-ONLY = next((a.split('=', 1)[1] for a in sys.argv if a.startswith('--only=')), '')   # --only=design | refresh: section 13 | 14 alone
+ONLY = next((a.split('=', 1)[1] for a in sys.argv if a.startswith('--only=')), '')   # --only=core | design | refresh | outage
 results = []
 
 
@@ -83,7 +83,7 @@ GEO_JS = r"""() => {
   const n = document.getElementById('news'), side = document.querySelector('main.layout > .side'), list = n.querySelector('.nw-list');
   const R = e => e.getBoundingClientRect(), Y = e => R(e).top + scrollY;
   const rows = [...n.querySelectorAll('.nw-row:not(.skel)')];
-  return { top: Y(n), bottom: R(n).bottom + scrollY, sideEnd: R(side.lastElementChild).bottom + scrollY, legendEnd: R(document.getElementById('legend')).bottom + scrollY,
+  return { top: Y(n), bottom: R(n).bottom + scrollY, sideEnd: R(side.lastElementChild).bottom + scrollY, stageEnd: R(document.querySelector('main.layout > .stage')).bottom + scrollY,
     listH: list.getBoundingClientRect().height, rh: parseFloat(getComputedStyle(n).getPropertyValue('--nw-rh')) || 0, rows: rows.length, two: list.classList.contains('c2'),
     perCol: list.classList.contains('c2') ? Math.ceil(rows.length / 2) : rows.length, cardH: n.offsetHeight, cardW: n.clientWidth,
     pageOver: document.documentElement.scrollWidth - document.documentElement.clientWidth, cardOver: n.scrollWidth - n.clientWidth,
@@ -112,7 +112,7 @@ CONTRAST_JS = r"""() => {
   }
   const sel = ['#news h2', '#news .nw-tabs > button', '#news .nw-at span', '#news .nw-row time', '#news .nw-src', '#news .nw-tt a', '#news .nw-chip',
     '#news .nw-chip b', '#news .nw-ft small', '#news .nw-note > span', '#news .nw-msg b', '#news .nw-msg small', '#news .nw-kbtn .kl.on', '#news .nw-only',
-    '#news .nw-only .nw-n', '#news .nw-moren', '#foot-news'];
+    '#news .nw-only .nw-n', '#news .nw-moren', '#news .nw-issue b', '#news .nw-issue span', '#news .nw-unavailable a', '#foot-news'];
   const res = {};
   for (const s of sel) for (const el of document.querySelectorAll(s)) {
     if (!el.offsetWidth || el.closest('[aria-disabled="true"]') || el.closest('.skel')) continue;
@@ -149,9 +149,10 @@ def run(br):
         g = pg.evaluate(GEO_JS)
         whole = g['perCol'] * g['rh'] <= g['listH'] + 1 and g['listH'] - g['perCol'] * g['rh'] < g['rh']   # whole rows only: no room for one more
         fills = abs(g['bottom'] - g['sideEnd']) <= 1.5
-        ok = (fills or g['perCol'] == 5) and g['perCol'] >= 5 and whole and abs(g['top'] - (g['legendEnd'] + 14)) <= 1.5
+        # The stage also has a row of map markers below #legend.
+        ok = (fills or g['perCol'] == 5) and g['perCol'] >= 5 and whole and abs(g['top'] - (g['stageEnd'] + 14)) <= 1.5
         check(f'fill {w}x{h}: news {g["top"]:.0f}–{g["bottom"]:.0f}, side end {g["sideEnd"]:.0f}, {g["perCol"]} rows' + (' × 2' if g['two'] else ''), ok,
-              f"Δ {g['bottom'] - g['sideEnd']:+.0f}, top − legend {g['top'] - g['legendEnd']:.0f}, whole rows {whole}")
+              f"Δ {g['bottom'] - g['sideEnd']:+.0f}, top − stage {g['top'] - g['stageEnd']:.0f}, whole rows {whole}")
         if w == 1920:
             check(f'two columns at {w} (card {g["cardW"]} ≥ 1200)', g['two'])
         if w == 1100:
@@ -283,23 +284,23 @@ def run(br):
     cred = pg.evaluate("() => [document.querySelector('#news .nw-ft small').textContent, document.getElementById('foot-news').textContent, document.getElementById('foot-news').hidden, document.getElementById('foot').textContent.includes('© 2026 blue_crude'), document.getElementById('foot').textContent.includes('데이터: 네이버 증권 (finance.naver.com)')]")
     check('credit lines: card + page footer name the three outlets; © and 네이버 lines stay', cred[0].startswith('연합인포맥스 · 한국경제 · 매일경제 RSS — 제목과 시각만') and cred[1] == '시장 뉴스: 연합인포맥스 · 한국경제 · 매일경제 RSS (제목 · 링크만)' and not cred[2] and cred[3] and cred[4], cred)
     ctx.close()
-    # Q3: an outlet that failed with no copy gets no tab and is not credited; no error line
+    # An unavailable outlet stays selectable, but is only credited for headlines actually delivered.
     mode('partial')
     ctx, pg = open_page(br, LIVE, 1280, 800)
     pg.wait_for_selector('#news .nw-row:not(.skel)', timeout=8000); pg.wait_for_timeout(300)
     p = pg.evaluate("() => ({ tabs: [...document.querySelectorAll('#news .nw-tabs button')].map(b => b.dataset.k), note: document.querySelector('#news .nw-note').hidden, cred: document.querySelector('#news .nw-ft small').textContent, foot: document.getElementById('foot-news').textContent, bang: document.querySelectorAll('#news .nw-bad').length })")
-    check('Q3: failed outlet without a copy → no tab, no note, not credited', p['tabs'] == ['all', 'hankyung', 'mk'] and p['note'] and p['bang'] == 0 and p['cred'].startswith('한국경제 · 매일경제 RSS') and p['foot'] == '시장 뉴스: 한국경제 · 매일경제 RSS (제목 · 링크만)', p)
+    check('missing outlet → fixed tabs, one warning and note, no spurious credit', p['tabs'] == ['all', 'einfomax', 'hankyung', 'mk'] and not p['note'] and p['bang'] == 1 and p['cred'].startswith('한국경제 · 매일경제 RSS') and p['foot'] == '시장 뉴스: 한국경제 · 매일경제 RSS (제목 · 링크만)', p)
     mode('ok'); pg.evaluate("KHNews.refresh()"); pg.wait_for_timeout(600); pg.mouse.move(5, 5); pg.wait_for_timeout(200)
     p2 = pg.evaluate("() => [...document.querySelectorAll('#news .nw-tabs button')].map(b => b.dataset.k)")
-    check('Q3: when it answers again its tab comes back on the next refresh', p2 == ['all', 'einfomax', 'hankyung', 'mk'], p2)
+    check('next successful response keeps tabs and clears the warning', p2 == p['tabs'] and not pg.locator('#news .nw-bad').count() and pg.locator('#news .nw-note').is_hidden(), p2)
     ctx.close()
     # stale copy: its tab keeps a !, a one-line note with the time it was fetched + 다시 시도
     mode('stale')
     ctx, pg = open_page(br, LIVE, 1280, 800)
     pg.wait_for_selector('#news .nw-row:not(.skel)', timeout=8000); pg.wait_for_timeout(300)
     s = pg.evaluate("() => ({ bang: [...document.querySelectorAll('#news .nw-tabs button')].filter(b => b.querySelector('.nw-bad')).map(b => b.dataset.k), sr: (document.querySelector('#news .nw-tabs .sr') || {}).textContent, note: document.querySelector('#news .nw-note').hidden ? '' : document.querySelector('#news .nw-note').textContent, ein: [...document.querySelectorAll('#news .nw-row .nw-src')].filter(x => x.textContent === '연합인포맥스').length })")
-    check('stale outlet: tab ! (+ screen-reader words), note "새 기사를 받지 못했어요 · HH:MM에 받은 목록이에요" + 다시 시도, its rows still shown',
-          s['bang'] == ['einfomax'] and s['sr'] and re.match(r'^연합인포맥스 새 기사를 받지 못했어요 · (\d\d:\d\d|\d{1,2}/\d{1,2})에 받은 목록이에요다시 시도', s['note'] or '') and s['ein'] > 0, s)
+    check('stale outlet: tab ! (+ screen-reader status), last collection date/time + 다시 시도, stored headlines',
+          s['bang'] == ['einfomax'] and '수집 지연' in s['sr'] and re.match(r'^연합인포맥스 수집 지연마지막 수집 (?:\d{1,2}/\d{1,2} )?\d\d:\d\d다시 시도', s['note'] or '') and s['ein'] > 0, s)
     ctx.close()
 
     # ── 7 · states: loading · error → retry · empty · morning (M/D) · 오래됨 after 15 min of failures ──
@@ -437,16 +438,16 @@ def run(br):
     titles = [x['title'] for x in json.loads((HERE / 'fixtures/news.json').read_text(encoding='utf-8'))['items']]
     check('dist/index.html carries no article (none of the 90 fixture headlines, no api/news data)', not any(t in html for t in titles))
 
-    # ── 11b · a Worker without /api/news (404 — the page deployed first): no card, the layout without news, no more requests ──
+    # ── 11b · 404 from an older Worker: remove only the news pane. Other feed tabs must survive. ──
     E.allow = ['404', 'Failed to load resource']
     mode('html404')
     ctx, pg = open_page(br, LIVE, 1280, 800, errors=E)
     pg.wait_for_timeout(1500)
-    g4 = pg.evaluate("() => ({ hidden: document.getElementById('news').hidden, rows: getComputedStyle(document.querySelector('main.layout')).gridTemplateRows, foot: document.getElementById('foot-news').hidden })")
+    g4 = pg.evaluate("() => ({ hidden: document.getElementById('news').hidden, gone: !document.querySelector('#news-t-news,#news-p-news'), watch: !!document.querySelector('#news-p-watch:not([hidden])'), foot: document.getElementById('foot-news').hidden })")
     n4 = mock('/__stats').get('/api/news', 0)
     pg.evaluate("KH.refresh && KH.refresh()"); pg.evaluate("document.dispatchEvent(new CustomEvent('kh:refresh'))"); pg.wait_for_timeout(600)
     n5 = mock('/__stats').get('/api/news', 0)
-    check('404 (no /api/news on the Worker yet) → card hidden, one-row layout, no news credit, no more requests', g4['hidden'] and len(g4['rows'].split()) == 1 and g4['foot'] and n4 == 1 and n5 == 1, f"{g4} {n4}→{n5}")
+    check('404 → remove news and its credit, keep watch tab, no more requests', not g4['hidden'] and g4['gone'] and g4['watch'] and g4['foot'] and n4 == 1 and n5 == 1, f"{g4} {n4}→{n5}")
     E.allow = []; E.items = []
     ctx.close()
 
@@ -494,7 +495,7 @@ def design(br):
     fend = op[-1]['foot'] if op else 0
     clips = [float(re.findall(r'(-?[\d.]+)px', f['clip'])[2]) for f in op if len(re.findall(r'(-?[\d.]+)px', f['clip'] or '')) >= 3]   # inset(top sides bottom …)
     check('fold open: what is below (the page footer) moves once, at the press; the list box opens from its old height (clip, `open`)',
-          op and all(f['foot'] == fend for f in op) and fend > f0['foot'] + 300 and clips and clips[0] > 300 and clips[-1] < 30 and not op[-1]['clip'],
+          op and all(f['foot'] == fend for f in op) and fend > f0['foot'] and clips and abs(clips[0] - (fend - f0['foot'])) <= 2 and clips[-1] < 30 and not op[-1]['clip'],
           f"foot {f0['foot']}→{[f['foot'] for f in op][:3]}… end {fend}, clips {clips[:2]}…{clips[-2:]}")
     early = [f for f in op if 'nw-fold-anim' in f['cls'] and 'nw-fold-in' not in f['cls']]
     check('fold open: the new rows wait hidden, then come in together once the box is a quarter open; nothing left over at the end',
@@ -591,7 +592,8 @@ def refresh_key(br):
             to_news(pg, 500)
             g = pg.evaluate(RK_GEO)
             phone = w <= 760
-            ok = (abs(g['w'] - g['hk']) < .5 and abs(g['h'] - g['hk']) < .5 and abs(g['right']) <= 1 and g['mid'] <= 2 and g['atLeft'] >= g['tabsEnd'] - .5
+            expected = 44 if phone else g['hk']
+            ok = (abs(g['w'] - expected) < .5 and abs(g['h'] - expected) < .5 and abs(g['right']) <= 1 and g['mid'] <= 2 and g['atLeft'] >= g['tabsEnd'] - .5
                   and g['pageOver'] == 0 and g['cardOver'] == 0 and g['stroke'].startswith('1.75') and 'non-scaling-stroke' in g['stroke'] and 15.5 <= g['icon'] <= 16.5
                   and g['radius'] == g['rkey'] and (min(g['hit']) >= 44 if phone else True) and not g['hidden'] and g['label'] == '시장 뉴스 새로 받기'
                   and g['at'].endswith('기준') and ((0 <= g['atw'] <= 1) if phone else g['atw'] > 10))
@@ -673,6 +675,90 @@ def refresh_key(br):
     check('↻: no console errors', not errs, errs[:3])
 
 
+def outage(br):
+    # Partial failures must keep the outlet selector, accessible names and honest timing, even on the narrowest phone.
+    for w, h in [(320, 740)] + SIZES:
+        for th in THEMES:
+            mode('both')
+            errors = Errors()
+            ctx, pg = open_page(br, LIVE, w, h, th, errors=errors)
+            to_news(pg, 200)
+            state = pg.evaluate("""() => {
+              const root = document.querySelector('#news'), line = s => [...root.querySelectorAll(s)];
+              const saved = KH.sharedFetch.peek('api/news').data.sources;
+              const notes = line('.nw-issue').map(x => x.innerText);
+              const boxes = line('.nw-issue > *, .nw-tabs button, .nw-note, .nw-issues');
+              return { tabs: line('.nw-tabs button').map(x => x.dataset.k), notes,
+                own: ['hankyung','mk'].every((s,i) => notes[i]?.includes(saved[s].at.slice(11,16))),
+                retry: notes[0]?.includes(saved.hankyung.retryAt.slice(11,19)), icons: line('.nw-tabs .nw-bad').length,
+                overflow: document.documentElement.scrollWidth > innerWidth || boxes.some(x => x.scrollWidth > x.clientWidth + 1),
+                minH: Math.min(...line('.nw-tabs button').map(e => e.offsetHeight)) };
+            }""")
+            ratios = pg.evaluate(CONTRAST_JS)
+            check(f'{w} {th}: two delayed sources, separate KST times, full tabs, contrast, no overflow or errors',
+                  state['tabs'] == ['all', 'einfomax', 'hankyung', 'mk'] and state['own'] and state['retry']
+                  and state['icons'] == 2 and not state['overflow'] and (w > 760 or state['minH'] >= 44)
+                  and min(v['v'] for v in ratios.values()) >= 4.5 and not errors.items, (state, errors.items[:2]))
+            ctx.close()
+
+    for w, h in [(390, 844), (1280, 800)]:
+        mode('limited')
+        ctx, pg = open_page(br, LIVE, w, h, 'glass-dark', 'reduced', clock=True)
+        to_news(pg, 300)
+        key = pg.locator('#news .nw-rk')
+        tab = pg.locator('#news .nw-tabs [data-k="hankyung"]')
+        pg.clock.fast_forward(11000)
+        key.click()
+        pg.wait_for_timeout(300)
+        state = pg.evaluate(RK_ST)
+        check(f'{w}: 200 with one 429 never gives a full-success checkmark', state['st'] == 'idle'
+              and any('한국경제 요청 제한' in t for t in state['bub']) and not any('새로 받았어요' in t for t in state['bub']), state)
+        tab.focus()
+        pg.keyboard.press('Enter')
+        link = pg.locator('#news .nw-unavailable a')
+        link.wait_for(timeout=5000)
+        check(f'{w}: missing HK stays keyboard selectable, with safe publisher link and no invented collection time',
+              tab.get_attribute('aria-pressed') == 'true' and '요청 제한' in tab.text_content()
+              and link.get_attribute('href') == 'https://www.hankyung.com/all-news-finance'
+              and link.get_attribute('target') == '_blank' and set(link.get_attribute('rel').split()) == {'noopener', 'noreferrer'}
+              and (w > 760 or link.bounding_box()['height'] >= 44) and pg.locator('#news .nw-at').inner_text() == '대기'
+              and '재시도' in pg.locator('#news .nw-unavailable').inner_text() and pg.locator('#news-p-news .nw-more').is_hidden())
+        count = mock('/__stats').get('/api/news')
+        pg.clock.fast_forward(11000)
+        key.click()
+        pg.wait_for_timeout(180)
+        check(f'{w}: no request when refreshing an outlet before its retry time', mock('/__stats').get('/api/news') == count)
+        link.focus()
+        mode('ok')
+        pg.clock.fast_forward(14 * 60000)
+        pg.locator('#news .nw-row a[href*="hankyung.com"]').first.wait_for(timeout=5000)
+        check(f'{w}: automatic recovery preserves the chosen outlet and returns keyboard focus to it',
+              tab.get_attribute('aria-pressed') == 'true' and not tab.locator('.nw-bad').count()
+              and tab.evaluate('e => e === document.activeElement') and pg.locator('#news .nw-note').is_hidden()
+              and pg.locator('#news .nw-row a:not([href*="hankyung.com"])').count() == 0)
+        mode('stored')
+        pg.mouse.move(1, 1)
+        pg.evaluate('KHNews.refresh()')
+        pg.wait_for_timeout(300)
+        check(f'{w}: old HK headlines remain on the selected tab with receipt time, no premature retry button',
+              '마지막 수집' in pg.locator('#news .nw-note').inner_text() and '요청 제한' in tab.text_content()
+              and not pg.locator('#news .nw-note .kasync').count() and pg.locator('#news .nw-row a[href*="hankyung.com"]').count() > 0)
+        mode('fail')
+        pg.clock.set_fixed_time(pg.evaluate('new Date(Date.now() + 62 * 60000).toISOString()'))
+        pg.evaluate("""() => {
+          KH.sharedFetch.clear('api/news');
+          document.querySelector('.sm-tog').dispatchEvent(new Event('pointerenter'));
+          return KHNews.refresh();
+        }""")
+        check(f'{w}: summary and panel share one 502, keep its outlet statuses and never cache it as success',
+              mock('/__stats').get('/api/news') == 1 and pg.evaluate("KH.sharedFetch.peek('api/news')") is None
+              and pg.locator('#news .nw-tabs .nw-bad').count() == 3)
+        check(f'{w}: after 24 hours the open tab drops only the expired copy despite a failed refresh',
+              pg.locator('#news .nw-unavailable').is_visible() and not pg.locator('#news .nw-row').count()
+              and pg.evaluate("KHNews.items()?.items.every(x => x.src !== 'hankyung') && KHNews.items().items.length > 0"))
+        ctx.close()
+
+
 def shots(br):
     mode('ok')
     for w, h, th in [(1280, 800, 'base'), (1280, 800, 'glass-dark'), (1920, 1080, 'base'), (1920, 1080, 'glass-light')]:
@@ -688,25 +774,30 @@ def shots(br):
 
 
 def main():
-    subprocess.run(['fuser', '-k', f'{PORT}/tcp'], capture_output=True)
+    sections = {'core': run, 'design': design, 'refresh': refresh_key, 'outage': outage}
+    if ONLY and ONLY not in sections:
+        sys.exit('Unknown --only section: ' + ONLY)
     srv = subprocess.Popen([sys.executable, str(HERE / 'mock_api.py'), str(PORT)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     try:
         for _ in range(50):
+            if srv.poll() is not None:
+                raise RuntimeError(f'뉴스 테스트 서버가 시작되지 않았어요. 포트 {PORT} 사용 여부를 확인해 주세요.')
             try:
                 mock('/__reset'); break
             except Exception:
                 time.sleep(0.1)
+        else:
+            raise RuntimeError('뉴스 테스트 서버가 응답하지 않아요.')
         with sync_playwright() as p:
-            br = p.chromium.launch(executable_path=os.environ.get('CHROME_PATH') or next((p for p in ('/usr/bin/google-chrome','/Applications/Google Chrome.app/Contents/MacOS/Google Chrome') if os.path.exists(p)), None), args=['--no-sandbox'])
-            if ONLY not in ('design', 'refresh'):
-                run(br)
-            if ONLY != 'refresh':
-                design(br)
-            if ONLY in ('', 'refresh'):
-                refresh_key(br)
+            selected = [sections[ONLY]] if ONLY else list(sections.values())
             if SHOTS:
-                shots(br)
-            br.close()
+                selected.append(shots)
+            for section in selected:
+                br = launch(p)
+                try:
+                    section(br)
+                finally:
+                    br.close()
     finally:
         srv.terminate()
         srv.wait(5)

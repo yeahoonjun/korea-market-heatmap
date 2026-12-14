@@ -1708,28 +1708,26 @@ async function getResearch(code) {
 }
 
 /* ── /api/news: 시장 뉴스 (docs/standards/news.md §2-2 · §2-3, AGENTS §3-27) ─────────────────────────────── */
-// GET /api/news → {asOf, items:[{src, title, url, t}], sources:{einfomax|hankyung|mk: {ok, n, at, error?, stale?}}}
+// GET /api/news → {asOf, items:[{src, title, url, t}], sources:{einfomax|hankyung|mk: {ok, n, at, error?, stale?, retryAt?, via?}}}
 //   items: up to 30 per outlet, merged, deduped by url, newest first (ties in NEWS_SRC order); t = KST ISO (+09:00).
 //   Only headline · link · time leave the Worker — never the body, description, images, author or category.
-//   An outlet that fails this time: its last good copy (KV REPLAY news:last:<src>, 6 h) rides along as {ok:false, stale:true,
+//   An outlet that fails this time: its last good copy (KV REPLAY news:last:<src>, 24 h) rides along as {ok:false, stale:true,
 //   n, at:<when that copy was fetched>}; without one {ok:false, n:0, at:null}. No item at all → 502 {error, sources}.
 // Fetching: an honest User-Agent (not the Naver one, no browser imitation), 6 s per outlet, all three in parallel
-// (Promise.allSettled), never retried in the same request; 403 / 429 → that outlet rests 15 min (news:cool:<src>).
+// (Promise.allSettled). A 403 / 429 pauses the outlet for at least 15 min (news:cool:<src>), across all paths.
 // Edge cache 180 s (+ stale-while-revalidate 120): one fetch per outlet per data centre every 3 minutes at most.
-// Relay (news.md §2-6, user 2026-11-14 20:05 "나중에 다른 지역 서버에서 받아오게 해줘"): an outlet marked `via: 'relay'` is fetched
-// by the Durable Object instance 'news-relay' (class MarketHub, locationHint 'enam' — live.js relayNews), so the request leaves
-// from eastern North America. Order: fresh last copy (< 180 s, no DO call) → relay → (relay itself failed) direct from this data
-// centre → last good copy. A 403 / 429 seen by either path rests the outlet 15 min and is never tried from the other place.
+// One 'news-relay' request (MarketHub, locationHint 'enam') for all due relay feeds. HK uses only that collector when
+// bound. MK retains its direct fallback for ordinary failures. A rate limit never triggers a second route.
 // Diagnostics: a failure leaves KV news:err:<src> {at, colo, path, error, status?, egress?, …} for 3 days, at most once per 30 min.
 const NEWS_UA = 'PanseNewsBot/1.0 (+https://panse.pages.dev)';
 const NEWS_ACCEPT = 'application/rss+xml, application/xml;q=0.9, */*;q=0.5';
 const NEWS_SRC = [
   { key: 'einfomax', url: 'https://news.einfomax.co.kr/rss/allArticle.xml', host: 'news.einfomax.co.kr' },
-  { key: 'hankyung', url: 'https://www.hankyung.com/feed/finance', host: 'www.hankyung.com' },
-  { key: 'mk', url: 'https://www.mk.co.kr/rss/50200011/', host: 'www.mk.co.kr', via: 'relay' },   // 2026-11-14: failed from ICN, fine from IAD
+  { key: 'hankyung', url: 'https://www.hankyung.com/feed/finance', host: 'www.hankyung.com', via: 'relay' },
+  { key: 'mk', url: 'https://www.mk.co.kr/rss/50200011/', host: 'www.mk.co.kr', via: 'relay', directFallback: true },
 ];
 const NEWS_TTL = 180, NEWS_SWR = 120, NEWS_TIMEOUT_MS = 6000, NEWS_PER_SRC = 30;
-const NEWS_COOL_S = 900, NEWS_LAST_S = 6 * 3600, NEWS_REWRITE_MS = 30 * 60e3, NEWS_TITLE_MAX = 200;
+const NEWS_COOL_S = 900, NEWS_LAST_S = 24 * 3600, NEWS_TITLE_MAX = 200;
 // relay: how long the Worker waits for the DO, and the whole relay → direct chain (the page gives up at 12 s)
 const NEWS_RELAY_WAIT_MS = 7000, NEWS_CHAIN_MS = 10500, NEWS_DIRECT_MIN_MS = 2000;
 const NEWS_ERR_S = 3 * 86400, NEWS_ERR_EVERY_MS = 30 * 60e3;
@@ -1740,22 +1738,43 @@ configureRelay({
   fetch: k => newsFetchFeed(NEWS_SRC.find(s => s.key === k && s.via === 'relay'), Date.now(), NEWS_TIMEOUT_MS),
 });
 
+// Concurrent cache misses in one isolate can share the entire public read, including the relay
+// batch and KV writes. Keep only the promise for plain data, scoped to the same bindings.
+const pendingNews = new WeakMap();
+function sharedNews(env, ctx, where) {
+  const scope = env || NEWS_SRC;
+  if (!pendingNews.has(scope)) {
+    const job = newsCore(env, ctx, where).finally(() => pendingNews.delete(scope));
+    pendingNews.set(scope, job);
+  }
+  return pendingNews.get(scope);
+}
+
 async function getNewsRoute(request, env, ctx) {
   const cache = typeof caches !== 'undefined' ? caches.default : null;
   const cacheKey = new Request(new URL('/__cache/news-v1', request.url).toString());
   const hit = cache && await cache.match(cacheKey);
   if (hit) return hit;
-  const body = await newsCore(env, ctx, { colo: (request.cf && request.cf.colo) || null, base: request.url });
+  const body = await sharedNews(env, ctx, { colo: request.cf?.colo || null, base: request.url });
   const ok = body.items.length > 0;
+  // Bound reused copies by their original refresh window. A new edge must not start a new
+  // 180-second window for a copy that is already almost three minutes old.
+  const bounds = Object.values(body.sources).flatMap(s => [
+    ...(s.retryAt ? [Date.parse(s.retryAt)] : []),
+    ...(s.stale ? [Date.parse(s.at) + NEWS_LAST_S * 1000] : []),
+    ...(s.ok && s.at < body.asOf ? [Date.parse(s.at) + NEWS_TTL * 1000] : []),
+  ]);
+  const ttl = Math.min(NEWS_TTL, Math.floor((Math.min(...bounds) - Date.now()) / 1000));
+  const cacheable = ok && ttl > 0;
   const res = new Response(JSON.stringify(ok ? body : { error: '세 언론사 모두 뉴스를 불러오지 못했어요', sources: body.sources }), {
     status: ok ? 200 : 502,
     headers: {
       'content-type': 'application/json; charset=utf-8',
-      'cache-control': ok ? `public, s-maxage=${NEWS_TTL}, stale-while-revalidate=${NEWS_SWR}` : 'no-store',
+      'cache-control': cacheable ? `public, s-maxage=${ttl}, stale-while-revalidate=${bounds.length ? 0 : NEWS_SWR}` : 'no-store',
       'access-control-allow-origin': ORIGIN,
     },
   });
-  if (ok && cache) {
+  if (cacheable && cache) {
     const put = cache.put(cacheKey, res.clone()).catch(() => {});
     if (ctx && ctx.waitUntil) ctx.waitUntil(put);
   }
@@ -1765,7 +1784,10 @@ async function getNewsRoute(request, env, ctx) {
 async function newsCore(env, ctx, where = {}) {
   const kv = env && env.REPLAY && typeof env.REPLAY.get === 'function' ? env.REPLAY : null;
   const now = Date.now();
-  const settled = await Promise.allSettled(NEWS_SRC.map(s => newsOne(s, kv, ctx, now, env, where)));
+  const states = await Promise.all(NEWS_SRC.map(s => newsState(s, kv, now)));
+  const keys = states.filter(d => d.s.via === 'relay' && !d.wait && !d.fresh).map(d => d.s.key);
+  const relay = env?.MARKET && keys.length ? relayNews(env, keys, NEWS_RELAY_WAIT_MS, where.base) : null;
+  const settled = await Promise.allSettled(states.map(d => newsOne(d, kv, ctx, now, relay, where)));
   const sources = {}, merged = [];
   settled.forEach((r, i) => {
     const s = NEWS_SRC[i];
@@ -1773,6 +1795,7 @@ async function newsCore(env, ctx, where = {}) {
     const meta = { ok: !!v.ok, n: v.items.length, at: v.at || null };
     if (!v.ok) meta.error = v.error || 'error';
     if (v.stale) meta.stale = true;
+    if (v.retryAt > now) meta.retryAt = newsKstIso(v.retryAt);
     if (v.ok && v.via === 'relay') meta.via = 'relay';          // this copy came through the relay (§2-6)
     sources[s.key] = meta;
     for (const it of v.items) merged.push({ src: s.key, title: it.title, url: it.url, t: it.t, o: i });
@@ -1794,25 +1817,49 @@ function newsKvPut(kv, ctx, key, value, ttl) {
   if (ctx && ctx.waitUntil) ctx.waitUntil(p);
 }
 
-// one outlet: cool-down check → (relay outlets: fresh copy → relay) → one direct GET → parse → keep the last good copy.
-// No retry of the same path; a relay outlet's direct GET happens only when the relay itself could not answer or the outlet
-// failed there for a reason other than 403 / 429.
-async function newsOne(s, kv, ctx, now, env, where = {}) {
-  const [cool, last] = await Promise.all([newsKvGet(kv, 'news:cool:' + s.key), newsKvGet(kv, 'news:last:' + s.key, 'json')]);
-  const hasLast = !!(last && Array.isArray(last.items) && last.items.length);
-  const fallback = error => (hasLast
-    ? { ok: false, error, stale: true, at: last.at || null, items: last.items }
-    : { ok: false, error, items: [] });
-  if (cool) return fallback('cool-down');
+// Read each key once, before choosing the relay batch. Legacy cool keys held the start time in milliseconds.
+async function newsState(s, kv, now) {
+  const [cool, copy] = await Promise.all([newsKvGet(kv, 'news:cool:' + s.key, 'json'), newsKvGet(kv, 'news:last:' + s.key, 'json')]);
+  const until = typeof cool === 'number' ? cool + NEWS_COOL_S * 1000 : cool?.until;
+  const age = now - Date.parse(copy?.at);
+  const items = age >= 0 && age < NEWS_LAST_S * 1000 ? newsCleanItems(copy.items, s.host) : [];
+  const last = items.length ? { at: copy.at, via: copy.via, items } : null;
+  return { s, last, wait: Number.isFinite(until) && until > now ? until : 0, fresh: !!last && age < NEWS_TTL * 1000 };
+}
+
+// Retry-After can be delay-seconds or an HTTP date. Never shorten the 15-minute rest for an explicit refusal.
+function newsRetryAt(status, header, now) {
+  const limited = status === 403 || status === 429;
+  if (!limited && status !== 503) return 0;
+  const text = (header || '').trim();
+  const date = /^\d+$/.test(text) ? now + Number(text) * 1000 : /GMT$/i.test(text) ? Date.parse(text) : NaN;
+  const valid = Number.isFinite(date) && date > now && date < Date.UTC(9999, 0);
+  return limited || valid ? Math.max(now + (limited ? NEWS_COOL_S : 60) * 1000, valid ? date : 0) : 0;
+}
+
+async function newsOne({ s, last, wait, fresh }, kv, ctx, now, relay, where) {
+  const fallback = (error, retryAt) => (last
+    ? { ok: false, error, retryAt, stale: true, at: last.at, items: last.items }
+    : { ok: false, error, retryAt, items: [] });
+  if (wait) return fallback('cool-down', wait);
+  if (fresh) return { ok: true, ...last };
   const t0 = Date.now();
   let res = null, relayFail = null;
-  if (s.via === 'relay' && env && env.MARKET) {
-    // another data centre (or this one) fetched it less than one edge-cache TTL ago: serve that copy, no DO request
-    if (hasLast && now - Date.parse(last.at) < NEWS_TTL * 1000) return { ok: true, at: last.at, items: last.items, via: last.via };
-    const r = await relayNews(env, s.key, NEWS_RELAY_WAIT_MS, where.base);
-    if (r && r.ok) res = { ok: true, status: r.status, items: newsCleanItems(r.items, s.host), egress: newsColo(r.egress), path: 'relay' };
-    else if (r && !r.infra && (r.status === 403 || r.status === 429)) res = { ok: false, status: r.status, error: 'http ' + r.status, egress: newsColo(r.egress), path: 'relay' };
-    else relayFail = { error: String((r && r.error) || 'relay error').slice(0, 60), ...(r && !r.infra && r.status ? { status: r.status } : {}), ...(r && newsColo(r.egress) ? { egress: newsColo(r.egress) } : {}) };
+  if (s.via === 'relay' && relay) {
+    const reply = await relay;
+    const r = reply.infra ? reply : reply.answers?.[s.key] || { error: 'relay error' };
+    const egress = newsColo(r.egress);
+    if (r.ok) {
+      const items = newsCleanItems(r.items, s.host);
+      res = { ok: !!items.length, status: r.status, items, egress, path: 'relay', fetchedAt: r.fetchedAt };
+      if (!items.length) res.error = 'empty rss';
+    } else {
+      const error = String(r.error || 'relay error').slice(0, 60);
+      const failed = { error, ...(r.status ? { status: r.status } : {}), ...(egress ? { egress } : {}) };
+      const retryAt = r.retryAt || newsRetryAt(r.status, null, Date.now());
+      if (retryAt || !s.directFallback) res = { ok: false, ...failed, retryAt, path: 'relay' };
+      else relayFail = failed;
+    }
   }
   if (!res) {
     const left = relayFail ? Math.max(NEWS_DIRECT_MIN_MS, Math.min(NEWS_TIMEOUT_MS, NEWS_CHAIN_MS - (Date.now() - t0))) : NEWS_TIMEOUT_MS;
@@ -1820,18 +1867,20 @@ async function newsOne(s, kv, ctx, now, env, where = {}) {
   }
   const note = (path, r) => ({ at: newsKstIso(now), colo: where.colo || null, path, error: r.error, ...(r.status ? { status: r.status } : {}), ...(r.egress ? { egress: r.egress } : {}) });
   if (!res.ok) {
-    if (res.status === 403 || res.status === 429) newsKvPut(kv, ctx, 'news:cool:' + s.key, String(now), NEWS_COOL_S);
+    if (res.error === 'cool-down') return fallback(res.error, res.retryAt);
+    if (res.retryAt > now) {
+      const ttl = Math.max(60, Math.ceil((res.retryAt - Date.now()) / 1000));
+      newsKvPut(kv, ctx, 'news:cool:' + s.key, JSON.stringify({ until: res.retryAt }), ttl);
+    }
     newsErrNote(kv, ctx, s.key, { ...note(res.path, res), ...(relayFail ? { relay: relayFail } : {}) }, now);
-    return fallback(res.error);
+    return fallback(res.error, res.retryAt);
   }
   if (relayFail) newsErrNote(kv, ctx, s.key, { ...note('relay', relayFail), fallback: 'direct ok' }, now);
-  const items = res.items;
-  const at = newsKstIso(now);
-  // keep the last good copy; write only when the list changed or the copy is 30 min old (KV writes stay rare)
-  const sig = newsSig(items);
-  if (items.length && (!last || last.sig !== sig || !(now - Date.parse(last.at) < NEWS_REWRITE_MS))) {
-    const how = s.via ? { via: res.path, ...(res.egress ? { egress: res.egress } : {}) } : {};   // relay outlets: where it came from
-    newsKvPut(kv, ctx, 'news:last:' + s.key, JSON.stringify({ at, sig, items, ...how }), NEWS_LAST_S);
+  // A successful revalidation extends the last copy even if no headline changed. A memo hit never advances its time.
+  const items = res.items, at = newsKstIso(res.fetchedAt || now);
+  if (!last || last.at < at) {
+    const how = s.via ? { via: res.path, ...(res.egress ? { egress: res.egress } : {}) } : {};
+    newsKvPut(kv, ctx, 'news:last:' + s.key, JSON.stringify({ at, items, ...how }), NEWS_LAST_S);
   }
   return { ok: true, at, items, via: res.path };
 }
@@ -1847,14 +1896,15 @@ async function newsFetchFeed(s, now, timeoutMs) {
     egress = newsColo(((r.headers && r.headers.get('cf-ray')) || '').split('-').pop());
     if (!r.ok) {
       try { await r.body?.cancel(); } catch (e) { /* nothing to drain */ }
-      return { ok: false, status, error: 'http ' + status, egress };
+      return { ok: false, status, error: 'http ' + status, egress, retryAt: newsRetryAt(status, r.headers.get('retry-after'), Date.now()) };
     }
     text = await r.text();
   } catch (e) {
     return { ok: false, error: e && e.name === 'AbortError' ? 'timeout' : 'network', egress };
   } finally { clearTimeout(timer); }
   if (!/<rss\b|<channel\b|<feed\b/i.test(text.slice(0, 2000))) return { ok: false, status, error: 'not rss', egress };
-  return { ok: true, status, items: parseNewsFeed(text, s.host, now), egress };
+  const items = parseNewsFeed(text, s.host, now);
+  return items.length ? { ok: true, status, items, egress } : { ok: false, status, error: 'empty rss', egress };
 }
 const newsColo = v => (typeof v === 'string' && /^[A-Z]{3}$/.test(v) ? v : null);
 // items that came back from the relay: same shape and the same host rule as a direct parse (defence in depth)
@@ -1880,13 +1930,6 @@ function newsErrNote(kv, ctx, key, rec, now) {
   })().catch(() => {});
   if (ctx && ctx.waitUntil) ctx.waitUntil(p);
 }
-function newsSig(items) {
-  let h = 5381;
-  const s = items.map(x => x.url + '\u0001' + x.title + '\u0001' + x.t).join('\u0002');
-  for (let i = 0; i < s.length; i++) h = ((h * 33) ^ s.charCodeAt(i)) >>> 0;
-  return items.length + ':' + h.toString(36);
-}
-
 // RSS 2.0 (and Atom <entry>, just in case) → [{title, url, t}] for one outlet, newest first, ≤ 30
 function parseNewsFeed(xml, host, now) {
   const out = [], seen = new Set();
@@ -1950,7 +1993,7 @@ function newsUrl(raw, host) {
   if (!s) return null;
   let u;
   try { u = new URL(s); } catch (e) { return null; }
-  if (u.protocol !== 'https:' || u.hostname.toLowerCase() !== host || u.username || u.password) return null;
+  if (u.protocol !== 'https:' || u.hostname.toLowerCase() !== host || u.port || u.username || u.password) return null;
   u.hash = '';
   return u.href;
 }

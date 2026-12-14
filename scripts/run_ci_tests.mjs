@@ -28,6 +28,7 @@ const WORKER_TESTS = [
   ['node', ['qa/datago/test_funds.mjs']],
   ['node', ['qa/datago/test_customs.mjs']],
   ['node', ['qa/policy/worker_test.mjs']],
+  ['node', ['qa/news/worker_test.mjs']],
 ];
 if (existsSync(join(ROOT, 'worker/dist/worker.js'))) {
   WORKER_TESTS.push(['node', ['qa/worker/test_deploy_script.mjs']]);

@@ -107,10 +107,11 @@ const INVIS = /[﻿​-‍⁠]/;
   // edge cache: a second hit within 180 s fetches nothing
   const again = await hit(false);
   check('edge cache: second request makes no upstream call', calls.length === 0 && again.r.status === 200 && again.body.items.length === body.items.length, calls.length);
-  check('last good copy written per outlet (KV news:last:<src>, 6 h)', ['einfomax', 'hankyung', 'mk'].every(k => env.REPLAY.log.some(l => l[0] === 'put' && l[1] === 'news:last:' + k && l[2] === 21600)));
+  check('last good copy written per outlet (KV news:last:<src>, 24 h)', ['einfomax', 'hankyung', 'mk'].every(k => env.REPLAY.log.some(l => l[0] === 'put' && l[1] === 'news:last:' + k && l[2] === 86400)));
   const puts = env.REPLAY.log.filter(l => l[0] === 'put').length;
   await hit();
-  check('unchanged lists are not rewritten (KV writes stay rare)', env.REPLAY.log.filter(l => l[0] === 'put').length === puts);
+  check('a second data centre can serve all three fresh copies without a fetch', calls.length === 0);
+  check('reusing a fresh copy does not write it again', env.REPLAY.log.filter(l => l[0] === 'put').length === puts);
 }
 
 // 2 · title cleaning, url filter, date parsing on a crafted feed
@@ -134,6 +135,7 @@ const INVIS = /[﻿​-‍⁠]/;
     ['', 'https://www.mk.co.kr/news/stock/15', 'Fri, 13 Nov 2026 22:36:44 +0900'],
     ['같은 주소 두 번', 'https://www.mk.co.kr/news/stock/1', 'Fri, 13 Nov 2026 23:00:00 +0900'],
     ['EST 시각', 'https://www.mk.co.kr/news/stock/16#frag', 'Fri, 13 Nov 2026 08:00:00 EST'],
+    ['다른 포트', 'https://www.mk.co.kr:8443/news/stock/17', 'Fri, 13 Nov 2026 22:36:44 +0900'],
   ];
   const xml = '<?xml version="1.0"?><rss version="2.0"><channel><title>t</title>' + items.map(([t, l, d]) => `<item><title>${t}</title><link>${l}</link><pubDate>${d}</pubDate><description>본문 요약은 내보내지 않아요</description></item>`).join('') + '</channel></rss>';
   behave = { mk: xml, einfomax: 500, hankyung: 500 };
@@ -148,6 +150,7 @@ const INVIS = /[﻿​-‍⁠]/;
   check('http · other host · subdomain · javascript: · relative · credentials dropped', [5, 6, 7, 8, 9, 10].every(n => !body.items.some(x => x.title === items[n - 1][0])) && !body.items.some(x => /evil|m\.mk|user/.test(x.url)));
   check('missing / unreadable / far-future dates dropped', !by(11) && !by(12) && !by(13));
   check('empty title dropped', !by(15));
+  check('nonstandard publisher port dropped', !body.items.some(x => x.url.includes(':8443')));
   check('duplicate url kept once (first)', body.items.filter(x => x.url.endsWith('/stock/1')).length === 1);
   check('GMT → KST', by(2) && by(2).t === '2026-11-13T22:36:44+09:00', by(2) && by(2).t);
   check('KST zone name', by(3) && by(3).t === '2026-11-13T22:36:44+09:00', by(3) && by(3).t);
@@ -171,10 +174,12 @@ const INVIS = /[﻿​-‍⁠]/;
   check('blocked outlets flagged http 403 / 429', a.body.sources.einfomax.error === 'http 403' && a.body.sources.hankyung.error === 'http 429');
   behave = {};                                   // they would answer now — but they are resting
   const b = await hit();
-  check('cooling outlets are not fetched (cache expired)', calls.length === 1 && calls[0].key === 'mk', calls.map(c => c.key).join());
+  check('cooling outlets are not fetched, third is fresh even after edge cache miss', calls.length === 0 && b.body.sources.mk.ok, calls.map(c => c.key).join());
   check('cooling flagged as cool-down', b.body.sources.einfomax.error === 'cool-down' && b.body.sources.hankyung.error === 'cool-down');
-  for (const k of ['news:cool:einfomax', 'news:cool:hankyung']) env.REPLAY._m.get(k).exp = Date.now() - 1;   // 15 min later
+  const clock = Date.now;
+  Date.now = () => clock() + 901000;
   const c = await hit();
+  Date.now = clock;
   check('after the cool-down they are fetched again', calls.length === 3 && c.body.sources.einfomax.ok && c.body.sources.hankyung.ok);
 }
 
@@ -184,6 +189,8 @@ const INVIS = /[﻿​-‍⁠]/;
   behave = {};
   const good = await hit();
   const einN = good.body.sources.einfomax.n, einAt = good.body.sources.einfomax.at;
+  const clock = Date.now;
+  Date.now = () => clock() + 7 * 3600e3;       // beyond the previous lifetime, inside the new one
   behave = { einfomax: 'net', hankyung: 'ok', mk: 'ok' };
   const a = await hit();
   check('one outlet down → 200', a.r.status === 200);
@@ -193,7 +200,9 @@ const INVIS = /[﻿​-‍⁠]/;
   const h = await hit();
   check('an HTML page instead of RSS is a failure (not rss)', h.body.sources.einfomax.ok === false && h.body.sources.einfomax.error === 'not rss');
   behave = { einfomax: 503, hankyung: 'net', mk: 'html' };
+  Date.now = () => clock() + 8 * 3600e3;
   const b = await hit();
+  Date.now = clock;
   check('all fail but copies exist → 200 with every source stale', b.r.status === 200 && ['einfomax', 'hankyung', 'mk'].every(k => b.body.sources[k].stale && !b.body.sources[k].ok));
   env = { REPLAY: makeKV() };
   const c = await hit();
@@ -223,7 +232,7 @@ const INVIS = /[﻿​-‍⁠]/;
   check('/api/health still answers', r.status === 200);
 }
 
-// 7 · 매일경제 through the relay (news.md §2-6): a separate MarketHub instance 'news-relay' (locationHint enam)
+// 7 · 한국경제 and 매일경제 through the same relay (news.md §2-6)
 function fakeState(name) {
   const store = new Map(), log = [];
   const st = { id: { name }, log, store, sockets: [],
@@ -270,10 +279,13 @@ const dropNewsCache = () => cacheStore.delete('https://panse.pages.dev/__cache/n
   const a = await hit(true, 'ICN');
   const relay = M.hubs[RELAY_NAME];
   check('relay outlet: the Worker asks the DO stub "news-relay" with locationHint enam (never "top")', M.gets.length === 1 && M.gets[0].name === 'news-relay' && M.gets[0].hint === 'enam' && !M.gets.some(g => g.name === 'top'), JSON.stringify(M.gets));
-  check('one internal call: GET /__relay/news?src=mk (an outlet key, not a URL)', M.doCalls.length === 1 && M.doCalls[0].path === '/__relay/news?src=mk', JSON.stringify(M.doCalls));
+  check('one internal call for both outlet keys', M.doCalls.length === 1 && M.doCalls[0].path === '/__relay/news?src=hankyung&src=mk', JSON.stringify(M.doCalls));
   check('매일경제 fetched once, from inside the relay, with the honest UA / accept', mkCalls().length === 1 && mkCalls()[0].where === 'relay' && mkCalls()[0].ua === 'PanseNewsBot/1.0 (+https://panse.pages.dev)' && mkCalls()[0].accept === 'application/rss+xml, application/xml;q=0.9, */*;q=0.5', JSON.stringify(mkCalls()));
-  check('non-relay outlets untouched: fetched directly by the Worker, once each', ['einfomax', 'hankyung'].every(k => calls.filter(c => c.key === k).length === 1 && calls.find(c => c.key === k).where === 'direct'));
-  check('relay answer → 200, sources.mk {ok, n:30, via:"relay"}, others without via', a.r.status === 200 && a.body.sources.mk.ok && a.body.sources.mk.n === 30 && a.body.sources.mk.via === 'relay' && !('via' in a.body.sources.einfomax) && !('via' in a.body.sources.hankyung), JSON.stringify(a.body.sources));
+  check('only 연합인포맥스 stays direct, 한국경제 gets one honest relay fetch', calls.filter(c => c.where === 'direct').map(c => c.key).join() === 'einfomax'
+    && calls.filter(c => c.key === 'hankyung').length === 1 && calls.find(c => c.key === 'hankyung')?.ua === 'PanseNewsBot/1.0 (+https://panse.pages.dev)');
+  check('relay answer → 200, both sources have their own 30 articles and via:relay', a.r.status === 200 && ['mk', 'hankyung'].every(k =>
+    a.body.sources[k].ok && a.body.sources[k].n === 30 && a.body.sources[k].via === 'relay' && a.body.items.filter(i => i.src === k).every(i => new URL(i.url).hostname === HOSTS[k]))
+    && !('via' in a.body.sources.einfomax), JSON.stringify(a.body.sources));
   check('relay items keep the public shape (src · title · url · t only)', a.body.items.filter(x => x.src === 'mk').length === 30 && a.body.items.every(x => Object.keys(x).sort().join() === 'src,t,title,url'));
   const lastMk = JSON.parse(env.REPLAY._m.get('news:last:mk').v);
   check('last good copy says how it came: via relay, egress IAD (the outlet CDN saw eastern US)', lastMk.via === 'relay' && lastMk.egress === 'IAD', JSON.stringify({ via: lastMk.via, egress: lastMk.egress }));
@@ -284,11 +296,12 @@ const dropNewsCache = () => cacheStore.delete('https://panse.pages.dev/__cache/n
   const b = await hit(true, 'NRT');
   check('fresh last copy (< 180 s): no DO call, no upstream fetch for 매일경제', M.doCalls.length === 1 && mkCalls().length === 0, `doCalls ${M.doCalls.length}, mk ${mkCalls().length}`);
   check('… and it is served as ok via relay with its own time', b.body.sources.mk.ok && b.body.sources.mk.via === 'relay' && b.body.sources.mk.n === 30 && b.body.sources.mk.at === lastMk.at);
-  // c · older copy → DO again; the relay reuses its answer for 60 s (several data centres at once)
+  // c · older copy → DO again; the relay reuses its answer for 180 s (several data centres at once)
   ageKey(env.REPLAY, 'news:last:mk', 200e3);
   const c = await hit(true, 'ICN');
   check('copy older than 180 s → relay called again', M.doCalls.length === 2 && c.body.sources.mk.ok && c.body.sources.mk.via === 'relay', M.doCalls.length);
-  check('relay memo (60 s): the second call reaches the outlet 0 times', mkCalls().length === 0 && relay.state.store.get('relay').n === 2, `mk ${mkCalls().length}`);
+  check('relay memo (180 s) keeps original timestamp and only asks for the due key', mkCalls().length === 0 && relay.state.store.get('relay').n === 2
+    && M.doCalls[1].path === '/__relay/news?src=mk' && c.body.sources.mk.at === lastMk.at, `mk ${mkCalls().length}`);
   // the hub stays exactly as it was
   check('realtime hub "top" untouched: no storage op, same guard, same stats', top.state.log.length === topLog0 && JSON.stringify(top.g) === topG0 && JSON.stringify({ ...top.stats, startedAt: 0 }) === topStats0 && top.state.sockets.length === 0, `log ${topLog0} → ${top.state.log.length}`);
   check('hub budget counters still zero (DO requests today 0)', top.g.dU === 0 && top.g.mU === 0 && top.status(Date.now()).guard.doRequests.today === 0);
@@ -299,6 +312,8 @@ const dropNewsCache = () => cacheStore.delete('https://panse.pages.dev/__cache/n
   env = { REPLAY: makeKV(), MARKET: M };
   behave = {};
   const d = await hit(true, 'ICN');
+  check('collector unreachable → 한국경제 waits, with no second path', !calls.some(c => c.key === 'hankyung')
+    && !d.body.sources.hankyung.ok && d.body.sources.hankyung.error === 'relay unreachable');
   check('relay unreachable → 매일경제 fetched directly once, still ok (no via)', mkCalls().length === 1 && mkCalls()[0].where === 'direct' && d.body.sources.mk.ok && !('via' in d.body.sources.mk), JSON.stringify(d.body.sources.mk));
   const e1 = errRec(env.REPLAY, 'mk');
   check('news:err:mk {at, colo ICN, path relay, error "relay unreachable", fallback "direct ok"}, 3-day TTL', e1 && ISO.test(e1.at) && e1.colo === 'ICN' && e1.path === 'relay' && e1.error === 'relay unreachable' && e1.fallback === 'direct ok' && kvPuts(env.REPLAY, 'news:err:mk')[0][2] === 259200, JSON.stringify(e1));
@@ -374,6 +389,7 @@ const dropNewsCache = () => cacheStore.delete('https://panse.pages.dev/__cache/n
   const day = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10).replace(/-/g, '');
   relay.rc = { day, n: RELAY_DAY_MAX };
   const j1 = await hit(true, 'ICN');
+  check('cap protects both feeds, no direct retry for 한국경제', !calls.some(c => c.key === 'hankyung') && j1.body.sources.hankyung.error === 'relay budget');
   check(`relay at its day cap (${RELAY_DAY_MAX}) → 매일경제 direct, ok`, M.doCalls.length === 1 && mkCalls().map(c => c.where).join() === 'direct' && j1.body.sources.mk.ok && errRec(env.REPLAY, 'mk').error === 'relay budget');
   const gate = cacheStore.get(gateUrl);
   check('the refusal is remembered in the Cache API until the next KST midnight', !!gate && gate.exp > Date.now() + 50e3 && gate.exp <= Date.now() + 86400e3 + 1000);
@@ -390,7 +406,7 @@ const dropNewsCache = () => cacheStore.delete('https://panse.pages.dev/__cache/n
   calls = [];
   const ask = (h, q, init) => als.run('relay', () => h.fetch(new Request('https://news-relay.internal/__relay/news' + q, init)));
   const bad = [];
-  for (const q of ['?src=einfomax', '?src=hankyung', '?src=evil', '?src=https%3A%2F%2Fevil.example%2F', '?src=MK', '?src=mk%2F..', '']) {
+  for (const q of ['?src=einfomax', '?src=mk&src=hankyung&src=evil', '?src=mk&src=mk', '?src=hankyung&url=x', '?src=evil', '?src=https%3A%2F%2Fevil.example%2F', '?src=MK', '?src=mk%2F..', '']) {
     const r = await ask(relay, q); bad.push(r.status);
   }
   check('unknown / non-relay outlet keys and URLs → 400', bad.every(s => s === 400), bad.join());
@@ -413,6 +429,105 @@ const dropNewsCache = () => cacheStore.delete('https://panse.pages.dev/__cache/n
   check(`DO GB-s at both caps ≤ 65 % of 400,000 (${(gbs / 4000).toFixed(1)} %)`, gbs <= 260000);
 }
 
+// 8 · replay the missing-한국경제 incident, including a cold relay and KV replication delay.
+{
+  const clock = Date.now;
+  let now = Date.parse('2026-12-14T23:50:00+09:00');
+  Date.now = () => now;
+  try {
+    const M = fakeMarket();
+    env = { REPLAY: makeKV(), MARKET: M };
+    const hk = () => calls.filter(c => c.key === 'hankyung');
+    const slow = () => new Response('limited', { status: 429, headers: { 'retry-after': '1800' } });
+    behave = { 'hankyung@relay': slow };
+    const first = await hit();
+    const expected = '2026-12-15T00:20:00+09:00';
+    check('HK 429 → 0 headlines, no direct retry, both other publishers still available', hk().length === 1 && hk()[0].where === 'relay'
+      && first.body.sources.hankyung.n === 0 && first.body.sources.hankyung.error === 'http 429' && first.body.sources.mk.ok && first.body.sources.einfomax.ok);
+    check('Retry-After seconds can extend 15 min, without leaking relay diagnostics', first.body.sources.hankyung.retryAt === expected
+      && kvPuts(env.REPLAY, 'news:cool:hankyung')[0]?.[2] === 1800 && !/egress|colo|news-relay/.test(JSON.stringify(first.body)));
+    behave = {};
+    now += 181000;
+    const rest = await hit();
+    check('due MK still goes to relay alone while HK is resting', M.doCalls.at(-1).path === '/__relay/news?src=mk' && !hk().length
+      && rest.body.sources.hankyung.retryAt === expected && rest.body.sources.mk.ok);
+    const prior = M.hubs[RELAY_NAME];
+    M.hubs[RELAY_NAME] = new MarketHub(prior.state, {});
+    env.REPLAY = makeKV();             // another edge with a cached miss
+    now = Date.parse(expected) - 30000;
+    const cold = await hit();
+    check('the relay itself keeps the wait after midnight, restart and a missing KV replica',
+      !hk().length && cold.body.sources.hankyung.error === 'cool-down' && cold.body.sources.hankyung.retryAt === expected && cold.body.sources.mk.ok);
+    check('edge cache stops at the next allowed attempt', cold.r.headers.get('cache-control') === 'public, s-maxage=30, stale-while-revalidate=0');
+    now += 31000;
+    const good = await hit(false);
+    const h = good.body.sources.hankyung;
+    check('after expiry: relay used once, 30 HK items back, no stale flag', hk().length === 1 && hk()[0].where === 'relay'
+      && h.ok && h.n === 30 && h.via === 'relay' && !h.retryAt && !h.stale);
+    now += 175000;
+    const lateEdge = await hit();
+    check('a second edge reuses HK for only the remaining five seconds', hk().length === 0
+      && lateEdge.body.sources.hankyung.at === h.at && lateEdge.r.headers.get('cache-control').includes('s-maxage=5,'));
+    now += 6000;
+    const confirmed = (await hit(false)).body.sources.hankyung;
+    check('unchanged but revalidated headlines get their actual new collection time', confirmed.at > h.at
+      && JSON.parse(env.REPLAY._m.get('news:last:hankyung').v).at === confirmed.at);
+    now += 7 * 3600e3;
+    const resume = new Date(now + 2100e3).toUTCString();
+    behave = { 'hankyung@relay': () => new Response(null, { status: 429, headers: { 'Retry-After': resume } }) };
+    const saved = (await hit()).body.sources.hankyung;
+    check('7 h old stored HK list still shown with exact timestamp and HTTP date retry', saved.stale && !saved.ok && saved.n === 30
+      && saved.at === confirmed.at && Date.parse(saved.retryAt) === Date.parse(resume) && hk().length === 1);
+    now = Date.parse(confirmed.at) + 86400e3 - 15000;
+    behave = { 'hankyung@relay': '<rss><channel></channel></rss>' };
+    const end = await hit();
+    check('empty XML cannot displace a valid list or extend it beyond 24 h', end.body.sources.hankyung.stale
+      && end.body.sources.hankyung.at === confirmed.at && end.r.headers.get('cache-control').includes('s-maxage=15,'));
+    now += 16000;
+    behave = { 'hankyung@relay': 403 };
+    const expired = (await hit(false)).body.sources.hankyung;
+    check('24 h elapsed + 403: no expired articles or second route, no made-up successful timestamp', !expired.ok
+      && !expired.n && !expired.stale && expired.at === null && hk().length === 1 && Date.parse(expired.retryAt) === now + 900e3);
+
+    const kv = makeKV();
+    env = { REPLAY: kv, MARKET: fakeMarket() };
+    await kv.put('news:cool:hankyung', String(now - 60000), { expirationTtl: 840 });
+    behave = { mk: () => new Response(null, { status: 503, headers: { 'Retry-After': '300' } }),
+      einfomax: () => new Response(null, { status: 429, headers: { 'Retry-After': '5' } }) };
+    const old = (await hit()).body.sources;
+    check('pre-upgrade numeric KV wait is honoured when switching to the collector', !hk().length
+      && Date.parse(old.hankyung.retryAt) === now + 840e3 && env.MARKET.doCalls[0].path === '/__relay/news?src=mk');
+    check('503 with Retry-After skips a direct fallback, short 429 never shortens the minimum',
+      mkCalls().length === 1 && Date.parse(old.mk.retryAt) === now + 300e3 && Date.parse(old.einfomax.retryAt) === now + 900e3);
+  } finally { Date.now = clock; }
+}
+{
+  // Different edge misses can overlap during the network await. They must share one in-flight request per feed.
+  const M = fakeMarket();
+  const relay = await M.inst(RELAY_NAME);
+  const ask = src => als.run('relay', () => relay.fetch(new Request('https://news-relay.internal/__relay/news?src=' + src)).then(r => r.json()));
+  let release;
+  const pending = new Promise(resolve => { release = resolve; });
+  behave = { hankyung: async () => { await pending; return new Response(FIX('hankyung')); } };
+  calls = [];
+  const a = ask('hankyung&src=mk'), b = ask('hankyung'), c = ask('hankyung');
+  await new Promise(resolve => setImmediate(resolve));
+  release();
+  const [both, one, two] = await Promise.all([a, b, c]);
+  check('simultaneous requests share one upstream HK fetch without mixing publishers', calls.filter(c => c.key === 'hankyung').length === 1
+    && mkCalls().length === 1 && one.ok && two.ok && both.answers.hankyung.items[0].url === one.items[0].url
+    && both.answers.mk.items[0].url !== one.items[0].url && relay.state.store.get('relay').n === 3);
+  calls = []; behave = {}; cacheStore.clear();
+  env = { MARKET: fakeMarket(), REPLAY: makeKV() };
+  const parallel = await Promise.all(Array.from({ length: 5 }, () => worker.fetch(new Request('https://panse.pages.dev/api/news'), env, ctx)));
+  await Promise.all(waits.splice(0));
+  const feeds = await Promise.all(parallel.map(r => r.json()));
+  check('five overlapping readers in one isolate → one outbound fetch for each public feed',
+    Object.keys(URLS).every(k => calls.filter(c => c.key === k).length === 1 && feeds.every(j => j.sources[k].ok && j.sources[k].n === 30)));
+  check('one shared relay batch and one KV write per outlet for the concurrent readers',
+    env.MARKET.doCalls.length === 1 && Object.keys(URLS).every(k => kvPuts(env.REPLAY, 'news:last:' + k).length === 1),
+    `relay ${env.MARKET.doCalls.length}, HK writes ${kvPuts(env.REPLAY, 'news:last:hankyung').length}`);
+}
 globalThis.fetch = realFetch;
 const bad = results.filter(r => !r[1]);
 console.log(`\n${results.length - bad.length}/${results.length} passed`);

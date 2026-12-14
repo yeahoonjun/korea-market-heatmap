@@ -10,7 +10,8 @@ both markets + some outside the map, every kind, times relative to now (a few wi
 without `s`); fixed cases: 삼성전자 실적 new + 주요 at since + 지분 ×4 same title, POSCO홀딩스 주요 ×2 + 정기, SK하이닉스 지분 only,
 NAVER [기재정정] (n), 현대차 filer (f).
 Test controls (not part of the contract):
-  /__mode?news=ok|partial|stale|fail|empty|slow|drift|morning|html404   partial: 연합인포맥스 failed with no copy (no tab);
+  /__mode?news=ok|partial|stale|limited|stored|both|fail|empty|slow|drift|morning|html404   partial: 연합인포맥스 failed with no copy;
+        limited: 한국경제 429, stored: prior-day list while waiting, both: different issues and times for two outlets;
         stale: 연합인포맥스 failed, its last copy rides along; fail: 502 {error, sources}; drift: every answer adds one new headline on top;
         morning: every item is from yesterday (M/D)
   /__mode?disc=ok|busy|holiday|empty|fail|slow|none|stale|etag|drift|nosince   busy: 1,260 rows (837 정기, like 11/13); holiday: the
@@ -21,6 +22,7 @@ Test controls (not part of the contract):
 """
 import json
 import pathlib
+import re
 import sys
 import threading
 import time
@@ -74,6 +76,21 @@ def news_body(mode):
         d['sources']['einfomax'] = {'ok': False, 'n': 0, 'at': None, 'error': 'http 403'}
     if mode == 'stale':
         d['sources']['einfomax'] = {'ok': False, 'n': d['sources']['einfomax']['n'], 'at': iso(now - timedelta(minutes=42)), 'error': 'timeout', 'stale': True}
+    if mode in ('limited', 'stored', 'both'):
+        has_copy = mode != 'limited'
+        if not has_copy:
+            d['items'] = [x for x in d['items'] if x['src'] != 'hankyung']
+        else:
+            for x in d['items']:
+                if x['src'] == 'hankyung':
+                    x['t'] = iso(datetime.fromisoformat(x['t']) - timedelta(hours=23))
+            d['items'].sort(key=lambda x: x['t'], reverse=True)
+        d['sources']['hankyung'] = {'ok': False, 'n': sum(x['src'] == 'hankyung' for x in d['items']),
+                                     'at': iso(now - timedelta(hours=23)) if has_copy else None,
+                                     'stale': has_copy, 'error': 'cool-down' if has_copy else 'http 429',
+                                     'retryAt': iso(now + timedelta(minutes=13))}
+    if mode == 'both':
+        d['sources']['mk'].update(ok=False, stale=True, error='timeout', at=iso(now - timedelta(minutes=9)))
     if mode == 'empty':
         d['items'] = []
         for s in d['sources'].values():
@@ -186,6 +203,10 @@ def disc_body(mode):
     return body
 
 
+class NewsServer(ThreadingHTTPServer):
+    request_queue_size = 64  # initial page fan-out + fonts + market data in parallel
+
+
 class H(SimpleHTTPRequestHandler):
     def __init__(self, *a, **kw):
         super().__init__(*a, directory=str(WEB), **kw)
@@ -270,6 +291,10 @@ class H(SimpleHTTPRequestHandler):
                                    'K': {'personal': 0, 'foreign': 0, 'institutional': 0}, 'Q': {'personal': 0, 'foreign': 0, 'institutional': 0}})
         if path == '/api/time':
             return self.send_json({'t': int(time.time() * 1000)})
+        if path == '/api/calendar':
+            return self.send_json({'days': {}, 'events': [], 'sources': {}})
+        if re.fullmatch(r'/api/stock/[0-9A-Z]{6}/news', path):
+            return self.send_json({'rows': []})   # quick view opens from a headline chip
         if path == '/api/replay/dates':
             return self.send_json({'dates': []})
         if path == '/api/themes':
@@ -294,6 +319,6 @@ class H(SimpleHTTPRequestHandler):
 
 if __name__ == '__main__':
     port = int(sys.argv[1]) if len(sys.argv) > 1 else 8851
-    srv = ThreadingHTTPServer(('127.0.0.1', port), H)
+    srv = NewsServer(('127.0.0.1', port), H)
     print(f'news mock on http://127.0.0.1:{port}/', file=sys.stderr)
     srv.serve_forever()

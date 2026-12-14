@@ -93,7 +93,7 @@ const D = {
   mflow: { j: null, at: 0, fail: false, gone: false, busy: false },   // /api/flows/market — src/flows(KHFlows.market)가 있으면 그쪽 것을 같이 써요
 };
 async function getJSON(url, wait = 9000, ttl = 45000, force = false) {
-  if (typeof KH.sharedFetch === 'function') return KH.sharedFetch(url, { ttl, force, timeout: wait });
+  if (typeof KH.sharedFetch === 'function') return KH.sharedFetch(url, { ttl, force, timeout: wait, errorJSON: url === 'api/news' });
   const ac = new AbortController(), t = setTimeout(() => ac.abort(), wait);
   try { const r = await fetch(url, { signal: ac.signal }); if (!r.ok) throw new Error('HTTP ' + r.status); return await r.json(); }
   finally { clearTimeout(t); }
@@ -107,7 +107,7 @@ function pull(slot, url, ttlFast, ttlSlow, force) {
   slot.busy = true;
   const had = !!slot.j;
   slot.p = (async () => {
-    try { slot.j = await getJSON(url); slot.fail = false; } catch (e) { slot.fail = true; }
+    try { slot.j = await getJSON(url, slot === D.news ? 12000 : 9000); slot.fail = false; } catch (e) { slot.fail = true; }
     slot.busy = false; slot.at = Date.now(); slot.p = null;
     schedule(!had);
   })();

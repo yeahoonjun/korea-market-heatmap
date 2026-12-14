@@ -14,8 +14,8 @@
 // No `import … from 'cloudflare:workers'`: a plain class keeps index.js importable by the Node test harnesses (qa/worker/*).
 //
 // The same class also answers one internal route for the 시장 뉴스 relay (docs/standards/news.md §2-6): a SEPARATE instance
-// `idFromName('news-relay')`, created with locationHint 'enam', does one RSS fetch for an allow-listed outlet so the request
-// leaves from eastern North America instead of the reader's (Korean) data centre. That instance never accepts sockets, never
+// `idFromName('news-relay')` (locationHint 'enam') shares the allowed RSS feeds between readers and data centres.
+// One internal request can carry both outlet keys. That instance never accepts sockets, never
 // sets an alarm, never polls and never touches the hub's budget counters (`guard`): its own day cap lives under its own
 // storage key `relay`. The 'top' hub is not involved at all.
 import { LIVE_POLL_MS, GATE_TTL, RING, SLOW_EVERY, HB_MS, UNIT, IDLE_RESET_MS, HOLIDAY_LATCH_MS, limitsFrom, kst, nextKstMidnight, openAt, sessionState, isHoliday, validBody, newGuard, roll, charge, overBudget, diffRow, applyPatch, cloneRow, sameJson } from './live_core.js';
@@ -114,20 +114,19 @@ async function stateRoute(request, env, ctx, url) {
 }
 
 /* ── 시장 뉴스 relay (docs/standards/news.md §2-6) ─────────────────────────────── */
-// Worker side: relayNews(env, src, waitMs, base) → the outlet's answer as the relay saw it {ok, status?, items?, error?, egress?},
-// or {ok:false, infra:true, error:'relay …'} when the relay itself could not answer (then the caller fetches directly).
+// Worker side: relayNews(env, keys, waitMs, base) → {answers: {key: result}} or {infra:true, error:'relay …'}.
 // DO side: MarketHub.fetch → relay() for RELAY_PATH only. Budget: RELAY_DAY_MAX requests per KST day, counted by the relay
 // instance in its own storage; over it the relay answers 503 'relay budget' and the Worker remembers that per data centre in
 // the Cache API until the next KST midnight, so a tripped relay costs no further Durable Object requests there.
 export const RELAY_NAME = 'news-relay', RELAY_HINT = 'enam', RELAY_PATH = '/__relay/news';
 export const RELAY_DAY_MAX = 1500;            // DO requests per KST day (normal use 100–300; one data centre at most 480)
-export const RELAY_MEMO_MS = 60e3;            // a good answer is reused for this long by the relay (several data centres at once)
+export const RELAY_MEMO_MS = 180e3;           // match the edge TTL even when KV replicas have not caught up
 let RELAY = null;                             // {has(src) → bool, fetch(src) → Promise<result>}: the news code of index.js
 export function configureRelay(r) { RELAY = r; }
 const relayRes = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } });
 const relayGateKey = base => new Request(new URL('/__cache/news-relay-gate', base).toString());
 
-export async function relayNews(env, src, waitMs, base) {
+export async function relayNews(env, keys, waitMs, base) {
   if (!env || !env.MARKET) return { ok: false, infra: true, error: 'relay off' };
   const cache = typeof caches !== 'undefined' && base ? caches.default : null;
   if (cache) {
@@ -138,7 +137,8 @@ export async function relayNews(env, src, waitMs, base) {
   const late = new Promise(res => { timer = setTimeout(() => res(null), waitMs); });
   try {
     const stub = env.MARKET.get(env.MARKET.idFromName(RELAY_NAME), { locationHint: RELAY_HINT });
-    const r = await Promise.race([stub.fetch(new Request(`https://news-relay.internal${RELAY_PATH}?src=${encodeURIComponent(src)}`)), late]);
+    const params = new URLSearchParams(keys.map(key => ['src', key]));
+    const r = await Promise.race([stub.fetch(new Request(`https://news-relay.internal${RELAY_PATH}?${params}`)), late]);
     if (!r) return { ok: false, infra: true, error: 'relay timeout' };
     let j = null;
     try { j = await r.json(); } catch (e) { /* not JSON */ }
@@ -151,7 +151,8 @@ export async function relayNews(env, src, waitMs, base) {
       return { ok: false, infra: true, error: 'relay budget' };
     }
     if (r.status !== 200 || !j || typeof j !== 'object') return { ok: false, infra: true, error: 'relay http ' + r.status };
-    return j;
+    // Preserve the original single-key response on the internal route.
+    return keys.length === 1 ? { answers: { [keys[0]]: j } } : j;
   } catch (e) {
     return { ok: false, infra: true, error: 'relay unreachable' };
   } finally { clearTimeout(timer); }
@@ -325,25 +326,61 @@ export class MarketHub {
     } finally { this.polling = false; await this.finish(t0); }
   }
 
-  // one RSS fetch for an allow-listed outlet key (never a URL) → {ok, status?, items?, error?, egress?}
+  // Batch the two feeds under one daily charge. Neither a URL nor a user-provided source is forwarded.
   async relay(request, url) {
     if (request.method !== 'GET') return relayRes({ ok: false, error: 'GET만 받아요' }, 405);
     const name = this.state && this.state.id && this.state.id.name;            // where the runtime tells us, only the relay instance answers
     if (typeof name === 'string' && name !== RELAY_NAME) return relayRes({ ok: false, error: 'not the relay instance' }, 404);
-    const src = url.searchParams.get('src') || '';
-    if (!RELAY || !/^[a-z]{1,16}$/.test(src) || !RELAY.has(src)) return relayRes({ ok: false, error: 'unknown outlet' }, 400);
+    const keys = url.searchParams.getAll('src');
+    if (!RELAY || !keys.length || new Set(keys).size !== keys.length || keys.some(k => !/^[a-z]{1,16}$/.test(k) || !RELAY.has(k))
+        || [...url.searchParams.keys()].some(k => k !== 'src')) return relayRes({ ok: false, error: 'unknown outlet' }, 400);
+    if (!this.rc) {
+      // Concurrent first requests must not both initialise the counter from the same old value.
+      try {
+        this.rcLoad ||= this.state.storage.get('relay');
+        const saved = await this.rcLoad;
+        this.rc ||= saved || {};
+      } catch (e) {
+        this.rcLoad = null;
+        return relayRes({ ok: false, error: 'relay state' }, 503);
+      }
+    }
     const now = Date.now(), day = kst(now).day;
-    if (!this.rc) { try { this.rc = await this.state.storage.get('relay'); } catch (e) { this.rc = null; } }
-    if (!this.rc || this.rc.day !== day) this.rc = { day, n: 0 };
+    if (this.rc.day !== day) { this.rc.day = day; this.rc.n = 0; }  // carry an outlet's wait across KST midnight
     if (this.rc.n >= RELAY_DAY_MAX) return relayRes({ ok: false, error: 'relay budget', retryAt: nextKstMidnight(now) }, 503);
     this.rc.n++;
     try { await this.state.storage.put('relay', this.rc); } catch (e) { /* counted in memory; the Worker's edge cache still spaces the calls */ }
-    const memo = this.relayMemo && this.relayMemo[src];
-    if (memo && now - memo.at < RELAY_MEMO_MS) return relayRes(memo.res);
-    let res;
-    try { res = await RELAY.fetch(src); } catch (e) { res = { ok: false, error: 'network' }; }
-    if (res && res.ok) (this.relayMemo || (this.relayMemo = {}))[src] = { at: now, res };
-    return relayRes(res || { ok: false, error: 'network' });
+    const results = await Promise.all(keys.map(k => this.relayFeed(k)));
+    return relayRes(keys.length === 1 ? results[0] : { answers: Object.fromEntries(keys.map((k, i) => [k, results[i]])) });
+  }
+
+  async relayFeed(src) {
+    const now = Date.now(), until = this.rc.cool?.[src];
+    if (until > now) return { ok: false, error: 'cool-down', retryAt: until };
+    const memo = this.relayMemo?.[src];
+    if (memo && now - memo.fetchedAt < RELAY_MEMO_MS) return memo;
+    // Share parsed values, never a Response body or an I/O handle across requests.
+    this.relayPending ||= {};
+    if (this.relayPending[src]) return this.relayPending[src];
+    const job = async () => {
+      let res;
+      try { res = await RELAY.fetch(src); } catch (e) { /* only this outlet failed */ }
+      if (!res) return { ok: false, error: 'network' };
+      if (res.ok) {
+        this.relayMemo ||= {};
+        this.relayMemo[src] = { ...res, fetchedAt: now };
+        return this.relayMemo[src];
+      }
+      if (res.retryAt > now) {
+        // A new reader may still see an old KV replica, even after this instance has gone to sleep.
+        this.rc.cool ||= {};
+        this.rc.cool[src] = res.retryAt;
+        try { await this.state.storage.put('relay', this.rc); } catch (e) { /* KV also records this wait */ }
+      }
+      return res;
+    };
+    try { return await (this.relayPending[src] = job()); }
+    finally { delete this.relayPending[src]; }
   }
 
   dropRows() { this.rows = null; this.ring = []; this.snap = null; this.ver = 0; this.epoch = newEpoch(); }

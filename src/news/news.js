@@ -8,7 +8,7 @@
    (KH.quick). Only headline · time · outlet · link — never a body, summary, image or logo.
    Data (live): GET api/news (Worker, §2-2) while the card is on screen or within 400 px and the browser tab is visible: every 3 min,
    3 → 6 → 12 → 15 min after failures, at once on kh:refresh; "오래됨" 15 min after the last answer. A list that arrives while the
-   pointer / focus is in the card waits until it leaves (rows never move under a finger). Tabs = the outlets that have items (Q3).
+   pointer / focus is in the card waits until it leaves (rows never move under a finger). Keep the selected outlet even during an outage.
    Snapshot (dist/): a note + LIVE_URL link, never baked articles.
    Feed tabs (disclosure.md §6, C안): another module may add a tab to this card — KHNews.addTab({key, label, count?, pane, list, at?,
    render(L), onShow?, onHide?}) → the card head becomes a title tablist (시장 뉴스 · 오늘 공시, ←/→, remembered in khm.feedTab), the
@@ -31,6 +31,7 @@ if (!KH || typeof KH.h !== 'function' || !root) return;
 const h = KH.h, UI = KH.ui || {};
 const LIVE = KH.MODE === 'live';
 const SRC = { einfomax: '연합인포맥스', hankyung: '한국경제', mk: '매일경제' };
+const OUTLET_HOME = { einfomax: 'https://news.einfomax.co.kr/', hankyung: 'https://www.hankyung.com/all-news-finance', mk: 'https://www.mk.co.kr/news/stock/' };
 const SRC_ORDER = ['einfomax', 'hankyung', 'mk'];
 const MIN_ROWS = 5, MAX_ROWS = 30, TAB_ROWS = 8, PHONE_ROWS = 5, TWO_COL_W = 1200;
 const POLL_MS = 180e3, MAX_WAIT_MS = 15 * 60e3, STALE_MS = 15 * 60e3, TIMEOUT_MS = 12e3;
@@ -192,7 +193,7 @@ if (!LIVE) {
 
 /* ───────── state ───────── */
 const S = {
-  data: null, next: null,   // the list drawn · one that waits while the reader is in the card
+  data: null, next: null, failed: null,   // current list · pending list · per-outlet status from a 502
   okAt: 0, lastTry: 0, tries: 0, loading: true, busy: null, timer: 0,
   tab: 'all', only: false, open: false,
   n: MIN_ROWS, two: false, measure: false,
@@ -283,14 +284,19 @@ rk.addEventListener('click', async () => {
   const api = rkApi();
   if (!api) return;
   const fresh = api.freshAt() || 0;
-  if (fresh && Date.now() - fresh < RK_GAP) { rkBubble('방금 받았어요'); return; }      // quiet: no request, no icon change
+  const delayed = api.key === 'news' && delayText();
+  if (delayed && S.tab !== 'all' && waiting(S.tab)) { rkBubble(delayed, 'fail'); return; }
+  if (fresh && Date.now() - fresh < RK_GAP) { rkBubble(delayed || '방금 받았어요', delayed ? 'fail' : null); return; }
   const seq = ++RK.seq;
   rkSet('work');
   let r = false;
   try { r = await api.refresh(); } catch (e) { r = false; }
   if (seq !== RK.seq || !rk.isConnected) return;         // the tab changed meanwhile: the key went back to idle with it
   if (r == null) { rkSet('idle'); rkSync(); return; }
-  if (r) {
+  const partial = api.key === 'news' && delayText();
+  if (r && partial) {
+    rkSet('idle'); rkBubble(partial, 'fail');
+  } else if (r) {
     rkSet('done'); rkBubble('새로 받았어요', 'done');
     RK.holdT = setTimeout(() => { if (seq === RK.seq && rk.dataset.st === 'done') { rkSet('idle'); rkSync(); } }, RK_HOLD);
   } else {
@@ -319,9 +325,37 @@ function listFor(tab = S.tab, only = S.only) {
 const staleNow = () => !!S.data && S.tries > 0 && Date.now() - S.okAt > STALE_MS;   // failing, and the last answer is 15 min old (elapsed: device clock)
 function retryKey(sm) {
   if (typeof UI.retry !== 'function') return null;
-  return UI.retry({ cls: 'nw-kbtn' + (sm ? ' sm' : ''), run: () => load({ silent: true }), render: () => render() });
+  return UI.retry({ cls: 'nw-kbtn' + (sm ? ' sm' : ''), run: async () => {
+    const ok = await load({ silent: true });
+    if (ok && delayText()) { render(); return false; }
+    return ok;
+  }, render: () => render() });
 }
-const reading = () => S.ptr || root.contains(document.activeElement);
+const reading = () => (S.ptr || list.contains(document.activeElement)) && !!list.querySelector('.nw-row:not(.skel)');
+const source = k => S.failed?.[k] || S.data?.sources[k];
+const problems = () => SRC_ORDER.filter(k => (S.tab === 'all' || S.tab === k) && source(k)?.ok === false);
+const waiting = k => Date.parse(source(k)?.retryAt) > nowMs();
+// Use the actual receipt time, not the response time of a different outlet. Keep the date across midnight.
+function collectionTime(t) {
+  return (t.slice(0, 10) === kstDay(nowMs()) ? '' : timeText(t) + ' ') + t.slice(11, 16);
+}
+function statusParts(k) {
+  const s = source(k);
+  const parts = [s.limited ? '요청 제한' : '수집 지연'];
+  if (s.at) parts.push('마지막 수집 ' + collectionTime(s.at));
+  if (s.retryAt) {
+    const when = collectionTime(s.retryAt) + s.retryAt.slice(16, 19);
+    parts.push(when + ' 이후 재시도');
+  }
+  return parts;
+}
+function delayText() {
+  const bad = problems();
+  if (!bad.length) return '';
+  if (bad.length > 1) return bad.length + '개 매체 수집 지연';
+  const k = bad[0], parts = statusParts(k);
+  return SRC[k] + ' ' + parts[0] + (waiting(k) ? ' · ' + parts[parts.length - 1] : '');
+}
 
 /* ───────── head: "HH:MM 기준" · 불러오는 중 · 받은 목록 없음 · 오래됨 ───────── */
 let staleSpan = null;
@@ -333,7 +367,7 @@ function headKids() {
   const ext = curExt();
   if (ext) { staleSpan = null; at.classList.remove('stale'); put(at, typeof ext.at === 'function' ? ext.at(at) : null); return; }
   if (S.loading && !S.data) { at.classList.remove('stale'); staleSpan = null; put(at, icon('spin'), h('span', { text: '불러오는 중' })); return; }
-  if (!S.data) { at.classList.remove('stale'); staleSpan = null; put(at, h('span', { text: '받은 목록 없음' })); return; }
+  if (!S.data) { at.classList.remove('stale'); staleSpan = null; put(at, h('span', { text: S.tab === 'all' ? '받은 목록 없음' : '지연' })); return; }
   if (staleNow()) {
     if (staleSpan && staleSpan.isConnected && at.classList.contains('stale')) { staleSpan.textContent = staleText(); return; }
     at.classList.add('stale');
@@ -342,27 +376,41 @@ function headKids() {
     return;
   }
   at.classList.remove('stale'); staleSpan = null;
-  put(at, atTime(timeText(S.data.asOf)));
+  const stamp = S.tab === 'all' ? S.data.asOf : source(S.tab)?.at;
+  put(at, stamp ? atTime(timeText(stamp)) : h('span', { text: waiting(S.tab) ? '대기' : '지연' }));
 }
 
-/* ───────── tabs: 전체 + the outlets that have items (fresh or the last good copy) ───────── */
-let tabKeys = '';
-function renderTabs(none) {
-  const outs = S.data ? outletsWithItems() : SRC_ORDER;
-  if (S.tab !== 'all' && !outs.includes(S.tab)) { S.tab = 'all'; root.dataset.tab = 'all'; }
-  const keys = ['all', ...outs].join();
-  if (keys !== tabKeys) {
-    tabKeys = keys;
-    put(tabs, ['all', ...outs].map(k => h('button', { type: 'button', 'data-k': k, 'aria-pressed': String(k === S.tab) })));
-  }
+/* ───────── fixed outlet tabs: keep the selection and keyboard focus through a failure and recovery ───────── */
+function renderTabs(loading) {
+  if (!tabs.children.length) put(tabs, ['all', ...SRC_ORDER].map(k => h('button', { type: 'button', 'data-k': k })));
   for (const b of tabs.children) {
-    const k = b.dataset.k, src = S.data && S.data.sources ? S.data.sources[k] : null;
+    const k = b.dataset.k, src = source(k);
     const kids = [k === 'all' ? '전체' : SRC[k]];
-    if (src && src.stale) kids.push(h('span', { class: 'nw-bad', 'aria-hidden': 'true', text: '!' }), h('span', { class: 'sr', text: ' (새 기사를 받지 못했어요)' }));
+    if (src && !src.ok) kids.push(h('span', { class: 'nw-bad', 'aria-hidden': 'true', text: '!' }), h('span', { class: 'sr', text: ' (' + statusParts(k).join(' · ') + ')' }));
     put(b, kids);
     b.setAttribute('aria-pressed', String(k === S.tab));
-    if (none) b.setAttribute('aria-disabled', 'true'); else b.removeAttribute('aria-disabled');
+    if (loading) b.setAttribute('aria-disabled', 'true'); else b.removeAttribute('aria-disabled');
   }
+}
+
+function renderIssues(bad) {
+  note.hidden = !bad.length;
+  if (note.hidden) { put(note); return; }
+  const lines = bad.map(k => {
+    const [status, ...times] = statusParts(k);
+    return h('span', { class: 'nw-issue' }, h('b', { text: SRC[k] + ' ' + status }),
+      times.map(text => h('span', { text })));
+  });
+  const canRetry = !narrowMQ.matches && !staleNow() && bad.every(k => !waiting(k));
+  put(note, icon('warn'), h('span', { class: 'nw-issues' }, lines), canRetry ? retryKey(true) : null);
+}
+function unavailable(k) {
+  const parts = statusParts(k);
+  return h('li', { class: 'nw-msg nw-unavailable' },
+    h('b', { text: SRC[k] + ' 기사를 지금 받을 수 없어요' }),
+    h('small', { text: parts.join(' · ') }),
+    h('a', { href: OUTLET_HOME[k], target: '_blank', rel: 'noopener noreferrer', text: SRC[k] + '에서 직접 보기',
+      'aria-label': SRC[k] + '에서 직접 보기, 새 탭에서 열려요' }));
 }
 
 /* ───────── rows ───────── */
@@ -404,32 +452,26 @@ const extLayout = measure => ({ measure: !!measure, base: baseRows(), two: deskM
 function renderExt(ext, measure) { renderTT(); renderHead(); ext.render(extLayout(measure)); }
 function render(o = {}) {
   const d = S.data, phone = narrowMQ.matches, two = deskMQ.matches && S.two && !S.measure;
-  const none = !d || !d.items.length;
+  const none = !d || !listFor(S.tab, false).length;
+  const down = none && S.tab !== 'all' && source(S.tab)?.ok === false;
   root.dataset.tab = S.tab;
   renderHead();
-  renderTabs(none);
+  renderTabs(S.loading && !d);
   // the only-chip: off look when there is nothing to filter (controls §5-12)
   if (none) onlyBtn.setAttribute('aria-disabled', 'true'); else onlyBtn.removeAttribute('aria-disabled');
   swapNum(onlyBtn.querySelector('.nw-n'), d ? String(listFor(S.tab, true).length) : '', !o.data);
-  // an outlet failed this time and its last good list is shown: one line (전체 탭 · 그 언론사 탭)
-  const stale = d ? SRC_ORDER.filter(k => d.sources[k] && d.sources[k].stale && d.items.some(x => x.src === k) && (S.tab === 'all' || S.tab === k)) : [];
-  note.hidden = !stale.length;
-  if (stale.length) {
-    const ats = stale.map(k => d.sources[k].at).filter(Boolean).sort();
-    put(note, icon('warn'), h('span', {}, `${stale.map(k => SRC[k]).join(' · ')} 새 기사를 받지 못했어요`,
-      ats.length ? h('span', { class: 'nw-wide', text: ` · ${timeText(ats[0])}에 받은 목록이에요` }) : null),
-      staleNow() ? null : retryKey(true));      // 오래됨이면 다시 시도는 머리에 하나만
-  }
+  renderIssues(d && !down ? problems() : []);
   // the list
   const all = listFor(), base = baseRows();
   const shown = S.measure ? 0 : S.open ? Math.min(MAX_ROWS, all.length) : base;
   const perCol = n => (two ? Math.ceil(n / 2) : n);
   list.classList.toggle('c2', two);
   list.style.setProperty('--nw-r', String(perCol(Math.max(shown, base))));
-  list.style.minHeight = phone ? '' : S.measure ? '0px' : `calc(var(--nw-rh) * ${perCol(base)})`;
+  list.style.minHeight = phone || down ? '' : S.measure ? '0px' : `calc(var(--nw-rh) * ${perCol(base)})`;
   let kids;
   if (S.measure) kids = [];
   else if (!d && S.loading) kids = skel(base);
+  else if (down) kids = [unavailable(S.tab)];
   else if (!d) kids = [msg('뉴스를 불러오지 못했어요', '세 언론사 모두 응답이 없었어요. 잠시 뒤 다시 눌러 주세요.', true)];
   else if (!all.length) kids = [msg(S.only ? '지도 종목이 나오는 기사가 아직 없어요' : '아직 새 기사가 없어요', S.only ? '' : '3분마다 다시 확인해요.', false)];
   else kids = all.slice(0, shown).map((it, k) => row(it, k, base));
@@ -440,8 +482,8 @@ function render(o = {}) {
   const lab = more.querySelector('.kl[data-l="idle"]');
   if (lab) lab.textContent = `더보기 (${total}개)`;
   if (more.dataset.st !== 'less') more.setAttribute('aria-label', `더보기 (${total}개)`);
-  more.hidden = !(d && (total > base || S.open));
-  // the outlets credited are the ones shown (Q3: a failing outlet without a copy is not named)
+  more.hidden = !(d && total && (total > base || S.open));
+  // Only credit outlets whose headlines actually appear in the feed.
   const outs = outletsWithItems().map(k => SRC[k]);
   credit.textContent = (outs.length ? `${outs.join(' · ')} RSS — ` : '') + '제목과 시각만 보여 드려요. 원문은 언론사 사이트에서 새 탭으로 열려요.';
   const fn = document.getElementById('foot-news');   // the template's footer line (re-attached on every footer redraw)
@@ -545,41 +587,75 @@ if ('ResizeObserver' in window) {
 for (const mq of [narrowMQ, deskMQ]) mq.addEventListener('change', () => { renderTT(); refit(true); });
 
 /* ───────── data ───────── */
-async function getJSON(url) {
+async function getJSON(url, manual) {
+  // The summary card consumes the same URL. Even a manual refresh can join an in-flight request.
+  if (typeof KH.sharedFetch === 'function') {
+    if (manual) KH.sharedFetch.clear?.(url);
+    return KH.sharedFetch(url, { ttl: RK_GAP, timeout: TIMEOUT_MS, errorJSON: true });
+  }
   const ac = new AbortController(), timer = setTimeout(() => ac.abort(), TIMEOUT_MS);
   try {
     const res = await fetch(url, { cache: 'no-store', signal: ac.signal });
-    if (!res.ok) { const e = new Error('HTTP ' + res.status); e.status = res.status; throw e; }
+    if (!res.ok) { const e = new Error('HTTP ' + res.status); e.status = res.status; e.body = await res.json().catch(() => null); throw e; }
     return await res.json();
   } finally { clearTimeout(timer); }
 }
 const T_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?\+09:00$/;
+function readSources(raw, items, previous) {
+  const sources = {};
+  for (const k of SRC_ORDER) {
+    const s = raw?.[k];
+    const hasItems = items.some(x => x.src === k);
+    const ok = s ? !!s.ok : hasItems;
+    const at = T_RE.test(s?.at) ? s.at : (hasItems ? previous?.[k]?.at : null);
+    const retryAt = T_RE.test(s?.retryAt) ? s.retryAt : null;
+    sources[k] = { ok, at, retryAt, limited: ['http 403', 'http 429', 'cool-down'].includes(s?.error) };
+  }
+  return sources;
+}
 function accept(j) {
   if (!j || !Array.isArray(j.items) || typeof j.asOf !== 'string' || !T_RE.test(j.asOf)) return null;
-  const items = j.items.filter(x => x && SRC[x.src] && typeof x.title === 'string' && x.title && typeof x.t === 'string' && T_RE.test(x.t)
-    && typeof x.url === 'string' && /^https:\/\//.test(x.url)).map(x => ({ src: x.src, title: x.title, url: x.url, t: x.t }));
-  const sources = {};
-  for (const k of SRC_ORDER) { const s = j.sources && j.sources[k]; sources[k] = s && typeof s === 'object' ? { ok: !!s.ok, n: +s.n || 0, at: typeof s.at === 'string' ? s.at : null, stale: !!s.stale } : { ok: false, n: 0, at: null, stale: false }; }
-  return { asOf: j.asOf, items, sources };
+  const items = j.items.filter(x => x && SRC_ORDER.includes(x.src) && typeof x.title === 'string' && x.title && typeof x.t === 'string' && T_RE.test(x.t)
+    && typeof x.url === 'string' && x.url.startsWith(new URL(OUTLET_HOME[x.src]).origin + '/')).map(x => ({ src: x.src, title: x.title, url: x.url, t: x.t }));
+  return { asOf: j.asOf, items, sources: readSources(j.sources, items) };
 }
-function apply(data) { S.data = data; S.next = null; ensureIdx(); render({ data: true }); document.dispatchEvent(new CustomEvent('kh:news')); }
+function apply(data) {
+  const focused = document.activeElement;
+  const restore = note.contains(focused) || list.contains(focused);
+  const before = note.offsetHeight;
+  S.data = data; S.next = null; ensureIdx(); render({ data: true });
+  if (restore && !focused.isConnected) tabs.querySelector('[aria-pressed="true"]')?.focus({ preventScroll: true });
+  if (deskMQ.matches && before !== note.offsetHeight) refit(true);
+  document.dispatchEvent(new CustomEvent('kh:news'));
+}
 function load(o = {}) {
   if (S.busy) return S.busy;
   clearTimeout(S.timer); S.timer = 0;
   S.lastTry = Date.now();
   S.busy = (async () => {
     let data = null, missing = false;
-    try { data = accept(await getJSON('api/news')); } catch (e) { data = null; missing = e && e.status === 404; }
+    let failed;
+    try { data = accept(await getJSON('api/news', o.manual || o.now || o.silent)); }
+    catch (e) { missing = e?.status === 404; if (e?.status === 502) failed = e.body?.sources; }
     S.loading = false; S.busy = null;
     // 404 = a Worker without /api/news (the page went out first): no card at all — the layout is the one without news — until a reload
     if (missing && !S.data) { S.gone = true; goneNews(); return false; }
     if (data) {
+      S.failed = null;
       S.tries = 0; S.okAt = Date.now();
       if (o.silent) { S.data = data; S.next = null; ensureIdx(); }   // 다시 시도: its ✓ shows first, then its render() draws
       else if (S.data && reading() && !o.now) S.next = data;          // rows never move under the reader (unless they asked: ↻)
       else apply(data);
     } else {
       S.tries++;
+      S.next = null;
+      // An open browser must not keep an expired copy on screen forever when the whole endpoint is down.
+      if (S.data) {
+        const d = S.data, cutoff = nowMs() - 86400e3;
+        const items = d.items.filter(x => Date.parse(d.sources[x.src].at || d.asOf) > cutoff);
+        if (items.length !== d.items.length) S.data = items.length ? { ...d, items } : null;
+      }
+      if (failed) S.failed = readSources(failed, S.data?.items || [], S.data?.sources);
       if (!o.silent) render();
     }
     schedule();
@@ -604,7 +680,7 @@ tabs.addEventListener('click', e => {
   const b = e.target.closest('button');
   if (!b || b.getAttribute('aria-disabled') === 'true' || b.dataset.k === S.tab) return;
   S.tab = b.dataset.k;
-  render();
+  render(); refit(true);
 });
 onlyBtn.addEventListener('click', () => {
   if (onlyBtn.getAttribute('aria-disabled') === 'true') return;
@@ -659,7 +735,7 @@ document.addEventListener('kh:data', () => {
     if (v.textContent !== t) { swapNum(v, t); v.classList.remove('up', 'dn', 'flat'); v.classList.add(cls(q.r)); b.setAttribute('aria-label', `${q.n} ${t} · 빠른 보기`); }   // a new quote: §6-4 the way it went
   }
 });
-document.addEventListener('kh:refresh', () => { if (!S.gone && !root.hidden && root.offsetParent && !document.hidden && FT.cur === 'news') load(); });
+document.addEventListener('kh:refresh', () => { if (!S.gone && !root.hidden && root.offsetParent && !document.hidden && FT.cur === 'news') load({ manual: true }); });
 document.addEventListener('visibilitychange', () => { if (document.hidden) { clearTimeout(S.timer); S.timer = 0; } else schedule(); });
 if ('IntersectionObserver' in window) {
   new IntersectionObserver(es => { for (const e of es) S.near = e.isIntersecting; schedule(); }, { rootMargin: '400px 0px' }).observe(root);
@@ -696,7 +772,7 @@ onSelect = t => {
   setHover(null);
   renderExt(t); refit(true);
 };
-window.KHNews = { show, hide, refresh: () => load(),
+window.KHNews = { show, hide, refresh: () => load({ manual: true }),
   items: () => (S.data ? { items: S.data.items.slice(), asOf: S.data.asOf, at: S.okAt } : null),
   addTab, removeTab, select: k => select(k, false), tab: () => FT.cur,
   // a tab's head time "HH:MM 기준" (the word is for screen readers only on a phone, where the ↻ key needs the room)

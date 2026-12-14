@@ -163,7 +163,7 @@ export interface KHApi {
   loadData(name: 'themes' | 'periods' | 'flows' | 'names' | 'close' | 'alerts' | 'marks' | 'market' | 'groups', fresh?: boolean): Promise<any>;
   periodsFor(file: any): { asOf: string; base: Record<string, string | null>; c: Record<string, (number | null)[]> } | null;
   sharedFetch: {
-    (url: string, opts?: { ttl?: number; force?: boolean; timeout?: number; init?: RequestInit }): Promise<any>;
+    (url: string, opts?: { ttl?: number; force?: boolean; timeout?: number; init?: RequestInit; errorJSON?: boolean }): Promise<any>;
     peek(url: string): { data: any; at: number } | null;
     clear(prefix?: string): void;
   };

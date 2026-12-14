@@ -52,12 +52,12 @@ html[data-motion="reduced"] .news{--nw-tx-out:0ms;--nw-tx-gap:0ms;--nw-tx-in:0ms
 .news .nw-rk.nw-rk-wait{visibility:hidden}
 .news .nw-rk svg{width:16px;height:16px}
 .news .nw-rk[data-st="work"] .nw-rki{animation:kspn var(--c-spin) linear infinite}
-html[data-motion="reduced"] .news .nw-rk[data-st="work"] .nw-rki{opacity:.45}
+html[data-motion="reduced"] .news .nw-rk[data-st="work"] .nw-rki{opacity:.45;animation:none}
 @media (hover:hover) and (pointer:fine){ .news .nw-rk[data-st="idle"]:hover{background:var(--key-hover);color:var(--key-fg)} }
 .news .nw-rk:not([data-st="work"]):is(:active,.is-press){transform:translateY(1px);box-shadow:var(--key-dn);filter:var(--press-f);transition-duration:0s}
 @media (pointer:coarse){ .news .nw-rk::before{content:"";position:absolute;left:50%;top:50%;width:44px;height:44px;transform:translate(-50%,-50%)} }
 @media (pointer:coarse) and (min-width:761px){
-  .news .nw-hd{--h-row:44px}
+  .news :is(.nw-hd,.nw-unavailable){--h-row:44px}
   .news .nw-hd :is(.nw-rk,.nw-ftabs > button){min-height:var(--h-row);min-width:var(--h-row);justify-content:center}
 }
 /* 오래됨 = 실패 표시: ! (--fail-dot) + 글자 — 앰버 아님(design.md §2) */
@@ -79,10 +79,14 @@ html[data-motion="reduced"] .news .nw-rk[data-st="work"] .nw-rki{opacity:.45}
 .news .nw-only[aria-pressed="true"]:not([aria-disabled="true"]):is(:active,.is-press){box-shadow:inset 0 0 0 1.5px var(--chip-ring),var(--key-dn)}
 @media (hover:hover) and (pointer:fine){ .news .nw-only:not([aria-disabled="true"]):not([aria-pressed="true"]):hover{background:var(--key-hover)} }
 
-/* 오래된 목록 한 줄 (한 곳이 이번에 실패해서 마지막으로 받은 목록을 보여 줄 때) — ! = --fail-dot */
-.news .nw-note{display:flex;align-items:center;gap:var(--space-4);min-height:var(--h-key);margin:calc(-1 * var(--space-2)) 0 var(--space-2);font-size:var(--fs-sm);line-height:var(--lh-ui);color:var(--fg2);min-width:0}
+/* 언론사별 지연 안내. 좁을 때에도 시각은 잘리지 않고 한 덩어리씩 다음 줄로 넘어가요. */
+.news .nw-note{display:flex;align-items:center;gap:var(--space-4);min-height:var(--h-key);margin:0 0 var(--space-3);padding:var(--space-3) var(--space-4);
+  font-size:var(--fs-sm);line-height:var(--lh-text);color:var(--fg2);min-width:0;background:var(--fill-1);border-radius:var(--r-row);font-variant-numeric:tabular-nums}
 .news .nw-note[hidden]{display:none}
-.news .nw-note > span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.news .nw-issues{min-width:0;display:grid;gap:var(--space-2)}
+.news .nw-issue{display:flex;flex-wrap:wrap;align-items:baseline;gap:var(--space-1) var(--space-5);word-break:keep-all}
+.news .nw-issue b{color:var(--fg);font-weight:600}
+.news .nw-issue > span{white-space:nowrap}
 .news .nw-note > svg{color:var(--fail-dot);width:15px;height:15px;flex:none}
 .news .nw-note .kasync{margin-left:auto}
 
@@ -149,6 +153,12 @@ html[data-motion="fancy"] .news.multi .nw-pane.nw-in{animation:nwPane var(--sp-f
 .news .nw-msg b{font-weight:600;color:var(--fg)}
 .news .nw-msg small{font-size:var(--fs-sm);color:var(--muted)}
 .news .nw-msg a{color:var(--fg);font-weight:600;text-underline-offset:3px}
+.news[data-feed="news"]:has(.nw-unavailable){align-self:start}
+.news[data-feed="news"]:has(.nw-unavailable) :is(#news-p-news .nw-ft,.nw-only){display:none}
+.news .nw-msg.nw-unavailable{padding:var(--space-7) var(--space-4)}
+.news .nw-unavailable a{display:inline-flex;align-items:center;justify-content:center;min-height:var(--h-row);padding:0 var(--space-6);
+  background:var(--key-bg);box-shadow:var(--key-sh);border-radius:var(--r-key);color:var(--key-fg);text-decoration:none}
+.news .nw-unavailable small{font-variant-numeric:tabular-nums}
 .news .nw-msg .kasync{margin-top:var(--space-1)}
 /* 뼈대: 평평한 --fill-2 막대가 투명도로만 숨쉬어요(흐르는 그라데이션 없음) — 공시 탭 줄도 같은 막대 */
 .news .nw-sk{display:block;height:10px;border-radius:var(--r-pill);background:var(--fill-2)}
@@ -175,6 +185,7 @@ html:not([data-motion="reduced"]) .news :is(.nw-row,.dc-row).skel .nw-sk{animati
   .news .nw-tabs{order:5;width:100%}
   .news .nw-tabs > button{padding:0 var(--space-3);font-size:var(--fs-md)}
   .news .nw-at{margin-left:0}
+  .news .nw-rk{margin-left:0}
   /* 머리 시각은 "09:26"만 보여요 — "기준"은 화면 읽기에만(↻ 키 자리, 360px에서 제목 탭 · 시각 · 키가 한 줄) */
   .news .nw-at .nw-atw{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
   .news .nw-only{order:6;font-size:var(--fs-md)}
@@ -190,10 +201,11 @@ html:not([data-motion="reduced"]) .news :is(.nw-row,.dc-row).skel .nw-sk{animati
   .news .nw-ft{flex-direction:column;align-items:stretch;gap:var(--space-5)}
   .news .nw-ft .nw-kbtn:not(.sm){height:var(--h-row);width:100%}
   .news .nw-ft small{margin-left:0;text-align:left}
-  .news .nw-note{flex-wrap:wrap;margin:0 0 var(--space-2)}
-  .news .nw-note > span{white-space:normal}
+  .news .nw-note{gap:var(--space-3)}
+  .news .nw-issue{column-gap:var(--space-4)}
+  .news .nw-issue b{flex-basis:100%}
   .news .nw-msg{min-height:300px}
-  .news .nw-wide{display:none}
+  .news .nw-msg.nw-unavailable{min-height:0;padding:var(--space-6) var(--space-3);gap:var(--space-4)}
   .news.is-snap .nw-msg{min-height:0;padding:var(--space-6) var(--space-4)}
 }
 html[data-motion="reduced"] .news *{animation:none}
